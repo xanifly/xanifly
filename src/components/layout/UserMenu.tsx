@@ -1,5 +1,13 @@
 import { useEffect, useState } from "react";
-import { LogOut, Monitor, Moon, Plus, Sun, User as UserIcon } from "lucide-react";
+import {
+  Building2,
+  LogOut,
+  Monitor,
+  Moon,
+  Plus,
+  Settings,
+  Sun,
+} from "lucide-react";
 import { navigate } from "xanix";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -32,7 +40,8 @@ function applyThemeMode(mode: ThemeMode) {
 
 type UserMenuProps = {
   user: AuthUser;
-  onCreateOrg: () => void;
+  settingsHref?: string | null;
+  onCreateOrg?: () => void;
 };
 
 function getInitials(name?: string | null): string {
@@ -42,7 +51,7 @@ function getInitials(name?: string | null): string {
   return `${parts[0]![0] ?? ""}${parts[1]![0] ?? ""}`.toUpperCase();
 }
 
-export function UserMenu({ user, onCreateOrg }: UserMenuProps) {
+export function UserMenu({ user, settingsHref, onCreateOrg }: UserMenuProps) {
   const [theme, setTheme] = useState<ThemeMode>("system");
 
   useEffect(() => {
@@ -107,15 +116,27 @@ export function UserMenu({ user, onCreateOrg }: UserMenuProps) {
 
         <DropdownMenuSeparator />
 
-        <DropdownMenuItem
-          onClick={() => navigate("/settings")}
-          className="cursor-pointer gap-2"
-        >
-          <UserIcon className="size-4" />
-          Profile & Settings
-        </DropdownMenuItem>
-
         {user.type === "user" && (
+          <DropdownMenuItem
+            onClick={() => navigate("/")}
+            className="cursor-pointer gap-2"
+          >
+            <Building2 className="size-4" />
+            All Organizations
+          </DropdownMenuItem>
+        )}
+
+        {settingsHref && (
+          <DropdownMenuItem
+            onClick={() => navigate(settingsHref)}
+            className="cursor-pointer gap-2"
+          >
+            <Settings className="size-4" />
+            {user.type === "admin" ? "System Settings" : "Organization Settings"}
+          </DropdownMenuItem>
+        )}
+
+        {user.type === "user" && onCreateOrg && (
           <DropdownMenuItem
             onClick={onCreateOrg}
             className="cursor-pointer gap-2"

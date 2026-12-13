@@ -1,6 +1,7 @@
 import { serve } from "xanix/server";
 import db from "./xansql/main";
 import { Auth } from "./src/auth/session";
+import "./src/auth/actions";
 
 Bun.serve({
   port: 3000,

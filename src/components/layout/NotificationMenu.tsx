@@ -2,7 +2,6 @@ import { useState } from "react";
 import { Bell } from "lucide-react";
 import { navigate } from "xanix";
 import { useSync } from "xansync";
-import { useStore } from "react-rock";
 import { cn } from "cn";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -13,17 +12,17 @@ import {
 } from "@/components/ui/popover";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { NotificationModel } from "../../../xansql/main";
-import {
-  markWorkspaceNotificationsRead,
-  workspaceStore,
-} from "@/stores/workspaceStore";
 
 export function NotificationMenu({ userId }: { userId: number }) {
-  const store = useStore(workspaceStore);
-  const unreadCount = store.getMeta("unreadNotifications") ?? 0;
   const [open, setOpen] = useState(false);
 
-  const { data: items, isLoading, reload } = useSync(async () => {
+  const { data: unreadCountRaw, reload: reloadCount } = useSync(
+    () => NotificationModel.count({ user: userId, readAt: null }, { cache: true }),
+    [userId],
+  );
+  const unreadCount = unreadCountRaw ?? 0;
+
+  const { data: items, isLoading, reload: reloadItems } = useSync(async () => {
     if (!open) return [];
     return await NotificationModel.find({
       where: { user: userId },
@@ -34,8 +33,11 @@ export function NotificationMenu({ userId }: { userId: number }) {
   }, [userId, open]);
 
   const handleMarkAll = async () => {
-    await markWorkspaceNotificationsRead(userId);
-    reload();
+    await NotificationModel.update({
+      where: { user: userId, readAt: null },
+      data: { readAt: new Date() },
+    });
+    await Promise.all([reloadCount(), reloadItems()]);
   };
 
   return (

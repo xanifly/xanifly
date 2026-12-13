@@ -1,9 +1,11 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { InfoIcon } from "lucide-react";
 import { navigate, pathname } from "xanix";
 import "@/styles/globals.css";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
-import { XaniflyLogo } from "../include/brand/XaniflyLogo";
+import { XaniflyLogo } from "@/components/brand/XaniflyLogo";
 
 export default function PublicLayout({ children }: { children: ReactNode }) {
   const currentPath = pathname();
@@ -14,7 +16,7 @@ export default function PublicLayout({ children }: { children: ReactNode }) {
     setSocialMsg(null);
   }, [isSignup]);
 
-  const handleSocialClick = (provider: "Google" | "Apple") => {
+  const handleSocialClick = (provider: "Google" | "Facebook") => {
     setSocialMsg(
       `${provider} OAuth can be connected to Auth.login({ mode: "social", ... }) in your callback route.`,
     );
@@ -28,9 +30,10 @@ export default function PublicLayout({ children }: { children: ReactNode }) {
         </div>
 
         {socialMsg && (
-          <div className="rounded-md border bg-muted px-3 py-2 text-xs text-foreground">
-            {socialMsg}
-          </div>
+          <Alert>
+            <InfoIcon />
+            <AlertDescription>{socialMsg}</AlertDescription>
+          </Alert>
         )}
 
         {children}
@@ -43,11 +46,11 @@ export default function PublicLayout({ children }: { children: ReactNode }) {
           <Separator className="flex-1" />
         </div>
 
-        <div className="flex flex-col gap-2">
+        <div className="flex w-full flex-row items-center gap-2">
           <Button
             type="button"
             variant="default"
-            className="w-full gap-2"
+            className="flex-1 shrink gap-2"
             onClick={() => handleSocialClick("Google")}
           >
             <svg viewBox="0 0 24 24" className="size-4" aria-hidden="true">
@@ -56,22 +59,22 @@ export default function PublicLayout({ children }: { children: ReactNode }) {
                 d="M12.24 10.285V14.4h6.806c-.275 1.765-2.056 5.174-6.806 5.174-4.095 0-7.439-3.389-7.439-7.574s3.345-7.574 7.439-7.574c2.33 0 3.891.989 4.785 1.849l3.254-3.138C18.189 1.186 15.479 0 12.24 0c-6.635 0-12 5.365-12 12s5.365 12 12 12c6.926 0 11.52-4.869 11.52-11.726 0-.788-.085-1.39-.189-1.989H12.24Z"
               />
             </svg>
-            Continue with Google
+            Google
           </Button>
 
           <Button
             type="button"
             variant="default"
-            className="w-full gap-2"
-            onClick={() => handleSocialClick("Apple")}
+            className="flex-1 shrink gap-2"
+            onClick={() => handleSocialClick("Facebook")}
           >
             <svg viewBox="0 0 24 24" className="size-4" aria-hidden="true">
               <path
                 fill="currentColor"
-                d="M16.365 1.43c0 1.14-.493 2.27-1.177 3.08-.744.9-1.99 1.57-2.987 1.57-.12 0-.23-.02-.3-.03-.01-.06-.04-.22-.04-.39 0-1.15.572-2.27 1.206-2.98.804-.94 2.142-1.64 3.248-1.68.03.13.05.28.05.43Zm4.565 15.71c-.03.07-.463 1.58-1.518 3.12-.945 1.34-1.94 2.71-3.43 2.71-1.517 0-1.9-.88-3.63-.88-1.698 0-2.302.91-3.67.91-1.377 0-2.332-1.26-3.428-2.8-1.287-1.82-2.323-4.63-2.323-7.28 0-4.28 2.797-6.55 5.552-6.55 1.448 0 2.675.95 3.6.95.865 0 2.222-1.01 3.902-1.01.613 0 2.886.06 4.374 2.19-.13.09-2.383 1.37-2.383 4.19 0 3.26 2.854 4.42 2.955 4.45Z"
+                d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073Z"
               />
             </svg>
-            Continue with Apple
+            Facebook
           </Button>
         </div>
 

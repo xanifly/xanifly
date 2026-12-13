@@ -11,7 +11,7 @@ const config: XanixConfig = {
     { name: "admin", dir: "apps" },
     // User apps
     { name: "user", dir: "root/user" },
-    { name: "user", dir: "apps" },
+    { name: "user", dir: "apps", basePath: "/[org]/[branch]" },
   ],
   cache: {
     storage: { name: "memory" },

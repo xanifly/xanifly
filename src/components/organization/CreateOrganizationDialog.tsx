@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
-import { Building2, ChevronDown, ChevronUp, Loader2 } from "lucide-react";
+import { AlertCircleIcon, Building2, ChevronDown, ChevronUp, Loader2 } from "lucide-react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -31,12 +32,18 @@ import {
   type BusinessTypeKey,
 } from "@/config/businessApps";
 import { getRegisteredApps } from "@/lib/appRegistry";
-import { createWorkspaceOrganization } from "@/stores/workspaceStore";
+import { createOrganization } from "@/lib/workspace";
 
 type CreateOrganizationDialogProps = {
   userId: number;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  onCreated?: (created: {
+    organizationId: number;
+    orgSlug: string;
+    branchId: number;
+    branchCode: string;
+  }) => void | Promise<void>;
 };
 
 function formatAppLabel(appId: string, registeredMap: Map<string, string>) {
@@ -53,6 +60,7 @@ export function CreateOrganizationDialog({
   userId,
   open,
   onOpenChange,
+  onCreated,
 }: CreateOrganizationDialogProps) {
   const groupedTypes = useMemo(() => getGroupedBusinessTypes(), []);
   const registeredOrgApps = useMemo(() => getRegisteredApps("organization"), []);
@@ -133,7 +141,7 @@ export function CreateOrganizationDialog({
     setError(null);
     setLoading(true);
     try {
-      await createWorkspaceOrganization(userId, {
+      const created = await createOrganization(userId, {
         name,
         businessType,
         currency,
@@ -142,6 +150,9 @@ export function CreateOrganizationDialog({
       });
       onOpenChange(false);
       setName("");
+      if (onCreated) {
+        await onCreated(created);
+      }
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Could not create organization",
@@ -172,9 +183,10 @@ export function CreateOrganizationDialog({
 
         <form onSubmit={handleSubmit} className="flex flex-col gap-4">
           {error && (
-            <div className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
-              {error}
-            </div>
+            <Alert variant="destructive">
+              <AlertCircleIcon />
+              <AlertDescription>{error}</AlertDescription>
+            </Alert>
           )}
 
           <div className="grid gap-3 sm:grid-cols-2">

@@ -1,5 +1,6 @@
-import { useState } from "react";
-import { Loader2 } from "lucide-react";
+import { useEffect, useState } from "react";
+import { AlertCircleIcon, InfoIcon, Loader2 } from "lucide-react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -8,7 +9,7 @@ import {
   completeSignupAction,
   sendSignupOtpAction,
   verifySignupOtpAction,
-} from "../../include/actions";
+} from "@/auth/actions";
 
 type SignupStep = "email" | "otp" | "details";
 
@@ -16,6 +17,8 @@ export default function SignUpPage() {
   const [step, setStep] = useState<SignupStep>("email");
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
+  const [resendIn, setResendIn] = useState(0);
+  const [resending, setResending] = useState(false);
   const [signupToken, setSignupToken] = useState("");
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
@@ -25,6 +28,35 @@ export default function SignUpPage() {
   const [error, setError] = useState<string | null>(null);
   const [infoMsg, setInfoMsg] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (resendIn <= 0) return;
+    const timer = window.setTimeout(() => setResendIn((s) => s - 1), 1000);
+    return () => window.clearTimeout(timer);
+  }, [resendIn]);
+
+  const handleResend = async () => {
+    if (resendIn > 0 || resending) return;
+    setError(null);
+    setInfoMsg(null);
+    setResending(true);
+    try {
+      const res = await sendSignupOtpAction({ email });
+      if (!res || !res.ok) {
+        setError(res?.error ?? "Request failed. Please reload and try again.");
+        return;
+      }
+      setCode("");
+      setResendIn(30);
+      setInfoMsg(
+        res.devCode ? `Dev OTP: ${res.devCode}` : "A new code has been sent.",
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to resend OTP");
+    } finally {
+      setResending(false);
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
@@ -33,17 +65,35 @@ export default function SignUpPage() {
       if (step === "email") {
         setInfoMsg(null);
         const res = await sendSignupOtpAction({ email });
+        if (!res || !res.ok) {
+          setError(
+            res?.error ?? "Request failed. Please reload and try again.",
+          );
+          return;
+        }
         setStep("otp");
-        setInfoMsg(
-          `Verification code sent to ${email.trim().toLowerCase()}.${res.devCode ? ` (Dev OTP: ${res.devCode})` : ""}`,
-        );
+        setResendIn(30);
+        if (res.devCode) {
+          setInfoMsg(`Dev OTP: ${res.devCode}`);
+        }
         return;
       }
 
       if (step === "otp") {
+        if (code.length < 6) {
+          setError("Please enter the 6-digit verification code");
+          return;
+        }
         const res = await verifySignupOtpAction({ email, code });
+        if (!res || !res.ok) {
+          setError(
+            res?.error ?? "Request failed. Please reload and try again.",
+          );
+          return;
+        }
         setSignupToken(res.signupToken);
         setInfoMsg(null);
+        setResendIn(0);
         setStep("details");
         return;
       }
@@ -56,6 +106,10 @@ export default function SignUpPage() {
         designation,
         password,
       });
+      if (!res || !res.ok) {
+        setError(res?.error ?? "Request failed. Please reload and try again.");
+        return;
+      }
       await Auth.login({
         mode: "otp",
         identifier: email.trim().toLowerCase(),
@@ -75,13 +129,6 @@ export default function SignUpPage() {
         ? "Verify your email"
         : "Complete your profile";
 
-  const subheading =
-    step === "email"
-      ? "Enter your email address to receive a verification code."
-      : step === "otp"
-        ? `Enter the 6-digit code sent to ${email.trim().toLowerCase()}.`
-        : "Add your details to finish setting up your account.";
-
   const submitLabel =
     step === "email"
       ? "Send OTP"
@@ -91,26 +138,55 @@ export default function SignUpPage() {
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="flex flex-col gap-1 text-center">
+      <div className="mb-2 flex flex-col gap-1 text-center">
         <h1 className="text-xl font-semibold tracking-tight text-foreground">
           {heading}
         </h1>
-        <p className="text-xs text-muted-foreground">{subheading}</p>
+        {step === "otp" ? (
+          <p className="text-xs text-muted-foreground">
+            We sent a 6-digit code to{" "}
+            <span className="font-medium text-foreground">
+              {email.trim().toLowerCase()}
+            </span>{" "}
+            <Button
+              type="button"
+              variant="link"
+              size="xs"
+              onClick={() => {
+                setStep("email");
+                setCode("");
+                setError(null);
+                setInfoMsg(null);
+              }}
+              className="h-auto p-0 text-xs font-medium text-foreground underline underline-offset-4"
+            >
+              Change
+            </Button>
+          </p>
+        ) : (
+          <p className="text-xs text-muted-foreground">
+            {step === "email"
+              ? "Enter your email address to receive a verification code."
+              : "Add your details to finish setting up your account."}
+          </p>
+        )}
       </div>
 
       {error && (
-        <div className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
-          {error}
-        </div>
+        <Alert variant="destructive">
+          <AlertCircleIcon />
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
       )}
 
       {infoMsg && (
-        <div className="rounded-md border bg-muted px-3 py-2 text-xs text-foreground">
-          {infoMsg}
-        </div>
+        <Alert>
+          <InfoIcon />
+          <AlertDescription>{infoMsg}</AlertDescription>
+        </Alert>
       )}
 
-      <form onSubmit={handleSubmit} className="flex flex-col gap-3.5">
+      <form onSubmit={handleSubmit} className="flex flex-col gap-4">
         {step === "email" && (
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="signup-email">Email</Label>
@@ -126,33 +202,37 @@ export default function SignUpPage() {
         )}
 
         {step === "otp" && (
-          <div className="flex flex-col gap-1.5">
+          <div className="flex flex-col gap-2">
             <div className="flex items-center justify-between">
               <Label htmlFor="signup-otp">Verification code</Label>
               <Button
                 type="button"
                 variant="link"
                 size="xs"
+                disabled={resendIn > 0 || resending}
                 className="h-auto p-0 text-xs text-muted-foreground"
-                onClick={() => {
-                  setStep("email");
-                  setCode("");
-                  setError(null);
-                  setInfoMsg(null);
-                }}
+                onClick={handleResend}
               >
-                Change
+                {resending
+                  ? "Sending..."
+                  : resendIn > 0
+                    ? `Resend (${resendIn}s)`
+                    : "Resend"}
               </Button>
             </div>
             <Input
               id="signup-otp"
               type="text"
               inputMode="numeric"
+              autoComplete="one-time-code"
               maxLength={6}
-              placeholder="6-digit code"
-              className="font-mono"
+              placeholder="000000"
+              className="text-center font-mono tracking-[0.3em]"
               value={code}
-              onChange={(e) => setCode(e.target.value)}
+              onChange={(e) => {
+                setCode(e.target.value.replace(/\D/g, "").slice(0, 6));
+                if (error) setError(null);
+              }}
               required
             />
           </div>
@@ -209,7 +289,11 @@ export default function SignUpPage() {
           </>
         )}
 
-        <Button type="submit" className="w-full" disabled={loading}>
+        <Button
+          type="submit"
+          className="w-full"
+          disabled={loading || (step === "otp" && code.length < 6)}
+        >
           {loading && <Loader2 className="size-4 animate-spin" />}
           {submitLabel}
         </Button>

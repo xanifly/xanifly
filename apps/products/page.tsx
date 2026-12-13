@@ -1,5 +1,4 @@
 import { Package, Plus } from "lucide-react";
-import { useStore } from "react-rock";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -10,10 +9,8 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { perm } from "@/lib/permissions";
-import { workspaceStore } from "@/stores/workspaceStore";
 
 export default function ProductsPage() {
-  useStore(workspaceStore);
   const canCreate = perm.has("products:create");
   const canEdit = perm.has("products:edit");
   const canDelete = perm.has("products:delete");

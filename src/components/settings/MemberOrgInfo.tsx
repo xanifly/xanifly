@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { Building2, Loader2, LogOut, MapPin, Shield } from "lucide-react";
+import { AlertCircleIcon, Building2, Loader2, LogOut, MapPin, Shield } from "lucide-react";
 import { navigate } from "xanix";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -22,10 +23,7 @@ import {
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
 import { BUSINESS_TYPES } from "@/config/businessApps";
-import {
-  leaveWorkspaceOrganization,
-  type WorkspaceOrg,
-} from "@/stores/workspaceStore";
+import { leaveOrganization, type WorkspaceOrg } from "@/lib/workspace";
 
 export function MemberOrgInfo({
   userId,
@@ -45,7 +43,7 @@ export function MemberOrgInfo({
     setLeaving(true);
     setError(null);
     try {
-      await leaveWorkspaceOrganization(userId, org.id);
+      await leaveOrganization(userId, org.id);
       setConfirmOpen(false);
       navigate("/");
     } catch (err) {
@@ -69,9 +67,10 @@ export function MemberOrgInfo({
       </div>
 
       {error && (
-        <div className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
-          {error}
-        </div>
+        <Alert variant="destructive">
+          <AlertCircleIcon />
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
       )}
 
       <Card className="shadow-none">

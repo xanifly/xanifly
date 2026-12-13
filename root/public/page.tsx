@@ -1,10 +1,11 @@
-import { useState } from "react";
-import { Loader2 } from "lucide-react";
+import { useEffect, useState } from "react";
+import { AlertCircleIcon, InfoIcon, Loader2 } from "lucide-react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Auth } from "@/auth/session";
-import { sendOtpAction } from "../include/actions";
+import { sendOtpAction } from "@/auth/actions";
 
 export default function SignInPage() {
   const [method, setMethod] = useState<"otp" | "password">("otp");
@@ -12,16 +13,48 @@ export default function SignInPage() {
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
+  const [resendIn, setResendIn] = useState(0);
+  const [resending, setResending] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [infoMsg, setInfoMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (resendIn <= 0) return;
+    const timer = window.setTimeout(() => setResendIn((s) => s - 1), 1000);
+    return () => window.clearTimeout(timer);
+  }, [resendIn]);
 
   const switchMethod = (next: "otp" | "password") => {
     setError(null);
     setInfoMsg(null);
     setOtpStep("request");
     setCode("");
+    setResendIn(0);
     setMethod(next);
+  };
+
+  const handleResend = async () => {
+    if (resendIn > 0 || resending) return;
+    setError(null);
+    setInfoMsg(null);
+    setResending(true);
+    try {
+      const res = await sendOtpAction({ identifier });
+      if (!res || !res.ok) {
+        setError(res?.error ?? "Request failed. Please reload and try again.");
+        return;
+      }
+      setCode("");
+      setResendIn(30);
+      setInfoMsg(
+        res.devCode ? `Dev OTP: ${res.devCode}` : "A new code has been sent.",
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to resend OTP");
+    } finally {
+      setResending(false);
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -37,87 +70,125 @@ export default function SignInPage() {
       if (otpStep === "request") {
         setInfoMsg(null);
         const res = await sendOtpAction({ identifier });
+        if (!res || !res.ok) {
+          setError(
+            res?.error ?? "Request failed. Please reload and try again.",
+          );
+          return;
+        }
         setOtpStep("verify");
-        setInfoMsg(
-          `Verification code sent to your ${res.channel}.${res.devCode ? ` (Dev OTP: ${res.devCode})` : ""}`,
-        );
+        setResendIn(30);
+        if (res.devCode) {
+          setInfoMsg(`Dev OTP: ${res.devCode}`);
+        }
+        return;
+      }
+
+      if (code.length < 6) {
+        setError("Please enter the 6-digit verification code");
         return;
       }
 
       await Auth.login({ mode: "otp", identifier, code });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Authentication failed");
+      const msg = err instanceof Error ? err.message : "Authentication failed";
+      setError(
+        msg === "Failed to login: Unauthorized"
+          ? method === "otp"
+            ? "Invalid or expired verification code"
+            : "Invalid credentials"
+          : msg,
+      );
     } finally {
       setLoading(false);
     }
   };
 
+  const isVerifyStep = method === "otp" && otpStep === "verify";
   const submitLabel =
     method === "otp" && otpStep === "request" ? "Send OTP" : "Login";
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="flex flex-col gap-1 text-center">
+      <div className="mb-2 flex flex-col gap-1 text-center">
         <h1 className="text-xl font-semibold tracking-tight text-foreground">
-          Sign in to your account
+          {isVerifyStep ? "Enter verification code" : "Sign in to your account"}
         </h1>
-        <p className="text-xs text-muted-foreground">
-          Welcome back! Please enter your details.
-        </p>
+        {isVerifyStep ? (
+          <p className="text-xs text-muted-foreground">
+            We sent a 6-digit code to{" "}
+            <span className="font-medium text-foreground">
+              {identifier.trim()}
+            </span>{" "}
+            <Button
+              type="button"
+              variant="link"
+              size="xs"
+              onClick={() => {
+                setOtpStep("request");
+                setCode("");
+                setError(null);
+                setInfoMsg(null);
+              }}
+              className="h-auto p-0 text-xs font-medium text-foreground underline underline-offset-4"
+            >
+              Change
+            </Button>
+          </p>
+        ) : (
+          <p className="text-xs text-muted-foreground">
+            Welcome back! Please enter your details.
+          </p>
+        )}
       </div>
 
       {error && (
-        <div className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
-          {error}
-        </div>
+        <Alert variant="destructive">
+          <AlertCircleIcon />
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
       )}
 
       {infoMsg && (
-        <div className="rounded-md border bg-muted px-3 py-2 text-xs text-foreground">
-          {infoMsg}
-        </div>
+        <Alert>
+          <InfoIcon />
+          <AlertDescription>{infoMsg}</AlertDescription>
+        </Alert>
       )}
 
-      <form onSubmit={handleSubmit} className="flex flex-col gap-3.5">
-        {method === "otp" && otpStep === "verify" ? (
-          <div className="flex flex-col gap-1.5">
+      <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+        {isVerifyStep ? (
+          <div className="flex flex-col gap-2">
             <div className="flex items-center justify-between">
-              <Label htmlFor="otp-code">Verification code</Label>
-              <div className="flex items-center gap-2.5">
-                <Button
-                  type="button"
-                  variant="link"
-                  size="xs"
-                  className="h-auto p-0 text-xs text-muted-foreground"
-                  onClick={() => {
-                    setOtpStep("request");
-                    setCode("");
-                    setError(null);
-                    setInfoMsg(null);
-                  }}
-                >
-                  Change
-                </Button>
-                <Button
-                  type="button"
-                  variant="link"
-                  size="xs"
-                  className="h-auto p-0 text-xs text-muted-foreground"
-                  onClick={() => switchMethod("password")}
-                >
-                  Use password
-                </Button>
-              </div>
+              <Label htmlFor="login-otp">Verification code</Label>
+              <Button
+                type="button"
+                variant="link"
+                size="xs"
+                disabled={resendIn > 0 || resending}
+                className="h-auto p-0 text-xs text-muted-foreground"
+                onClick={handleResend}
+              >
+                {resending
+                  ? "Sending..."
+                  : resendIn > 0
+                    ? `Resend (${resendIn}s)`
+                    : "Resend"}
+              </Button>
             </div>
             <Input
-              id="otp-code"
+              id="login-otp"
               type="text"
               inputMode="numeric"
+              autoComplete="one-time-code"
               maxLength={6}
-              placeholder="6-digit code"
-              className="font-mono"
+              placeholder="000000"
+              className="text-center font-mono tracking-[0.3em]"
               value={code}
-              onChange={(e) => setCode(e.target.value)}
+              onChange={(e) => {
+                setCode(e.target.value.replace(/\D/g, "").slice(0, 6));
+                if (error) setError(null);
+              }}
               required
             />
           </div>
@@ -162,7 +233,11 @@ export default function SignInPage() {
           </div>
         )}
 
-        <Button type="submit" className="w-full" disabled={loading}>
+        <Button
+          type="submit"
+          className="w-full"
+          disabled={loading || (isVerifyStep && code.length < 6)}
+        >
           {loading && <Loader2 className="size-4 animate-spin" />}
           {submitLabel}
         </Button>

@@ -1,82 +1,37 @@
-import { context, navigate, redirect, states } from "xanix";
-import type { AuthUser } from "../auth/session";
-import {
-  getActiveWorkspaceOrg,
-  type WorkspaceOrg,
-} from "@/stores/workspaceStore";
+import { context, redirect, states } from "xanix";
+import type { AuthUser } from "@/auth/session";
+import { extractOwnerId } from "@/lib/workspace";
 import {
   OrganizationAppModel,
+  OrganizationModel,
   UserOrganizationModel,
   UserSessionModel,
 } from "../../xansql/main";
 
-export type AppPermissionDefinition = {
+export type AppAudience = "organization" | "admin" | "both";
+
+export type PermissionDefinition = {
   key: string;
   label: string;
   description: string;
 };
 
-export type AppAudience = "organization" | "admin";
-
 export type AppConfig = {
   id: string;
   name: string;
-  description?: string;
+  description: string;
   icon: string;
   audience: AppAudience;
   requiredPermission: string;
-  permissions: readonly AppPermissionDefinition[];
-  order?: number;
+  order: number;
+  permissions: readonly PermissionDefinition[];
 };
 
-export function defineAppConfig<const T extends AppConfig>(config: T): T {
+export function defineAppConfig<T extends AppConfig>(config: T): T {
   return config;
 }
 
-export const CORE_ORG_PERMISSIONS: readonly AppPermissionDefinition[] = [
-  {
-    key: "branches:view",
-    label: "View branches",
-    description: "View organization branches and branch contact details.",
-  },
-  {
-    key: "branches:manage",
-    label: "Manage branches",
-    description: "Create, update, and activate or deactivate branches.",
-  },
-  {
-    key: "team:view",
-    label: "View team members",
-    description: "See staff members and pending organization invitations.",
-  },
-  {
-    key: "team:invite",
-    label: "Invite staff",
-    description: "Send invitations to new staff members and assign branch access.",
-  },
-  {
-    key: "team:manage",
-    label: "Manage team permissions",
-    description: "Update staff branch assignments, permissions, and membership status.",
-  },
-  {
-    key: "org:settings",
-    label: "Organization settings",
-    description: "Customize organization profile, apps, and default preferences.",
-  },
-] as const;
-
-export const ADMIN_PERMISSIONS: readonly AppPermissionDefinition[] = [
-  {
-    key: "admin.organizations:view",
-    label: "View organizations",
-    description: "Inspect registered organizations, owners, and branch counts.",
-  },
-  {
-    key: "admin.organizations:manage",
-    label: "Manage organizations",
-    description: "Suspend, activate, or modify organization statuses.",
-  },
+export const ADMIN_PERMISSIONS: readonly PermissionDefinition[] = [
   {
     key: "admin.users:view",
     label: "View platform users",
@@ -98,6 +53,28 @@ export const ADMIN_PERMISSIONS: readonly AppPermissionDefinition[] = [
     description: "Configure platform-wide settings and security options.",
   },
 ] as const;
+
+export type ActiveWorkspacePermissionState = {
+  organizationId: number;
+  permissions: string[];
+  isOwner: boolean;
+  installedApps: string[];
+};
+
+export const WORKSPACE_PERM_STATE_KEY = "_active_workspace_perm";
+
+let clientPermissionSnapshot: ActiveWorkspacePermissionState | null = null;
+
+export function setActiveWorkspacePermissions(
+  snapshot: ActiveWorkspacePermissionState | null,
+) {
+  clientPermissionSnapshot = snapshot;
+  try {
+    states().set(WORKSPACE_PERM_STATE_KEY, snapshot);
+  } catch {
+    // Ignore outside request context
+  }
+}
 
 export type PermissionChecker = {
   has: (permission: string) => boolean;
@@ -172,6 +149,22 @@ function getSessionUser(): AuthUser | null {
   }
 }
 
+function getWorkspacePermState(): ActiveWorkspacePermissionState | null {
+  try {
+    const ctx = context();
+    const fromStates =
+      (states().get(WORKSPACE_PERM_STATE_KEY) as
+        | ActiveWorkspacePermissionState
+        | undefined) ??
+      (ctx.states.get(WORKSPACE_PERM_STATE_KEY) as
+        | ActiveWorkspacePermissionState
+        | undefined);
+    return fromStates ?? clientPermissionSnapshot;
+  } catch {
+    return clientPermissionSnapshot;
+  }
+}
+
 function getCurrentChecker(): PermissionChecker {
   const user = getSessionUser();
   if (!user) {
@@ -185,15 +178,15 @@ function getCurrentChecker(): PermissionChecker {
     });
   }
 
-  const activeOrg = getActiveWorkspaceOrg();
-  if (!activeOrg) {
+  const activePerm = getWorkspacePermState();
+  if (!activePerm) {
     return createPermissionChecker([], { isAdmin: false, isOwner: false });
   }
 
-  return createPermissionChecker(activeOrg.permissions ?? [], {
+  return createPermissionChecker(activePerm.permissions ?? [], {
     isAdmin: false,
-    isOwner: activeOrg.isOwner,
-    installedApps: activeOrg.installedApps ?? [],
+    isOwner: activePerm.isOwner,
+    installedApps: activePerm.installedApps ?? [],
   });
 }
 
@@ -215,7 +208,6 @@ export const perm = {
   isAdmin: () => getCurrentChecker().isAdmin(),
   isOwner: () => getCurrentChecker().isOwner(),
   all: () => getCurrentChecker().all(),
-  activeOrg: (): WorkspaceOrg | null => getActiveWorkspaceOrg(),
   from: (
     grantedPermissions: readonly string[],
     options?: {
@@ -257,49 +249,78 @@ export const perm = {
       return undefined;
     }
 
-    const [memberships, latestSession] = await Promise.all([
-      UserOrganizationModel.find({
-        where: { user: user.id, status: "active" },
+    const ctx = context();
+    const orgSlug = ctx.params.get("org");
+
+    let orgRow: any = null;
+    if (orgSlug) {
+      orgRow = await OrganizationModel.findOne({
+        where: { slug: orgSlug, status: "active" },
+        cache: true,
+      });
+    }
+
+    let activeMembership: any = null;
+    if (orgRow) {
+      activeMembership = await UserOrganizationModel.findOne({
+        where: { user: user.id, organization: orgRow.id, status: "active" },
         select: {
           id: true,
           permissions: true,
           organization: { id: true, owner: true },
         },
         cache: true,
-      }),
-      UserSessionModel.findOne({
-        where: { user: user.id, revokedAt: null },
-        order: { id: "desc" },
-      }),
-    ]);
+      });
+    } else {
+      const [memberships, latestSession] = await Promise.all([
+        UserOrganizationModel.find({
+          where: { user: user.id, status: "active" },
+          select: {
+            id: true,
+            permissions: true,
+            organization: { id: true, owner: true },
+          },
+          cache: true,
+        }),
+        UserSessionModel.findOne({
+          where: { user: user.id, revokedAt: null },
+          order: { id: "desc" },
+        }),
+      ]);
 
-    const activeMembership =
-      (memberships as any[]).find(
-        (m) => m.organization?.id === latestSession?.activeOrganization,
-      ) ?? (memberships as any[])[0];
-
-    if (!activeMembership?.organization) {
-      return navigate("/");
+      activeMembership =
+        (memberships as any[]).find(
+          (m) => m.organization?.id === latestSession?.activeOrganization,
+        ) ?? (memberships as any[])[0];
     }
 
-    const orgId = activeMembership.organization.id as number;
-    const rawOwner = activeMembership.organization.owner;
-    const ownerId =
-      typeof rawOwner === "object" && rawOwner !== null
-        ? Number(rawOwner.id)
-        : Number(rawOwner ?? 0);
+    if (!activeMembership?.organization) {
+      return redirect("/");
+    }
+
+    const orgId = Number(activeMembership.organization.id);
+    const ownerId = extractOwnerId(activeMembership.organization.owner);
     const isOwner = ownerId === user.id;
 
-    if (options.app) {
-      const installed = await OrganizationAppModel.exists(
-        { organization: orgId, app: options.app },
-        { cache: true },
-      );
-      if (!installed) {
-        return context().error(`App "${options.app}" is not installed`, {
-          status: 403,
-        });
-      }
+    const orgApps = await OrganizationAppModel.find({
+      where: { organization: orgId },
+      cache: true,
+    });
+    const installedApps = (orgApps as any[]).map((r) => String(r.app));
+
+    setActiveWorkspacePermissions({
+      organizationId: orgId,
+      permissions: isOwner
+        ? ["*"]
+        : ((activeMembership.permissions as string[]) ?? []),
+      isOwner,
+      installedApps,
+    });
+
+    if (options.app && !installedApps.includes(options.app)) {
+      return context().error(`App "${options.app}" is not installed`, {
+        status: 403,
+      });
     }
 
     if (options.permission && !isOwner) {

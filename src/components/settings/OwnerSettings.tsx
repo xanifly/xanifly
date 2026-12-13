@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import {
+  AlertCircleIcon,
   Building2,
   CheckCircle2,
   ChevronDown,
@@ -7,6 +8,7 @@ import {
   Loader2,
   Settings,
 } from "lucide-react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -30,17 +32,16 @@ import {
 import { Separator } from "@/components/ui/separator";
 import { BUSINESS_TYPES } from "@/config/businessApps";
 import { getRegisteredApps } from "@/lib/appRegistry";
-import {
-  updateWorkspaceOrganization,
-  type WorkspaceOrg,
-} from "@/stores/workspaceStore";
+import { updateOrganization, type WorkspaceOrg } from "@/lib/workspace";
 
 export function OwnerSettings({
   userId,
   org,
+  onSaved,
 }: {
   userId: number;
   org: WorkspaceOrg;
+  onSaved?: () => void | Promise<void>;
 }) {
   const registeredApps = useMemo(() => getRegisteredApps("organization"), []);
   const [name, setName] = useState(org.name);
@@ -109,7 +110,7 @@ export function OwnerSettings({
     setError(null);
     setSavedMsg(null);
     try {
-      await updateWorkspaceOrganization(userId, {
+      await updateOrganization(userId, {
         organizationId: org.id,
         name,
         email,
@@ -119,6 +120,9 @@ export function OwnerSettings({
         timezone,
         apps,
       });
+      if (onSaved) {
+        await onSaved();
+      }
       setSavedMsg("Organization settings updated.");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to save settings");
@@ -146,15 +150,16 @@ export function OwnerSettings({
       </div>
 
       {error && (
-        <div className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
-          {error}
-        </div>
+        <Alert variant="destructive">
+          <AlertCircleIcon />
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
       )}
       {savedMsg && (
-        <div className="flex items-center gap-2 rounded-md border bg-card px-3 py-2 text-xs text-foreground">
-          <CheckCircle2 className="size-4 text-primary" />
-          {savedMsg}
-        </div>
+        <Alert>
+          <CheckCircle2 />
+          <AlertDescription>{savedMsg}</AlertDescription>
+        </Alert>
       )}
 
       <div className="grid gap-5 lg:grid-cols-2">

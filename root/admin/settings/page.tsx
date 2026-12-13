@@ -1,5 +1,5 @@
 import { Auth } from "@/auth/session";
-import { AdminSettings } from "../../include/settings/AdminSettings";
+import { AdminSettings } from "@/components/settings/AdminSettings";
 
 export default function AdminSettingsPage() {
   const user = Auth.data();

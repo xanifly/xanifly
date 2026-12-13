@@ -15,7 +15,7 @@
     "moduleResolution": "bundler",
     "moduleDetection": "force",
     "resolveJsonModule": true,
-    "verbatimModuleSyntax": true,
+    "verbatimModuleSyntax": false,
     "isolatedModules": true,
     "allowJs": true,
     "strict": true,
@@ -28,6 +28,9 @@
     "paths": {
       "@/*": [
         "./src/*"
+      ],
+      "xansync": [
+        "./node_modules/xansync/src/index.ts"
       ]
     }
   },

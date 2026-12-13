@@ -1,0 +1,1894 @@
+{
+  "users": {
+    "id": {
+      "kind": "id",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "primary": true
+    },
+    "name": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 120
+    },
+    "email": {
+      "kind": "string",
+      "nullable": true,
+      "unique": true,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 255
+    },
+    "password": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 128
+    },
+    "phone": {
+      "kind": "string",
+      "nullable": true,
+      "unique": true,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 30
+    },
+    "avatar": {
+      "kind": "file",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 2097152
+    },
+    "type": {
+      "kind": "enum",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": true,
+      "defaultValue": "user",
+      "enumValues": [
+        "admin",
+        "user"
+      ]
+    },
+    "permissions": {
+      "kind": "array",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true
+    },
+    "status": {
+      "kind": "enum",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": true,
+      "defaultValue": "active",
+      "enumValues": [
+        "active",
+        "suspended",
+        "pending"
+      ]
+    },
+    "emailVerifiedAt": {
+      "kind": "date",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false
+    },
+    "phoneVerifiedAt": {
+      "kind": "date",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false
+    },
+    "lastLoginAt": {
+      "kind": "date",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false
+    },
+    "createdAt": {
+      "kind": "date",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultNow": true
+    },
+    "updatedAt": {
+      "kind": "date",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultNow": true,
+      "onUpdate": true
+    }
+  },
+  "user_profiles": {
+    "id": {
+      "kind": "id",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "primary": true
+    },
+    "user": {
+      "kind": "one",
+      "nullable": false,
+      "unique": true,
+      "indexed": true,
+      "hasDefault": false,
+      "references": {
+        "table": "users",
+        "column": "id",
+        "onDelete": "CASCADE",
+        "onUpdate": "CASCADE"
+      }
+    },
+    "firstName": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 60
+    },
+    "lastName": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 60
+    },
+    "designation": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 100
+    },
+    "dateOfBirth": {
+      "kind": "date",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false
+    },
+    "gender": {
+      "kind": "enum",
+      "nullable": true,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "enumValues": [
+        "male",
+        "female",
+        "other"
+      ]
+    },
+    "bio": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 500
+    },
+    "address": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 500
+    },
+    "city": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 100
+    },
+    "state": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 100
+    },
+    "postalCode": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 20
+    },
+    "country": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 80
+    },
+    "locale": {
+      "kind": "string",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultValue": "en",
+      "length": 16
+    },
+    "timezone": {
+      "kind": "string",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultValue": "UTC",
+      "length": 64
+    },
+    "preferences": {
+      "kind": "json",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true
+    },
+    "createdAt": {
+      "kind": "date",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultNow": true
+    },
+    "updatedAt": {
+      "kind": "date",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultNow": true,
+      "onUpdate": true
+    }
+  },
+  "social_accounts": {
+    "id": {
+      "kind": "id",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "primary": true
+    },
+    "user": {
+      "kind": "one",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "references": {
+        "table": "users",
+        "column": "id",
+        "onDelete": "CASCADE",
+        "onUpdate": "CASCADE"
+      }
+    },
+    "provider": {
+      "kind": "enum",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "enumValues": [
+        "google",
+        "github",
+        "apple",
+        "facebook"
+      ]
+    },
+    "providerAccountId": {
+      "kind": "string",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "length": 191
+    },
+    "email": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 255
+    },
+    "name": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 120
+    },
+    "avatar": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 512
+    },
+    "createdAt": {
+      "kind": "date",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultNow": true
+    },
+    "updatedAt": {
+      "kind": "date",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultNow": true,
+      "onUpdate": true
+    }
+  },
+  "auth_tokens": {
+    "id": {
+      "kind": "id",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "primary": true
+    },
+    "user": {
+      "kind": "one",
+      "nullable": true,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "references": {
+        "table": "users",
+        "column": "id",
+        "onDelete": "CASCADE",
+        "onUpdate": "CASCADE"
+      }
+    },
+    "identifier": {
+      "kind": "string",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "length": 255
+    },
+    "channel": {
+      "kind": "enum",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "enumValues": [
+        "email",
+        "phone"
+      ]
+    },
+    "type": {
+      "kind": "enum",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "enumValues": [
+        "login_otp",
+        "register_otp",
+        "email_verification",
+        "phone_verification",
+        "password_reset"
+      ]
+    },
+    "tokenHash": {
+      "kind": "string",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "length": 128
+    },
+    "attempts": {
+      "kind": "number",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultValue": 0,
+      "numericMode": "int"
+    },
+    "expiresAt": {
+      "kind": "date",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false
+    },
+    "usedAt": {
+      "kind": "date",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false
+    },
+    "createdAt": {
+      "kind": "date",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultNow": true
+    },
+    "updatedAt": {
+      "kind": "date",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultNow": true,
+      "onUpdate": true
+    }
+  },
+  "user_sessions": {
+    "id": {
+      "kind": "id",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "primary": true
+    },
+    "user": {
+      "kind": "one",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "references": {
+        "table": "users",
+        "column": "id",
+        "onDelete": "CASCADE",
+        "onUpdate": "CASCADE"
+      }
+    },
+    "activeOrganization": {
+      "kind": "one",
+      "nullable": true,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "references": {
+        "table": "organizations",
+        "column": "id",
+        "onDelete": "SET NULL",
+        "onUpdate": "CASCADE"
+      }
+    },
+    "activeBranch": {
+      "kind": "one",
+      "nullable": true,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "references": {
+        "table": "branches",
+        "column": "id",
+        "onDelete": "SET NULL",
+        "onUpdate": "CASCADE"
+      }
+    },
+    "token": {
+      "kind": "string",
+      "nullable": false,
+      "unique": true,
+      "indexed": true,
+      "hasDefault": false,
+      "length": 64
+    },
+    "ipAddress": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 64
+    },
+    "userAgent": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 512
+    },
+    "expiresAt": {
+      "kind": "date",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false
+    },
+    "revokedAt": {
+      "kind": "date",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false
+    },
+    "lastActiveAt": {
+      "kind": "date",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultNow": true
+    },
+    "createdAt": {
+      "kind": "date",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultNow": true
+    },
+    "updatedAt": {
+      "kind": "date",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultNow": true,
+      "onUpdate": true
+    }
+  },
+  "organizations": {
+    "id": {
+      "kind": "id",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "primary": true
+    },
+    "name": {
+      "kind": "string",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 150
+    },
+    "slug": {
+      "kind": "string",
+      "nullable": false,
+      "unique": true,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 120
+    },
+    "businessType": {
+      "kind": "string",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "length": 60
+    },
+    "email": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 255
+    },
+    "phone": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 30
+    },
+    "logo": {
+      "kind": "file",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 2097152
+    },
+    "address": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 500
+    },
+    "country": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 80
+    },
+    "currency": {
+      "kind": "string",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultValue": "USD",
+      "length": 10
+    },
+    "timezone": {
+      "kind": "string",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultValue": "UTC",
+      "length": 64
+    },
+    "owner": {
+      "kind": "one",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "references": {
+        "table": "users",
+        "column": "id",
+        "onDelete": "RESTRICT",
+        "onUpdate": "CASCADE"
+      }
+    },
+    "status": {
+      "kind": "enum",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": true,
+      "defaultValue": "active",
+      "enumValues": [
+        "active",
+        "inactive",
+        "suspended"
+      ]
+    },
+    "createdAt": {
+      "kind": "date",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultNow": true
+    },
+    "updatedAt": {
+      "kind": "date",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultNow": true,
+      "onUpdate": true
+    }
+  },
+  "organization_apps": {
+    "id": {
+      "kind": "id",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "primary": true
+    },
+    "organization": {
+      "kind": "one",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "references": {
+        "table": "organizations",
+        "column": "id",
+        "onDelete": "CASCADE",
+        "onUpdate": "CASCADE"
+      }
+    },
+    "app": {
+      "kind": "string",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "length": 60
+    },
+    "installedBy": {
+      "kind": "one",
+      "nullable": true,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "references": {
+        "table": "users",
+        "column": "id",
+        "onDelete": "SET NULL",
+        "onUpdate": "CASCADE"
+      }
+    },
+    "installedAt": {
+      "kind": "date",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultNow": true
+    },
+    "createdAt": {
+      "kind": "date",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultNow": true
+    },
+    "updatedAt": {
+      "kind": "date",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultNow": true,
+      "onUpdate": true
+    }
+  },
+  "branches": {
+    "id": {
+      "kind": "id",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "primary": true
+    },
+    "organization": {
+      "kind": "one",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "references": {
+        "table": "organizations",
+        "column": "id",
+        "onDelete": "CASCADE",
+        "onUpdate": "CASCADE"
+      }
+    },
+    "name": {
+      "kind": "string",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 150
+    },
+    "code": {
+      "kind": "string",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "length": 40
+    },
+    "email": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 255
+    },
+    "phone": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 30
+    },
+    "address": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 500
+    },
+    "city": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 100
+    },
+    "country": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 80
+    },
+    "timezone": {
+      "kind": "string",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultValue": "UTC",
+      "length": 64
+    },
+    "isMain": {
+      "kind": "boolean",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultValue": false
+    },
+    "status": {
+      "kind": "enum",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": true,
+      "defaultValue": "active",
+      "enumValues": [
+        "active",
+        "inactive"
+      ]
+    },
+    "createdAt": {
+      "kind": "date",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultNow": true
+    },
+    "updatedAt": {
+      "kind": "date",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultNow": true,
+      "onUpdate": true
+    }
+  },
+  "user_organizations": {
+    "id": {
+      "kind": "id",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "primary": true
+    },
+    "user": {
+      "kind": "one",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "references": {
+        "table": "users",
+        "column": "id",
+        "onDelete": "CASCADE",
+        "onUpdate": "CASCADE"
+      }
+    },
+    "organization": {
+      "kind": "one",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "references": {
+        "table": "organizations",
+        "column": "id",
+        "onDelete": "CASCADE",
+        "onUpdate": "CASCADE"
+      }
+    },
+    "branch": {
+      "kind": "one",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "references": {
+        "table": "branches",
+        "column": "id",
+        "onDelete": "CASCADE",
+        "onUpdate": "CASCADE"
+      }
+    },
+    "permissions": {
+      "kind": "array",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true
+    },
+    "status": {
+      "kind": "enum",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": true,
+      "defaultValue": "active",
+      "enumValues": [
+        "active",
+        "inactive",
+        "suspended"
+      ]
+    },
+    "isDefault": {
+      "kind": "boolean",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultValue": false
+    },
+    "joinedAt": {
+      "kind": "date",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultNow": true
+    },
+    "createdAt": {
+      "kind": "date",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultNow": true
+    },
+    "updatedAt": {
+      "kind": "date",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultNow": true,
+      "onUpdate": true
+    }
+  },
+  "organization_invitations": {
+    "id": {
+      "kind": "id",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "primary": true
+    },
+    "organization": {
+      "kind": "one",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "references": {
+        "table": "organizations",
+        "column": "id",
+        "onDelete": "CASCADE",
+        "onUpdate": "CASCADE"
+      }
+    },
+    "branch": {
+      "kind": "one",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "references": {
+        "table": "branches",
+        "column": "id",
+        "onDelete": "CASCADE",
+        "onUpdate": "CASCADE"
+      }
+    },
+    "invitedBy": {
+      "kind": "one",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "references": {
+        "table": "users",
+        "column": "id",
+        "onDelete": "CASCADE",
+        "onUpdate": "CASCADE"
+      }
+    },
+    "email": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "length": 255
+    },
+    "phone": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "length": 30
+    },
+    "permissions": {
+      "kind": "array",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true
+    },
+    "token": {
+      "kind": "string",
+      "nullable": false,
+      "unique": true,
+      "indexed": true,
+      "hasDefault": false,
+      "length": 64
+    },
+    "status": {
+      "kind": "enum",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": true,
+      "defaultValue": "pending",
+      "enumValues": [
+        "pending",
+        "accepted",
+        "expired",
+        "revoked"
+      ]
+    },
+    "expiresAt": {
+      "kind": "date",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false
+    },
+    "acceptedAt": {
+      "kind": "date",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false
+    },
+    "createdAt": {
+      "kind": "date",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultNow": true
+    },
+    "updatedAt": {
+      "kind": "date",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultNow": true,
+      "onUpdate": true
+    }
+  },
+  "wallets": {
+    "id": {
+      "kind": "id",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "primary": true
+    },
+    "user": {
+      "kind": "one",
+      "nullable": false,
+      "unique": true,
+      "indexed": true,
+      "hasDefault": false,
+      "references": {
+        "table": "users",
+        "column": "id",
+        "onDelete": "CASCADE",
+        "onUpdate": "CASCADE"
+      }
+    },
+    "balance": {
+      "kind": "number",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultValue": 0,
+      "precision": 14,
+      "scale": 6,
+      "numericMode": "decimal"
+    },
+    "currency": {
+      "kind": "string",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultValue": "USD",
+      "length": 10
+    },
+    "lowBalanceThreshold": {
+      "kind": "number",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultValue": 2,
+      "precision": 14,
+      "scale": 6,
+      "numericMode": "decimal"
+    },
+    "lowBalanceNotifiedAt": {
+      "kind": "date",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false
+    },
+    "totalRecharged": {
+      "kind": "number",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultValue": 0,
+      "precision": 14,
+      "scale": 6,
+      "numericMode": "decimal"
+    },
+    "totalSpent": {
+      "kind": "number",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultValue": 0,
+      "precision": 14,
+      "scale": 6,
+      "numericMode": "decimal"
+    },
+    "status": {
+      "kind": "enum",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": true,
+      "defaultValue": "active",
+      "enumValues": [
+        "active",
+        "low",
+        "empty"
+      ]
+    },
+    "createdAt": {
+      "kind": "date",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultNow": true
+    },
+    "updatedAt": {
+      "kind": "date",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultNow": true,
+      "onUpdate": true
+    }
+  },
+  "wallet_transactions": {
+    "id": {
+      "kind": "id",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "primary": true
+    },
+    "wallet": {
+      "kind": "one",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "references": {
+        "table": "wallets",
+        "column": "id",
+        "onDelete": "CASCADE",
+        "onUpdate": "CASCADE"
+      }
+    },
+    "user": {
+      "kind": "one",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "references": {
+        "table": "users",
+        "column": "id",
+        "onDelete": "CASCADE",
+        "onUpdate": "CASCADE"
+      }
+    },
+    "organization": {
+      "kind": "one",
+      "nullable": true,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "references": {
+        "table": "organizations",
+        "column": "id",
+        "onDelete": "SET NULL",
+        "onUpdate": "CASCADE"
+      }
+    },
+    "type": {
+      "kind": "enum",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "enumValues": [
+        "recharge",
+        "usage",
+        "bonus",
+        "refund",
+        "adjustment"
+      ]
+    },
+    "amount": {
+      "kind": "number",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "precision": 14,
+      "scale": 6,
+      "numericMode": "decimal"
+    },
+    "balanceAfter": {
+      "kind": "number",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "precision": 14,
+      "scale": 6,
+      "numericMode": "decimal"
+    },
+    "currency": {
+      "kind": "string",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultValue": "USD",
+      "length": 10
+    },
+    "status": {
+      "kind": "enum",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": true,
+      "defaultValue": "completed",
+      "enumValues": [
+        "pending",
+        "completed",
+        "failed"
+      ]
+    },
+    "provider": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "length": 40
+    },
+    "providerTxId": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "length": 191
+    },
+    "referenceId": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "length": 191
+    },
+    "description": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 255
+    },
+    "metadata": {
+      "kind": "json",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true
+    },
+    "createdAt": {
+      "kind": "date",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultNow": true
+    },
+    "updatedAt": {
+      "kind": "date",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultNow": true,
+      "onUpdate": true
+    }
+  },
+  "user_usages": {
+    "id": {
+      "kind": "id",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "primary": true
+    },
+    "user": {
+      "kind": "one",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "references": {
+        "table": "users",
+        "column": "id",
+        "onDelete": "CASCADE",
+        "onUpdate": "CASCADE"
+      }
+    },
+    "organization": {
+      "kind": "one",
+      "nullable": true,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "references": {
+        "table": "organizations",
+        "column": "id",
+        "onDelete": "SET NULL",
+        "onUpdate": "CASCADE"
+      }
+    },
+    "branch": {
+      "kind": "one",
+      "nullable": true,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "references": {
+        "table": "branches",
+        "column": "id",
+        "onDelete": "SET NULL",
+        "onUpdate": "CASCADE"
+      }
+    },
+    "type": {
+      "kind": "enum",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "enumValues": [
+        "db_read",
+        "db_write",
+        "ai_input_token",
+        "ai_output_token",
+        "ai_voice_second"
+      ]
+    },
+    "model": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "length": 80
+    },
+    "quantity": {
+      "kind": "number",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultValue": 0,
+      "numericMode": "int"
+    },
+    "unitSize": {
+      "kind": "number",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultValue": 1,
+      "numericMode": "int"
+    },
+    "unitPrice": {
+      "kind": "number",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultValue": 0,
+      "precision": 14,
+      "scale": 6,
+      "numericMode": "decimal"
+    },
+    "cost": {
+      "kind": "number",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultValue": 0,
+      "precision": 14,
+      "scale": 6,
+      "numericMode": "decimal"
+    },
+    "currency": {
+      "kind": "string",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultValue": "USD",
+      "length": 10
+    },
+    "windowStart": {
+      "kind": "date",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false
+    },
+    "windowEnd": {
+      "kind": "date",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false
+    },
+    "metadata": {
+      "kind": "json",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true
+    },
+    "createdAt": {
+      "kind": "date",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultNow": true
+    }
+  },
+  "user_rates": {
+    "id": {
+      "kind": "id",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "primary": true
+    },
+    "user": {
+      "kind": "one",
+      "nullable": true,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "references": {
+        "table": "users",
+        "column": "id",
+        "onDelete": "CASCADE",
+        "onUpdate": "CASCADE"
+      }
+    },
+    "type": {
+      "kind": "enum",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "enumValues": [
+        "db_read",
+        "db_write",
+        "ai_input_token",
+        "ai_output_token",
+        "ai_voice_second"
+      ]
+    },
+    "model": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "length": 80
+    },
+    "label": {
+      "kind": "string",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 100
+    },
+    "unitName": {
+      "kind": "string",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 40
+    },
+    "unitSize": {
+      "kind": "number",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultValue": 1,
+      "numericMode": "int"
+    },
+    "unitPrice": {
+      "kind": "number",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "precision": 14,
+      "scale": 6,
+      "numericMode": "decimal"
+    },
+    "currency": {
+      "kind": "string",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultValue": "USD",
+      "length": 10
+    },
+    "createdAt": {
+      "kind": "date",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultNow": true
+    },
+    "updatedAt": {
+      "kind": "date",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultNow": true,
+      "onUpdate": true
+    }
+  },
+  "audit_logs": {
+    "id": {
+      "kind": "id",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "primary": true
+    },
+    "user": {
+      "kind": "one",
+      "nullable": true,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "references": {
+        "table": "users",
+        "column": "id",
+        "onDelete": "SET NULL",
+        "onUpdate": "CASCADE"
+      }
+    },
+    "organization": {
+      "kind": "one",
+      "nullable": true,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "references": {
+        "table": "organizations",
+        "column": "id",
+        "onDelete": "CASCADE",
+        "onUpdate": "CASCADE"
+      }
+    },
+    "branch": {
+      "kind": "one",
+      "nullable": true,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "references": {
+        "table": "branches",
+        "column": "id",
+        "onDelete": "SET NULL",
+        "onUpdate": "CASCADE"
+      }
+    },
+    "action": {
+      "kind": "string",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "length": 120
+    },
+    "entity": {
+      "kind": "string",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "length": 80
+    },
+    "entityId": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "length": 80
+    },
+    "metadata": {
+      "kind": "json",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true
+    },
+    "ipAddress": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 64
+    },
+    "userAgent": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 512
+    },
+    "createdAt": {
+      "kind": "date",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultNow": true
+    }
+  },
+  "notifications": {
+    "id": {
+      "kind": "id",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "primary": true
+    },
+    "user": {
+      "kind": "one",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "references": {
+        "table": "users",
+        "column": "id",
+        "onDelete": "CASCADE",
+        "onUpdate": "CASCADE"
+      }
+    },
+    "organization": {
+      "kind": "one",
+      "nullable": true,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "references": {
+        "table": "organizations",
+        "column": "id",
+        "onDelete": "CASCADE",
+        "onUpdate": "CASCADE"
+      }
+    },
+    "branch": {
+      "kind": "one",
+      "nullable": true,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "references": {
+        "table": "branches",
+        "column": "id",
+        "onDelete": "SET NULL",
+        "onUpdate": "CASCADE"
+      }
+    },
+    "type": {
+      "kind": "string",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "length": 80
+    },
+    "channel": {
+      "kind": "enum",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": true,
+      "defaultValue": "in_app",
+      "enumValues": [
+        "in_app",
+        "email",
+        "sms",
+        "push"
+      ]
+    },
+    "title": {
+      "kind": "string",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 180
+    },
+    "message": {
+      "kind": "string",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 1000
+    },
+    "actionUrl": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 512
+    },
+    "readAt": {
+      "kind": "date",
+      "nullable": true,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false
+    },
+    "metadata": {
+      "kind": "json",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true
+    },
+    "createdAt": {
+      "kind": "date",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultNow": true
+    },
+    "updatedAt": {
+      "kind": "date",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultNow": true,
+      "onUpdate": true
+    }
+  }
+}

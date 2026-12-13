@@ -1,14 +1,32 @@
-
 import { serve } from "xanix/server";
-import { Hono } from "hono";
-
-const app = new Hono();
-app.use("*", (c) => serve(c));
+import db from "./xansql/main";
+import { Auth } from "./src/auth/session";
 
 Bun.serve({
   port: 3000,
   fetch: async (req: Request) => {
-    return await serve(req) as Response
+    const pathname = new URL(req.url).pathname;
+    if (pathname.startsWith("/api/xansql")) {
+      return (await db.serve(req)) ?? new Response("Not Found", { status: 404 });
+    }
+    return (
+      (await serve(req, {
+        resolveApp() {
+          const user = Auth.data();
+          if (!user) return "public";
+          return user.type === "admin" ? "admin" : "user";
+        },
+        onNotFound({ pathname: path, renderLayout }) {
+          if (!Auth.data() || path === "/signup") {
+            return new Response(null, {
+              status: 302,
+              headers: { Location: "/" },
+            });
+          }
+          return renderLayout();
+        },
+      })) ?? new Response("Not Found", { status: 404 })
+    );
   },
 });
 

@@ -6,19 +6,29 @@
   "scripts": {
     "start": "xanix start",
     "dev": "xanix dev",
-    "build": "xanix build"
+    "build": "xanix build",
+    "studio": "xql studio main"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
+    "@phosphor-icons/react": "^2.1.10",
+    "@react-email/components": "^1.0.12",
+    "@react-email/render": "^2.3.2",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
+    "cn": "^0.5.2",
     "hono": "^5.0.1",
     "lucide-react": "^1.89.0",
+    "mysql2": "^3.26.6",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "react-rock": "^3.2.25",
+    "resend": "^6.44.0",
     "tailwind-merge": "^3.7.3",
-    "xanix": "^1.1.10",
-    "xansql": "^1.2.3"
+    "xanix": "^1.1.14",
+    "xansql": "^1.2.4",
+    "xansync": "^1.0.5",
+    "xanv": "^1.1.31"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.3.5",

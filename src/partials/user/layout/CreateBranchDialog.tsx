@@ -13,12 +13,12 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { extractOwnerId, normalizeBranchCode } from "@/lib/utils";
+import { extractOwnerId } from "@/lib/utils";
 import { BranchModel, OrganizationModel } from "../../../../xansql/main";
+import { generateBranchId } from "../../../../xansql/main/utils";
 
 const createBranchSchema = xv.object({
   name: xv.string().min(1),
-  code: xv.string().min(1).max(40),
   address: xv.string().optional(),
   phone: xv.string().optional(),
 });
@@ -31,7 +31,7 @@ type CreateBranchDialogProps = {
   onOpenChange: (open: boolean) => void;
   onCreated?: (branch: {
     branchId: number;
-    branchCode: string;
+    branchBid: string;
     branchName: string;
   }) => void | Promise<void>;
 };
@@ -45,19 +45,10 @@ export function CreateBranchDialog({
   onCreated,
 }: CreateBranchDialogProps) {
   const [name, setName] = useState("");
-  const [code, setCode] = useState("");
-  const [codeEdited, setCodeEdited] = useState(false);
   const [phone, setPhone] = useState("");
   const [address, setAddress] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  const handleNameChange = (value: string) => {
-    setName(value);
-    if (!codeEdited) {
-      setCode(value.trim() ? normalizeBranchCode(value) : "");
-    }
-  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -66,7 +57,6 @@ export function CreateBranchDialog({
     try {
       const parsed = createBranchSchema.parse({
         name: name.trim(),
-        code: normalizeBranchCode(code || name),
         address: address.trim() || undefined,
         phone: phone.trim() || undefined,
       })!;
@@ -78,18 +68,11 @@ export function CreateBranchDialog({
         throw new Error("Only the organization owner can create branches");
       }
 
-      const existing = await BranchModel.findOne({
-        where: { organization: organizationId, code: parsed.code },
-      });
-      if (existing) {
-        throw new Error(`Branch code "${parsed.code}" already exists`);
-      }
-
       const [branch] = await BranchModel.create({
         data: {
           organization: organizationId,
+          bid: generateBranchId(),
           name: parsed.name,
-          code: parsed.code,
           address: parsed.address ?? null,
           phone: parsed.phone ?? null,
           timezone: orgRow.timezone || "UTC",
@@ -100,12 +83,10 @@ export function CreateBranchDialog({
 
       const created = {
         branchId: branch!.id,
-        branchCode: branch!.code,
+        branchBid: branch!.bid,
         branchName: branch!.name,
       };
       setName("");
-      setCode("");
-      setCodeEdited(false);
       setPhone("");
       setAddress("");
       onOpenChange(false);
@@ -152,21 +133,7 @@ export function CreateBranchDialog({
               id="branch-name"
               placeholder="e.g. Dhanmondi Branch"
               value={name}
-              onChange={(e) => handleNameChange(e.target.value)}
-              required
-            />
-          </div>
-
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="branch-code">Branch code</Label>
-            <Input
-              id="branch-code"
-              placeholder="e.g. DHANMONDI"
-              value={code}
-              onChange={(e) => {
-                setCodeEdited(true);
-                setCode(e.target.value.toUpperCase());
-              }}
+              onChange={(e) => setName(e.target.value)}
               required
             />
           </div>

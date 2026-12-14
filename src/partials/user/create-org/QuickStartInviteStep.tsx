@@ -29,7 +29,6 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { OrganizationInvitationModel } from "../../../../xansql/main";
-import { sendOrganizationInviteEmailAction } from "./actions";
 
 export type QuickStartInviteItem = {
   id: number;
@@ -125,16 +124,20 @@ export function QuickStartInviteStep({
       });
 
       if (cleanEmail) {
-        await sendOrganizationInviteEmailAction({
-          to: cleanEmail,
-          organizationName: orgName,
-          branchName,
-          inviterName,
-          acceptUrl:
-            typeof window !== "undefined"
-              ? window.location.origin
-              : "https://xanifly.com",
-        });
+        fetch("/api/mail/invite", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            to: cleanEmail,
+            organizationName: orgName,
+            branchName,
+            inviterName,
+            acceptUrl:
+              typeof window !== "undefined"
+                ? window.location.origin
+                : "https://xanifly.com",
+          }),
+        }).catch(() => {});
       }
 
       setContact("");

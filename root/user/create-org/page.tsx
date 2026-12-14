@@ -33,7 +33,8 @@ import {
   isValidBusinessType,
   type BusinessTypeKey,
 } from "@/config/businessApps";
-import { ACTIVE_CARD_RING_CLASS, slugify } from "@/lib/utils";
+import { ACTIVE_CARD_RING_CLASS } from "@/lib/utils";
+import { generateBranchId, generateOrgId } from "../../../xansql/main/utils";
 import {
   BranchModel,
   OrganizationAppModel,
@@ -46,15 +47,6 @@ const createOrgSchema = xv.object({
   name: xv.string().min(1),
   businessType: xv.string().min(1),
 });
-
-const RESERVED_SLUGS = new Set([
-  "create-org",
-  "account",
-  "signup",
-  "login",
-  "api",
-  "settings",
-]);
 
 const BUSINESS_TYPE_ICONS: Record<BusinessTypeKey, LucideIcon> = {
   retail_store: Store,
@@ -86,7 +78,6 @@ export default function NewOrganizationPage() {
       ? Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"
       : "UTC";
 
-  const previewSlug = name.trim() ? slugify(name.trim()) : "";
   const selectedTypeLabel = BUSINESS_TYPES[businessType]?.label ?? businessType;
 
   const handleCreate = async (e: React.FormEvent) => {
@@ -103,24 +94,18 @@ export default function NewOrganizationPage() {
         throw new Error("Please select a business type");
       }
 
-      const baseSlug = slugify(parsed.name);
-      const existingSlug = await OrganizationModel.findOne({
-        where: { slug: baseSlug },
-      });
-      const uniqueSlug =
-        existingSlug || RESERVED_SLUGS.has(baseSlug)
-          ? `${baseSlug}-${Math.random().toString(36).slice(2, 6)}`
-          : baseSlug;
-
       const existingMembershipCount = await UserOrganizationModel.count({
         user: user.id,
         status: "active",
       });
 
+      const oid = generateOrgId();
+      const bid = generateBranchId();
+
       const [org] = await OrganizationModel.create({
         data: {
+          oid,
           name: parsed.name,
-          slug: uniqueSlug,
           businessType: parsed.businessType,
           currency: "USD",
           timezone,
@@ -132,8 +117,8 @@ export default function NewOrganizationPage() {
       const [branch] = await BranchModel.create({
         data: {
           organization: org!.id,
+          bid,
           name: "Main Branch",
-          code: "MAIN",
           timezone,
           isMain: true,
           status: "active",
@@ -177,7 +162,7 @@ export default function NewOrganizationPage() {
       }
 
       navigate(
-        `/create-org/quick-start?org=${encodeURIComponent(org!.slug)}`,
+        `/create-org/quick-start?org=${encodeURIComponent(org!.oid)}`,
       );
     } catch (err) {
       setError(
@@ -236,14 +221,6 @@ export default function NewOrganizationPage() {
               autoFocus
               required
             />
-            {previewSlug && (
-              <p className="px-1 text-xs text-muted-foreground">
-                Workspace URL:{" "}
-                <span className="font-mono text-foreground">
-                  /{previewSlug}
-                </span>
-              </p>
-            )}
           </div>
 
           <div className="mt-2 flex flex-col gap-5">

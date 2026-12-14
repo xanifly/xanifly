@@ -554,7 +554,7 @@ export default function OrganizationTeamSettingsPage() {
                   <SelectContent className="shadow-none">
                     {branches.map((b) => (
                       <SelectItem key={b.id} value={String(b.id)}>
-                        {b.name} ({b.code})
+                        {b.name}
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -640,7 +640,7 @@ export default function OrganizationTeamSettingsPage() {
                   <SelectContent className="shadow-none">
                     {branches.map((b) => (
                       <SelectItem key={b.id} value={String(b.id)}>
-                        {b.name} ({b.code})
+                        {b.name}
                       </SelectItem>
                     ))}
                   </SelectContent>

@@ -4,19 +4,21 @@ import type { OrgMiddlewareState } from "../middleware";
 
 export default function middleware() {
   const ctx = context();
-  const orgSlug = ctx.params.get("org");
-  if (orgSlug === "create-org" || orgSlug === "account") return;
+  const orgOid = ctx.params.get("org");
+  if (orgOid === "create-org" || orgOid === "account" || orgOid === "api") {
+    return;
+  }
 
   const orgMw = states().get("_org_mw_context") as
     | OrgMiddlewareState
     | undefined;
-  const branchCode = ctx.params.get("branch");
+  const branchBid = ctx.params.get("branch");
 
-  if (!orgMw || !branchCode) {
+  if (!orgMw || !branchBid) {
     return redirect("/");
   }
 
-  if (!orgMw.branchCodes.includes(branchCode.trim().toLowerCase())) {
-    return redirect(orgBranchHref(orgMw.orgSlug, orgMw.fallbackBranchCode));
+  if (!orgMw.branchBids.includes(branchBid.trim())) {
+    return redirect(orgBranchHref(orgMw.orgOid, orgMw.fallbackBranchBid));
   }
 }

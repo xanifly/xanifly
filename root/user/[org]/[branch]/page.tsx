@@ -57,7 +57,7 @@ export default function BranchDashboardPage() {
   }
 
   const { org, branch, wallet } = workspace;
-  const baseHref = orgBranchHref(org.slug, branch.code);
+  const baseHref = orgBranchHref(org.oid, branch.bid);
 
   const apps = getRegisteredApps("organization").filter(
     (app) =>
@@ -77,7 +77,7 @@ export default function BranchDashboardPage() {
               {org.name}
             </div>
             <p className="mt-1 text-[13px] text-muted-foreground">
-              Branch: {branch.name} ({branch.code})
+              Branch: {branch.name}
             </p>
           </CardContent>
         </Card>

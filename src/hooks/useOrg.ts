@@ -3,7 +3,7 @@ import { createContext, useContext } from "react";
 export type WorkspaceBranch = {
   id: number;
   name: string;
-  code: string;
+  bid: string;
   isMain: boolean;
   address: string | null;
   phone: string | null;
@@ -13,9 +13,10 @@ export type WorkspaceBranch = {
 export type WorkspaceOrg = {
   id: number;
   name: string;
-  slug: string;
+  oid: string;
   businessType: string;
   logo: string | null;
+  brandColor: string;
   email: string | null;
   phone: string | null;
   address: string | null;
@@ -26,7 +27,7 @@ export type WorkspaceOrg = {
   isOwner: boolean;
   branchId: number;
   branchName: string;
-  branchCode: string;
+  branchBid: string;
   branchCount: number;
   permissions: string[];
   installedApps: string[];
@@ -46,7 +47,7 @@ export type WorkspacePendingInvitation = {
   organizationLogo: string | null;
   branchId: number;
   branchName: string;
-  branchCode: string;
+  branchBid: string;
   invitedByName: string | null;
   permissions: string[];
   expiresAt: string;

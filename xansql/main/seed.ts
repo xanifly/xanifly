@@ -122,14 +122,14 @@ async function seed() {
 
   // Ensure demo user has a starter organization & branch
   let org = await OrganizationModel.findOne({
-    where: { slug: "xanifly-demo-store" },
+    where: { oid: "demostore0000001" },
   });
 
   if (!org) {
     const [createdOrg] = await OrganizationModel.create({
       data: {
+        oid: "demostore0000001",
         name: "Xanifly Demo Store",
-        slug: "xanifly-demo-store",
         businessType: "retail_store",
         email: "store@xanifly.local",
         currency: "USD",
@@ -143,8 +143,8 @@ async function seed() {
     const [mainBranch] = await BranchModel.create({
       data: {
         organization: org.id,
+        bid: "mainbranch000001",
         name: "Main Branch",
-        code: "MAIN",
         city: "Dhaka",
         country: "Bangladesh",
         timezone: "Asia/Dhaka",

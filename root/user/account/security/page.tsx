@@ -236,7 +236,7 @@ export default function AccountSecurityPage() {
               />
             </div>
           </CardContent>
-          <CardFooter className="justify-end border-t py-3">
+          <CardFooter className="justify-end border-t">
             <Button type="submit" disabled={savingPassword}>
               {savingPassword && (
                 <Loader2 data-icon="inline-start" className="animate-spin" />

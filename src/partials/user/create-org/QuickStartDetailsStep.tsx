@@ -99,15 +99,9 @@ export function QuickStartDetailsStep({
         </CardHeader>
         <CardContent className="flex flex-col gap-5">
           <div className="flex flex-wrap items-center gap-4">
-            <Avatar className="size-16 shrink-0 rounded-lg after:hidden">
-              {logoPreview && (
-                <AvatarImage
-                  src={logoPreview}
-                  alt={orgName}
-                  className="rounded-lg"
-                />
-              )}
-              <AvatarFallback className="rounded-lg bg-transparent">
+            <Avatar className="size-16 shrink-0 border">
+              {logoPreview && <AvatarImage src={logoPreview} alt={orgName} />}
+              <AvatarFallback className="bg-transparent">
                 <Building2 className="size-7 text-muted-foreground" />
               </AvatarFallback>
             </Avatar>

@@ -1,4 +1,5 @@
 import { Model, XQL } from "xansql";
+import { toPublicUploadUrl } from "../../utils";
 
 class UserSchema extends Model {
   table = "users";
@@ -10,7 +11,7 @@ class UserSchema extends Model {
       .nullable()
       .transform(() => undefined),
     phone: XQL.string(30).unique().nullable(),
-    avatar: XQL.photo().nullable(),
+    avatar: XQL.photo().nullable().transform(toPublicUploadUrl),
     type: XQL.enum(["admin", "user"] as const)
       .default("user")
       .index(),

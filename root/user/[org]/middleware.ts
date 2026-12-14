@@ -12,21 +12,23 @@ import {
 export const ORG_MIDDLEWARE_STATE_KEY = "_org_mw_context";
 
 export type OrgMiddlewareState = {
-  orgSlug: string;
-  branchCodes: string[];
-  fallbackBranchCode: string;
+  orgOid: string;
+  branchBids: string[];
+  fallbackBranchBid: string;
 };
 
 export default async function middleware() {
   const ctx = context();
-  const orgSlug = ctx.params.get("org");
-  if (!orgSlug) return redirect("/");
-  if (orgSlug === "create-org" || orgSlug === "account") return;
+  const orgOid = ctx.params.get("org");
+  if (!orgOid) return redirect("/");
+  if (orgOid === "create-org" || orgOid === "account" || orgOid === "api") {
+    return;
+  }
 
   const user = Auth.data()!;
 
   const orgRow = await OrganizationModel.findOne({
-    where: { slug: orgSlug, status: "active" },
+    where: { oid: orgOid, status: "active" },
     cache: true,
   });
   if (!orgRow) return redirect("/");
@@ -37,7 +39,7 @@ export default async function middleware() {
       select: {
         id: true,
         permissions: true,
-        branch: { id: true, code: true },
+        branch: { id: true, bid: true },
       },
       cache: true,
     }),
@@ -68,7 +70,7 @@ export default async function middleware() {
     (branches as any[])[0];
 
   if (pathname().segments.length === 1) {
-    return redirect(orgBranchHref(orgRow.slug, String(fallbackBranch.code)));
+    return redirect(orgBranchHref(orgRow.oid, String(fallbackBranch.bid)));
   }
 
   const isOwner = extractOwnerId(orgRow.owner) === user.id;
@@ -80,8 +82,8 @@ export default async function middleware() {
   });
 
   states().set(ORG_MIDDLEWARE_STATE_KEY, {
-    orgSlug: orgRow.slug,
-    branchCodes: (branches as any[]).map((b) => String(b.code).toLowerCase()),
-    fallbackBranchCode: String(fallbackBranch.code),
+    orgOid: orgRow.oid,
+    branchBids: (branches as any[]).map((b) => String(b.bid)),
+    fallbackBranchBid: String(fallbackBranch.bid),
   } satisfies OrgMiddlewareState);
 }

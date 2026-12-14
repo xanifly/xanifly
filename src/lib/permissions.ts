@@ -250,12 +250,12 @@ export const perm = {
     }
 
     const ctx = context();
-    const orgSlug = ctx.params.get("org");
+    const orgOid = ctx.params.get("org");
 
     let orgRow: any = null;
-    if (orgSlug) {
+    if (orgOid) {
       orgRow = await OrganizationModel.findOne({
-        where: { slug: orgSlug, status: "active" },
+        where: { oid: orgOid, status: "active" },
         cache: true,
       });
     }

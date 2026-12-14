@@ -50,11 +50,11 @@ import {
 type OrgCardEntry = {
   id: number;
   name: string;
-  slug: string;
+  oid: string;
   logo: string | null;
   businessType: string;
   currency: string;
-  branchCode: string;
+  branchBid: string;
   branchCount: number;
 };
 
@@ -110,8 +110,8 @@ function mapInvitationRow(row: any): WorkspacePendingInvitation | null {
       typeof branch === "object" && branch?.name
         ? String(branch.name)
         : "Main Branch",
-    branchCode:
-      typeof branch === "object" && branch?.code ? String(branch.code) : "MAIN",
+    branchBid:
+      typeof branch === "object" && branch?.bid ? String(branch.bid) : "",
     invitedByName:
       typeof row?.invitedBy === "object" && row.invitedBy?.name
         ? String(row.invitedBy.name)
@@ -142,14 +142,13 @@ export default function UserOrganizationsPage() {
         organization: {
           id: true,
           name: true,
-          slug: true,
+          oid: true,
           businessType: true,
           logo: true,
           currency: true,
         },
-        branch: { id: true, code: true },
+        branch: { id: true, bid: true },
       },
-      cache: true,
     });
 
     const orgIds = Array.from(
@@ -163,7 +162,7 @@ export default function UserOrganizationsPage() {
     const branchRows = orgIds.length
       ? await BranchModel.find({
           where: { organization: { in: orgIds }, status: "active" },
-          select: { id: true, organization: true, code: true, isMain: true },
+          select: { id: true, organization: true, bid: true, isMain: true },
           order: { isMain: "desc", id: "asc" },
           cache: true,
         })
@@ -171,7 +170,7 @@ export default function UserOrganizationsPage() {
 
     const branchInfoByOrg = new Map<
       number,
-      { count: number; defaultCode: string }
+      { count: number; defaultBid: string }
     >();
     for (const b of branchRows as any[]) {
       const orgId =
@@ -183,7 +182,7 @@ export default function UserOrganizationsPage() {
       if (!current) {
         branchInfoByOrg.set(orgId, {
           count: 1,
-          defaultCode: String(b.code || "MAIN"),
+          defaultBid: String(b.bid || ""),
         });
       } else {
         current.count += 1;
@@ -198,13 +197,13 @@ export default function UserOrganizationsPage() {
       seen.set(org.id, {
         id: Number(org.id),
         name: String(org.name),
-        slug: String(org.slug),
+        oid: String(org.oid),
         logo: typeof org.logo === "string" ? org.logo : null,
         businessType: String(org.businessType || "retail_store"),
         currency: String(org.currency || "USD"),
-        branchCode: m.branch?.code
-          ? String(m.branch.code)
-          : bInfo?.defaultCode ?? "MAIN",
+        branchBid: m.branch?.bid
+          ? String(m.branch.bid)
+          : bInfo?.defaultBid ?? "",
         branchCount: bInfo?.count ?? 1,
       });
     }
@@ -226,7 +225,7 @@ export default function UserOrganizationsPage() {
       permissions: true,
       expiresAt: true,
       organization: { id: true, name: true, logo: true },
-      branch: { id: true, name: true, code: true },
+      branch: { id: true, name: true, bid: true },
       invitedBy: { id: true, name: true },
     } as const;
 
@@ -293,8 +292,8 @@ export default function UserOrganizationsPage() {
           id: true,
           permissions: true,
           expiresAt: true,
-          organization: { id: true, slug: true },
-          branch: { id: true, code: true },
+          organization: { id: true, oid: true },
+          branch: { id: true, bid: true },
         },
       })) as any;
 
@@ -306,18 +305,18 @@ export default function UserOrganizationsPage() {
         typeof row.organization === "object" && row.organization !== null
           ? Number(row.organization.id)
           : Number(row.organization);
-      const orgSlug =
-        typeof row.organization === "object" && row.organization?.slug
-          ? String(row.organization.slug)
+      const orgOid =
+        typeof row.organization === "object" && row.organization?.oid
+          ? String(row.organization.oid)
           : "";
       const branchId =
         typeof row.branch === "object" && row.branch !== null
           ? Number(row.branch.id)
           : Number(row.branch);
-      const branchCode =
-        typeof row.branch === "object" && row.branch?.code
-          ? String(row.branch.code)
-          : "MAIN";
+      const branchBid =
+        typeof row.branch === "object" && row.branch?.bid
+          ? String(row.branch.bid)
+          : "";
 
       const existing = await UserOrganizationModel.findOne({
         where: { user: user.id, organization: orgId },
@@ -365,8 +364,10 @@ export default function UserOrganizationsPage() {
       }
 
       await Promise.all([reloadOrgs(), reloadInvitations()]);
-      if (orgSlug) {
-        navigate(orgBranchHref(orgSlug, branchCode));
+      if (orgOid && branchBid) {
+        navigate(orgBranchHref(orgOid, branchBid));
+      } else if (orgOid) {
+        navigate(`/${encodeURIComponent(orgOid)}`);
       }
     } catch (err) {
       setError(
@@ -562,7 +563,9 @@ export default function UserOrganizationsPage() {
                   org.businessType;
                 const branchWord =
                   org.branchCount === 1 ? "branch" : "branches";
-                const orgHref = orgBranchHref(org.slug, org.branchCode);
+                const orgHref = org.branchBid
+                  ? orgBranchHref(org.oid, org.branchBid)
+                  : `/${encodeURIComponent(org.oid)}`;
 
                 return (
                   <Item

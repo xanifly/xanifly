@@ -47,13 +47,13 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { CreateBranchDialog } from "@/partials/user/layout/CreateBranchDialog";
 import { Auth } from "@/auth/session";
 import { useUserBranchWorkspace } from "@/hooks";
-import { normalizeBranchCode, orgBranchHref } from "@/lib/utils";
+import { orgBranchHref } from "@/lib/utils";
 import { BranchModel } from "../../../../../../xansql/main";
 
 type BranchRow = {
   id: number;
+  bid: string;
   name: string;
-  code: string;
   email: string | null;
   phone: string | null;
   address: string | null;
@@ -66,7 +66,6 @@ type BranchRow = {
 
 const editBranchSchema = xv.object({
   name: xv.string().min(1),
-  code: xv.string().min(1).max(40),
   timezone: xv.string().min(1),
   status: xv.enum(["active", "inactive"] as const),
 });
@@ -78,7 +77,6 @@ export default function OrganizationBranchesSettingsPage() {
   const [editing, setEditing] = useState<BranchRow | null>(null);
 
   const [editName, setEditName] = useState("");
-  const [editCode, setEditCode] = useState("");
   const [editEmail, setEditEmail] = useState("");
   const [editPhone, setEditPhone] = useState("");
   const [editAddress, setEditAddress] = useState("");
@@ -105,8 +103,8 @@ export default function OrganizationBranchesSettingsPage() {
       });
       return (rows as any[]).map((b) => ({
         id: Number(b.id),
+        bid: String(b.bid),
         name: String(b.name),
-        code: String(b.code),
         email: b.email ?? null,
         phone: b.phone ?? null,
         address: b.address ?? null,
@@ -137,7 +135,6 @@ export default function OrganizationBranchesSettingsPage() {
   const openEdit = (b: BranchRow) => {
     setEditing(b);
     setEditName(b.name);
-    setEditCode(b.code);
     setEditEmail(b.email ?? "");
     setEditPhone(b.phone ?? "");
     setEditAddress(b.address ?? "");
@@ -156,7 +153,6 @@ export default function OrganizationBranchesSettingsPage() {
     try {
       const parsed = editBranchSchema.parse({
         name: editName.trim(),
-        code: normalizeBranchCode(editCode),
         timezone: editTimezone.trim(),
         status: editStatus,
       })!;
@@ -165,7 +161,6 @@ export default function OrganizationBranchesSettingsPage() {
         where: { id: editing.id },
         data: {
           name: parsed.name,
-          code: parsed.code,
           email: editEmail.trim() || null,
           phone: editPhone.trim() || null,
           address: editAddress.trim() || null,
@@ -274,7 +269,7 @@ export default function OrganizationBranchesSettingsPage() {
                 <ItemTitle className="flex flex-wrap items-center gap-2">
                   <span>{b.name}</span>
                   <Badge variant="outline" className="font-mono">
-                    {b.code}
+                    {b.bid}
                   </Badge>
                   {b.isMain && <Badge variant="secondary">Main</Badge>}
                   {isCurrent && <Badge variant="default">Current</Badge>}
@@ -325,7 +320,7 @@ export default function OrganizationBranchesSettingsPage() {
                     variant="outline"
                     size="sm"
                     onClick={() =>
-                      navigate(`${orgBranchHref(org.slug, b.code)}/settings/branches`)
+                      navigate(`${orgBranchHref(org.oid, b.bid)}/settings/branches`)
                     }
                   >
                     Switch
@@ -359,30 +354,19 @@ export default function OrganizationBranchesSettingsPage() {
           <DialogHeader>
             <DialogTitle>Edit Branch</DialogTitle>
             <DialogDescription>
-              Update contact details, code, or status for {editing?.name}.
+              Update contact details or status for {editing?.name}.
             </DialogDescription>
           </DialogHeader>
 
           <form onSubmit={handleSaveEdit} className="flex flex-col gap-4">
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="edit-branch-name">Branch name</Label>
-                <Input
-                  id="edit-branch-name"
-                  value={editName}
-                  onChange={(e) => setEditName(e.target.value)}
-                  required
-                />
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="edit-branch-code">Branch code</Label>
-                <Input
-                  id="edit-branch-code"
-                  value={editCode}
-                  onChange={(e) => setEditCode(e.target.value.toUpperCase())}
-                  required
-                />
-              </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="edit-branch-name">Branch name</Label>
+              <Input
+                id="edit-branch-name"
+                value={editName}
+                onChange={(e) => setEditName(e.target.value)}
+                required
+              />
             </div>
 
             <div className="grid gap-3 sm:grid-cols-2">

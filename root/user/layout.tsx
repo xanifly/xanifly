@@ -66,10 +66,11 @@ export default function UserLayout({
   const user = Auth.data()!;
   const currentPath = pathname();
   const segments = currentPath.segments;
-  const orgSlug = segments[0] ?? null;
-  const branchCode = segments[1] ?? null;
-  const isReservedRoot = orgSlug === "create-org" || orgSlug === "account";
-  const inBranch = Boolean(!isReservedRoot && orgSlug && branchCode);
+  const orgOid = segments[0] ?? null;
+  const branchBid = segments[1] ?? null;
+  const isReservedRoot =
+    orgOid === "create-org" || orgOid === "account" || orgOid === "api";
+  const inBranch = Boolean(!isReservedRoot && orgOid && branchBid);
 
   const [createBranchOpen, setCreateBranchOpen] = useState(false);
 
@@ -78,11 +79,10 @@ export default function UserLayout({
     isLoading: workspaceLoading,
     reload: reloadWorkspace,
   } = useSync(async (): Promise<BranchWorkspaceData | null> => {
-    if (!inBranch || !orgSlug || !branchCode) return null;
+    if (!inBranch || !orgOid || !branchBid) return null;
 
     const orgRow = await OrganizationModel.findOne({
-      where: { slug: orgSlug, status: "active" },
-      cache: true,
+      where: { oid: orgOid, status: "active" },
     });
     if (!orgRow) return null;
 
@@ -92,7 +92,7 @@ export default function UserLayout({
         select: {
           id: true,
           permissions: true,
-          branch: { id: true, name: true, code: true },
+          branch: { id: true, name: true, bid: true },
         },
         cache: true,
       }),
@@ -116,7 +116,7 @@ export default function UserLayout({
     const branches: WorkspaceBranch[] = (branchRows as any[]).map((b) => ({
       id: Number(b.id),
       name: String(b.name),
-      code: String(b.code),
+      bid: String(b.bid),
       isMain: Boolean(b.isMain),
       address: b.address ?? null,
       phone: b.phone ?? null,
@@ -124,10 +124,8 @@ export default function UserLayout({
     }));
     if (!branches.length) return null;
 
-    const cleanCode = branchCode.trim().toLowerCase();
-    const matchedBranch = branches.find(
-      (b) => b.code.toLowerCase() === cleanCode,
-    );
+    const cleanBid = branchBid.trim();
+    const matchedBranch = branches.find((b) => b.bid === cleanBid);
     const memberBranchId =
       typeof (membership as any).branch === "object" &&
       (membership as any).branch !== null
@@ -155,9 +153,10 @@ export default function UserLayout({
       org: {
         id: orgRow.id,
         name: orgRow.name,
-        slug: orgRow.slug,
+        oid: orgRow.oid,
         businessType: orgRow.businessType,
         logo: typeof orgRow.logo === "string" ? orgRow.logo : null,
+        brandColor: orgRow.brandColor || "#2563eb",
         email: orgRow.email ?? null,
         phone: orgRow.phone ?? null,
         address: orgRow.address ?? null,
@@ -168,7 +167,7 @@ export default function UserLayout({
         isOwner,
         branchId: branch.id,
         branchName: branch.name,
-        branchCode: branch.code,
+        branchBid: branch.bid,
         branchCount: branches.length,
         permissions: isOwner ? ["*"] : ((membership as any).permissions ?? []),
         installedApps: (orgApps as any[]).map((a) => String(a.app)),
@@ -177,7 +176,7 @@ export default function UserLayout({
       branches,
       wallet,
     };
-  }, [user.id, inBranch, orgSlug, branchCode]);
+  }, [user.id, inBranch, orgOid, branchBid]);
 
   const { data: standaloneWallet, isLoading: walletLoading } = useSync(
     async (): Promise<WorkspaceWallet | null> => {
@@ -211,9 +210,7 @@ export default function UserLayout({
   }, [inBranch, branchWorkspace]);
 
   const branchBaseHref =
-    inBranch && orgSlug && branchCode
-      ? orgBranchHref(orgSlug, branchCode)
-      : "/";
+    inBranch && orgOid && branchBid ? orgBranchHref(orgOid, branchBid) : "/";
 
   const visibleApps = useMemo(() => {
     if (!branchWorkspace) return [];
@@ -260,7 +257,7 @@ export default function UserLayout({
                 <BranchSwitcher
                   userId={user.id}
                   orgId={branchWorkspace.org.id}
-                  orgSlug={branchWorkspace.org.slug}
+                  orgOid={branchWorkspace.org.oid}
                   activeBranch={branchWorkspace.branch}
                   branches={branchWorkspace.branches}
                   isOwner={branchWorkspace.org.isOwner}
@@ -515,7 +512,7 @@ export default function UserLayout({
             onCreated={async (created) => {
               await reloadWorkspace();
               navigate(
-                orgBranchHref(branchWorkspace.org.slug, created.branchCode),
+                orgBranchHref(branchWorkspace.org.oid, created.branchBid),
               );
             }}
           />

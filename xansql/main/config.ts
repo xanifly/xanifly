@@ -13,7 +13,7 @@ const config: XansqlConfig = {
           database: process.env.DB_NAME ?? "xanifly",
           timezone: "Z",
         }),
-        file: "./uploads",
+        file: "./public/uploads",
       }
     : {}),
   cache: {

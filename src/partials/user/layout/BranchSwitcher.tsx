@@ -19,7 +19,7 @@ import { UserSessionModel } from "../../../../xansql/main";
 type BranchSwitcherProps = {
   userId: number;
   orgId: number;
-  orgSlug: string;
+  orgOid: string;
   activeBranch: WorkspaceBranch;
   branches: WorkspaceBranch[];
   isOwner: boolean;
@@ -29,7 +29,7 @@ type BranchSwitcherProps = {
 export function BranchSwitcher({
   userId,
   orgId,
-  orgSlug,
+  orgOid,
   activeBranch,
   branches,
   isOwner,
@@ -54,7 +54,7 @@ export function BranchSwitcher({
           },
         });
       }
-      navigate(orgBranchHref(orgSlug, branch.code));
+      navigate(orgBranchHref(orgOid, branch.bid));
     } finally {
       setSwitchingId(null);
     }
@@ -98,7 +98,7 @@ export function BranchSwitcher({
                     {branch.name}
                   </span>
                   <span className="text-xs text-muted-foreground">
-                    {branch.code}
+                    {branch.bid}
                     {branch.isMain ? " · Main" : ""}
                   </span>
                 </div>

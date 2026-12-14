@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import {
   AlertCircleIcon,
   CheckCircle2,
+  LayoutGrid,
   Loader2,
   Search,
 } from "lucide-react";
@@ -10,21 +11,27 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Card,
-  CardContent,
   CardDescription,
+  CardFooter,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
 import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupInput,
-} from "@/components/ui/input-group";
-import { Switch } from "@/components/ui/switch";
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/components/ui/empty";
+import { Input } from "@/components/ui/input";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Auth } from "@/auth/session";
 import { getRegisteredApps, resolveAppIcon } from "@/lib/appRegistry";
 import { useUserBranchWorkspace } from "@/hooks";
 import { OrganizationAppModel } from "../../../../../../xansql/main";
+
+type AppTab = "all" | "active" | "available";
 
 const EXTRA_APP_CATALOG: Array<{
   id: string;
@@ -124,6 +131,84 @@ const EXTRA_APP_CATALOG: Array<{
   },
 ];
 
+const TAB_LABELS: Record<AppTab, string> = {
+  all: "All",
+  active: "Enabled",
+  available: "Available",
+};
+
+const APP_STYLES: Record<string, { iconClass: string; glowColor: string }> = {
+  products: {
+    iconClass: "text-blue-600 dark:text-blue-400",
+    glowColor: "rgba(37, 99, 235, 0.16)",
+  },
+  inventory: {
+    iconClass: "text-emerald-600 dark:text-emerald-400",
+    glowColor: "rgba(16, 185, 129, 0.16)",
+  },
+  pos: {
+    iconClass: "text-indigo-600 dark:text-indigo-400",
+    glowColor: "rgba(99, 102, 241, 0.16)",
+  },
+  orders: {
+    iconClass: "text-orange-600 dark:text-orange-400",
+    glowColor: "rgba(249, 115, 22, 0.16)",
+  },
+  invoices: {
+    iconClass: "text-sky-600 dark:text-sky-400",
+    glowColor: "rgba(14, 165, 233, 0.16)",
+  },
+  crm: {
+    iconClass: "text-pink-600 dark:text-pink-400",
+    glowColor: "rgba(236, 72, 153, 0.16)",
+  },
+  customers: {
+    iconClass: "text-cyan-600 dark:text-cyan-400",
+    glowColor: "rgba(6, 182, 212, 0.16)",
+  },
+  suppliers: {
+    iconClass: "text-teal-600 dark:text-teal-400",
+    glowColor: "rgba(20, 184, 166, 0.16)",
+  },
+  purchases: {
+    iconClass: "text-amber-600 dark:text-amber-400",
+    glowColor: "rgba(245, 158, 11, 0.16)",
+  },
+  expenses: {
+    iconClass: "text-rose-600 dark:text-rose-400",
+    glowColor: "rgba(244, 63, 94, 0.16)",
+  },
+  accounting: {
+    iconClass: "text-violet-600 dark:text-violet-400",
+    glowColor: "rgba(139, 92, 246, 0.16)",
+  },
+  hrm: {
+    iconClass: "text-fuchsia-600 dark:text-fuchsia-400",
+    glowColor: "rgba(217, 70, 239, 0.16)",
+  },
+  bookings: {
+    iconClass: "text-blue-500 dark:text-blue-400",
+    glowColor: "rgba(59, 130, 246, 0.16)",
+  },
+  services: {
+    iconClass: "text-purple-600 dark:text-purple-400",
+    glowColor: "rgba(147, 51, 234, 0.16)",
+  },
+  projects: {
+    iconClass: "text-lime-600 dark:text-lime-400",
+    glowColor: "rgba(132, 204, 22, 0.16)",
+  },
+  reports: {
+    iconClass: "text-emerald-500 dark:text-emerald-400",
+    glowColor: "rgba(34, 197, 94, 0.16)",
+  },
+};
+
+const DEFAULT_APP_STYLE = {
+  iconClass: "text-blue-600 dark:text-blue-400",
+  glowColor: "rgba(37, 99, 235, 0.16)",
+};
+
 export default function OrganizationAppsSettingsPage() {
   const user = Auth.data()!;
   const workspace = useUserBranchWorkspace();
@@ -132,6 +217,7 @@ export default function OrganizationAppsSettingsPage() {
   const [apps, setApps] = useState<string[]>(
     workspace?.org.installedApps ?? [],
   );
+  const [tab, setTab] = useState<AppTab>("all");
   const [query, setQuery] = useState("");
   const [saving, setSaving] = useState(false);
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
@@ -146,7 +232,13 @@ export default function OrganizationAppsSettingsPage() {
   const catalog = useMemo(() => {
     const byId = new Map<
       string,
-      { id: string; name: string; description: string; icon: string; live: boolean }
+      {
+        id: string;
+        name: string;
+        description: string;
+        icon: string;
+        live: boolean;
+      }
     >();
 
     for (const app of registeredApps) {
@@ -182,14 +274,17 @@ export default function OrganizationAppsSettingsPage() {
     }
 
     const needle = query.trim().toLowerCase();
-    const list = Array.from(byId.values());
-    if (!needle) return list;
-    return list.filter(
-      (item) =>
+    return Array.from(byId.values()).filter((item) => {
+      const isEnabled = apps.includes(item.id);
+      if (tab === "active" && !isEnabled) return false;
+      if (tab === "available" && isEnabled) return false;
+      if (!needle) return true;
+      return (
         item.name.toLowerCase().includes(needle) ||
-        item.description.toLowerCase().includes(needle),
-    );
-  }, [registeredApps, apps, query]);
+        item.description.toLowerCase().includes(needle)
+      );
+    });
+  }, [registeredApps, apps, tab, query]);
 
   if (!workspace) return null;
   const { org, reloadWorkspace } = workspace;
@@ -206,6 +301,7 @@ export default function OrganizationAppsSettingsPage() {
   }
 
   const toggleApp = (appId: string) => {
+    setSavedMsg(null);
     setApps((prev) =>
       prev.includes(appId) ? prev.filter((x) => x !== appId) : [...prev, appId],
     );
@@ -252,23 +348,23 @@ export default function OrganizationAppsSettingsPage() {
   return (
     <form onSubmit={handleSave} className="flex flex-col gap-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <InputGroup className="w-full bg-card sm:max-w-xs">
-          <InputGroupAddon align="inline-start">
-            <Search />
-          </InputGroupAddon>
-          <InputGroupInput
-            placeholder="Filter apps..."
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-          />
-        </InputGroup>
+        <div className="flex flex-col gap-0.5">
+          <h2 className="text-lg font-semibold tracking-tight">Apps</h2>
+          <p className="text-sm text-muted-foreground">
+            Enable or disable business modules in the workspace dock for{" "}
+            {org.name}.
+          </p>
+        </div>
 
-        <Button type="submit" disabled={saving}>
-          {saving && (
-            <Loader2 data-icon="inline-start" className="animate-spin" />
-          )}
-          Save Changes ({apps.length})
-        </Button>
+        <div className="flex items-center gap-2">
+          <Badge variant="secondary">{apps.length} enabled</Badge>
+          <Button type="submit" size="sm" disabled={saving}>
+            {saving && (
+              <Loader2 data-icon="inline-start" className="animate-spin" />
+            )}
+            Save Changes
+          </Button>
+        </div>
       </div>
 
       {error && (
@@ -284,41 +380,104 @@ export default function OrganizationAppsSettingsPage() {
         </Alert>
       )}
 
-      <div className="grid gap-3 sm:grid-cols-2">
-        {catalog.map((item) => {
-          const Icon = resolveAppIcon(item.icon);
-          const enabled = apps.includes(item.id);
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <Tabs value={tab} onValueChange={(v) => setTab(v as AppTab)}>
+          <TabsList variant="line">
+            {(Object.entries(TAB_LABELS) as Array<[AppTab, string]>).map(
+              ([key, label]) => (
+                <TabsTrigger key={key} value={key} className="px-3">
+                  {label}
+                </TabsTrigger>
+              ),
+            )}
+          </TabsList>
+        </Tabs>
 
-          return (
-            <Card key={item.id} className="shadow-none">
-              <CardHeader className="flex flex-row items-start justify-between gap-3 pb-3">
-                <div className="flex min-w-0 items-start gap-3">
-                  <div className="flex size-9 shrink-0 items-center justify-center rounded-md border bg-muted text-foreground">
-                    <Icon weight="fill" className="size-4" />
-                  </div>
-                  <div className="min-w-0">
-                    <CardTitle className="flex items-center gap-2">
-                      <span className="truncate">{item.name}</span>
-                      {!item.live && <Badge variant="outline">Module</Badge>}
-                    </CardTitle>
-                    <CardDescription className="mt-1 line-clamp-2">
+        <div className="relative w-full sm:w-64">
+          <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            placeholder="Search apps..."
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            className="pl-8"
+          />
+        </div>
+      </div>
+
+      {catalog.length === 0 ? (
+        <Empty className="border bg-card py-12">
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <LayoutGrid />
+            </EmptyMedia>
+            <EmptyTitle>No matching apps</EmptyTitle>
+            <EmptyDescription>
+              No workspace modules matched your current filter.
+            </EmptyDescription>
+          </EmptyHeader>
+          <EmptyContent>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setTab("all");
+                setQuery("");
+              }}
+            >
+              Reset filters
+            </Button>
+          </EmptyContent>
+        </Empty>
+      ) : (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {catalog.map((item) => {
+            const Icon = resolveAppIcon(item.icon);
+            const enabled = apps.includes(item.id);
+            const style = APP_STYLES[item.id] ?? DEFAULT_APP_STYLE;
+
+            return (
+              <Card
+                key={item.id}
+                size="sm"
+                className="flex flex-col justify-between shadow-none"
+                style={{
+                  backgroundImage: `radial-gradient(100% 85% at 100% 0%, ${style.glowColor} 0%, transparent 65%)`,
+                }}
+              >
+                <CardHeader className="flex flex-row items-start justify-between gap-4">
+                  <div className="flex min-w-0 flex-col gap-1">
+                    <CardTitle className="text-base">{item.name}</CardTitle>
+                    <CardDescription className="line-clamp-3">
                       {item.description}
                     </CardDescription>
                   </div>
-                </div>
-                <Switch
-                  checked={enabled}
-                  onCheckedChange={() => toggleApp(item.id)}
-                  aria-label={`Toggle ${item.name}`}
-                />
-              </CardHeader>
-              <CardContent className="pt-0 text-xs text-muted-foreground">
-                {enabled ? "Active in workspace dock" : "Disabled"}
-              </CardContent>
-            </Card>
-          );
-        })}
-      </div>
+                  <div
+                    className={`flex size-10 shrink-0 items-center justify-center ${style.iconClass}`}
+                  >
+                    <Icon weight="fill" className="size-9" />
+                  </div>
+                </CardHeader>
+
+                <CardFooter className="justify-between border-t">
+                  <span className="text-xs text-muted-foreground">
+                    {enabled ? "Active in dock" : "Disabled"}
+                  </span>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-7 px-2.5 text-xs"
+                    onClick={() => toggleApp(item.id)}
+                  >
+                    {enabled ? "Enabled" : "Enable"}
+                  </Button>
+                </CardFooter>
+              </Card>
+            );
+          })}
+        </div>
+      )}
     </form>
   );
 }

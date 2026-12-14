@@ -1,19 +1,20 @@
 import type { ReactNode } from "react";
 import {
   Activity,
+  Bot,
   Building2,
   GitBranch,
   LayoutGrid,
-  Palette,
+  Plug,
+  Radio,
   Users,
 } from "lucide-react";
+import { cn } from "cn";
 import { navigate, pathname } from "xanix";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
-import { BUSINESS_TYPES, type BusinessTypeKey } from "@/config/businessApps";
 import { useUserBranchWorkspace } from "@/hooks";
 import { orgBranchHref } from "@/lib/utils";
 
@@ -28,7 +29,7 @@ export default function OrganizationSettingsLayout({
   if (!workspace) {
     return (
       <div className="flex min-h-0 w-full flex-1 flex-col md:flex-row">
-        <aside className="hidden w-72 shrink-0 border-r bg-card md:flex md:h-full md:flex-col">
+        <aside className="hidden w-60 shrink-0 border-r bg-card md:flex md:h-full md:flex-col">
           <ScrollArea className="min-h-0 flex-1">
             <div className="flex flex-col gap-4 p-4">
               <div className="flex flex-col gap-1.5">
@@ -46,7 +47,7 @@ export default function OrganizationSettingsLayout({
         </aside>
         <ScrollArea className="min-h-0 min-w-0 flex-1">
           <div className="px-4 py-6 md:px-8">
-            <div className="mx-auto flex w-full max-w-4xl flex-col gap-4">
+            <div className="mx-auto flex w-full max-w-6xl flex-col gap-4">
               <Skeleton className="h-7 w-48" />
               <Skeleton className="h-44 w-full rounded-lg" />
             </div>
@@ -57,14 +58,11 @@ export default function OrganizationSettingsLayout({
   }
 
   const { org, branch } = workspace;
-  const baseHref = `${orgBranchHref(org.slug, branch.code)}/settings`;
-  const typeLabel =
-    BUSINESS_TYPES[org.businessType as BusinessTypeKey]?.label ??
-    org.businessType;
+  const baseHref = `${orgBranchHref(org.oid, branch.bid)}/settings`;
 
   const navGroups = [
     {
-      label: "Workspace",
+      label: "General",
       items: [
         {
           label: "General",
@@ -72,13 +70,6 @@ export default function OrganizationSettingsLayout({
           icon: Building2,
           exact: true,
           ownerOnly: false,
-        },
-        {
-          label: "Appearance",
-          href: `${baseHref}/appearance`,
-          icon: Palette,
-          exact: false,
-          ownerOnly: true,
         },
         {
           label: "Branches",
@@ -94,10 +85,41 @@ export default function OrganizationSettingsLayout({
           exact: false,
           ownerOnly: true,
         },
+      ],
+    },
+    {
+      label: "Extensions",
+      items: [
         {
           label: "Apps",
           href: `${baseHref}/apps`,
           icon: LayoutGrid,
+          exact: false,
+          ownerOnly: true,
+        },
+        {
+          label: "Channels",
+          href: `${baseHref}/channels`,
+          icon: Radio,
+          exact: false,
+          ownerOnly: true,
+        },
+        {
+          label: "Integrations",
+          href: `${baseHref}/integrations`,
+          icon: Plug,
+          exact: false,
+          ownerOnly: true,
+        },
+      ],
+    },
+    {
+      label: "AI & Automation",
+      items: [
+        {
+          label: "AI Assistant",
+          href: `${baseHref}/ai-assistant`,
+          icon: Bot,
           exact: false,
           ownerOnly: true,
         },
@@ -124,12 +146,12 @@ export default function OrganizationSettingsLayout({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col md:flex-row">
-      <aside className="w-full shrink-0 border-b bg-card md:h-full md:w-72 md:border-r md:border-b-0">
+      <aside className="w-full shrink-0 border-b bg-card md:h-full md:w-60 md:border-r md:border-b-0">
         <ScrollArea className="w-full md:h-full">
           <div className="flex flex-col gap-4 px-3 py-3 md:py-4">
             {navGroups.map((group) => (
               <div key={group.label} className="flex flex-col gap-1">
-                <div className="hidden px-2.5 pb-1 text-xs font-medium text-muted-foreground md:block">
+                <div className="hidden px-2.5 pb-1 text-xs font-medium text-muted-foreground/75 md:block">
                   {group.label}
                 </div>
                 <nav className="flex flex-row gap-1 overflow-x-auto no-scrollbar md:flex-col md:overflow-visible">
@@ -145,9 +167,21 @@ export default function OrganizationSettingsLayout({
                         variant={active ? "secondary" : "ghost"}
                         size="sm"
                         onClick={() => navigate(item.href)}
-                        className="shrink-0 justify-start md:w-full"
+                        className={cn(
+                          "shrink-0 justify-start md:w-full",
+                          active
+                            ? "font-medium text-foreground"
+                            : "text-muted-foreground hover:text-foreground",
+                        )}
                       >
-                        <Icon data-icon="inline-start" />
+                        <Icon
+                          data-icon="inline-start"
+                          className={cn(
+                            active
+                              ? "text-foreground"
+                              : "text-muted-foreground/80",
+                          )}
+                        />
                         {item.label}
                       </Button>
                     );
@@ -161,25 +195,7 @@ export default function OrganizationSettingsLayout({
 
       <ScrollArea className="min-h-0 min-w-0 flex-1">
         <div className="p-4 md:p-8">
-          <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex flex-col gap-1">
-                <h1 className="text-2xl font-semibold tracking-tight">
-                  {org.isOwner
-                    ? "Organization Settings"
-                    : "Organization Information"}
-                </h1>
-                <p className="text-sm text-muted-foreground">
-                  {org.isOwner
-                    ? `Configure profile, branding, branches, team, and billing for ${org.name}.`
-                    : `Viewing workspace details for ${org.name}. Contact the owner to make changes.`}
-                </p>
-              </div>
-              <Badge variant="secondary">{typeLabel}</Badge>
-            </div>
-
-            <Separator />
-
+          <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
             {children}
           </div>
         </div>

@@ -70,7 +70,7 @@ export default function UserAccountLayout({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col md:flex-row">
-      <aside className="w-full shrink-0 border-b bg-card md:h-full md:w-72 md:border-r md:border-b-0">
+      <aside className="w-full shrink-0 border-b bg-card md:h-full md:w-60 md:border-r md:border-b-0">
         <ScrollArea className="w-full md:h-full">
           <div className="flex flex-col gap-4 px-3 py-3 md:py-4">
             <Button

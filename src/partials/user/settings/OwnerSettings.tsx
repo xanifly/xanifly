@@ -45,6 +45,14 @@ import { Textarea } from "@/components/ui/textarea";
 import type { WorkspaceOrg } from "@/hooks";
 import { OrganizationModel } from "../../../../xansql/main";
 
+const ALLOWED_LOGO_TYPES = new Set([
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "image/svg+xml",
+]);
+const MAX_LOGO_BYTES = 2 * 1024 * 1024;
+
 const updateOrganizationSchema = xv.object({
   name: xv.string().min(1),
   email: xv.string().optional(),
@@ -66,7 +74,11 @@ export function OwnerSettings({
 }) {
   const [name, setName] = useState(org.name);
   const [tagline, setTagline] = useState("");
-  const [logoPreview, setLogoPreview] = useState<string | null>(org.logo);
+  const [logoFile, setLogoFile] = useState<File | null>(null);
+  const [logoPreview, setLogoPreview] = useState<string | undefined>(
+    org.logo ?? undefined,
+  );
+  const [removeLogo, setRemoveLogo] = useState(false);
   const [email, setEmail] = useState(org.email ?? "");
   const [phone, setPhone] = useState(org.phone ?? "");
   const [website, setWebsite] = useState("");
@@ -84,11 +96,13 @@ export function OwnerSettings({
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
-  const [confirmSlug, setConfirmSlug] = useState("");
+  const [confirmOid, setConfirmOid] = useState("");
 
   useEffect(() => {
     setName(org.name);
-    setLogoPreview(org.logo);
+    if (!logoFile && !removeLogo) {
+      setLogoPreview(org.logo ?? undefined);
+    }
     setEmail(org.email ?? "");
     setPhone(org.phone ?? "");
     setAddress(org.address ?? "");
@@ -109,7 +123,19 @@ export function OwnerSettings({
 
   const handleLogoFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = "";
     if (!file) return;
+    setError(null);
+    if (!ALLOWED_LOGO_TYPES.has(file.type)) {
+      setError("Logo must be a PNG, JPEG, WebP, or SVG image.");
+      return;
+    }
+    if (file.size > MAX_LOGO_BYTES) {
+      setError("Logo image must be 2 MB or smaller.");
+      return;
+    }
+    setLogoFile(file);
+    setRemoveLogo(false);
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result === "string") {
@@ -117,6 +143,12 @@ export function OwnerSettings({
       }
     };
     reader.readAsDataURL(file);
+  };
+
+  const handleRemoveLogo = () => {
+    setLogoFile(null);
+    setLogoPreview(undefined);
+    setRemoveLogo(true);
   };
 
   const handleSave = async (e: React.FormEvent) => {
@@ -145,8 +177,15 @@ export function OwnerSettings({
           country: parsed.country ?? null,
           currency: parsed.currency,
           timezone: parsed.timezone,
+          ...(logoFile
+            ? { logo: logoFile }
+            : removeLogo
+              ? { logo: null }
+              : {}),
         },
       });
+      setLogoFile(null);
+      setRemoveLogo(false);
 
       if (onSaved) {
         await onSaved();
@@ -161,6 +200,13 @@ export function OwnerSettings({
 
   return (
     <form onSubmit={handleSave} className="flex flex-col gap-6">
+      <div className="flex flex-col gap-0.5">
+        <h2 className="text-lg font-semibold tracking-tight">General</h2>
+        <p className="text-sm text-muted-foreground">
+          Manage profile, contact details, and regional defaults for {org.name}.
+        </p>
+      </div>
+
       {error && (
         <Alert variant="destructive">
           <AlertCircleIcon />
@@ -182,20 +228,14 @@ export function OwnerSettings({
             Organization Profile
           </CardTitle>
           <CardDescription>
-            Public brand identity, logo, and workspace URL slug.
+            Public brand identity, logo, and organization ID.
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-5">
           <div className="flex flex-wrap items-center gap-4">
-            <Avatar className="size-16 rounded-lg after:hidden">
-              {logoPreview && (
-                <AvatarImage
-                  src={logoPreview}
-                  alt={name}
-                  className="rounded-lg"
-                />
-              )}
-              <AvatarFallback className="rounded-lg bg-transparent">
+            <Avatar className="size-16 border">
+              {logoPreview && <AvatarImage src={logoPreview} alt={name} />}
+              <AvatarFallback className="bg-transparent">
                 <Building2 className="size-6 text-muted-foreground" />
               </AvatarFallback>
             </Avatar>
@@ -220,7 +260,7 @@ export function OwnerSettings({
                     type="button"
                     variant="ghost"
                     size="sm"
-                    onClick={() => setLogoPreview(null)}
+                    onClick={handleRemoveLogo}
                   >
                     Remove
                   </Button>
@@ -244,10 +284,10 @@ export function OwnerSettings({
             </div>
 
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor="settings-org-slug">Workspace slug</Label>
+              <Label htmlFor="settings-org-oid">Organization ID</Label>
               <Input
-                id="settings-org-slug"
-                value={org.slug}
+                id="settings-org-oid"
+                value={org.oid}
                 readOnly
                 className="bg-muted/50 font-mono text-muted-foreground"
               />
@@ -444,7 +484,7 @@ export function OwnerSettings({
             </div>
           </div>
         </CardContent>
-        <CardFooter className="justify-end border-t py-3">
+        <CardFooter className="justify-end border-t">
           <Button type="submit" disabled={saving}>
             {saving && (
               <Loader2 data-icon="inline-start" className="animate-spin" />
@@ -489,17 +529,17 @@ export function OwnerSettings({
           <DialogHeader>
             <DialogTitle>Delete {org.name}?</DialogTitle>
             <DialogDescription>
-              Type <strong>{org.slug}</strong> to confirm deleting this
+              Type <strong>{org.oid}</strong> to confirm deleting this
               organization. This action cannot be undone.
             </DialogDescription>
           </DialogHeader>
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="confirm-delete-slug">Workspace slug</Label>
+            <Label htmlFor="confirm-delete-oid">Organization ID</Label>
             <Input
-              id="confirm-delete-slug"
-              value={confirmSlug}
-              onChange={(e) => setConfirmSlug(e.target.value)}
-              placeholder={org.slug}
+              id="confirm-delete-oid"
+              value={confirmOid}
+              onChange={(e) => setConfirmOid(e.target.value)}
+              placeholder={org.oid}
             />
           </div>
           <DialogFooter>
@@ -513,7 +553,7 @@ export function OwnerSettings({
             <Button
               type="button"
               variant="destructive"
-              disabled={confirmSlug.trim() !== org.slug}
+              disabled={confirmOid.trim() !== org.oid}
               onClick={() => {
                 setDeleteOpen(false);
                 navigate("/");

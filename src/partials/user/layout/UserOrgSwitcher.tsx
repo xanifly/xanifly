@@ -27,10 +27,10 @@ type UserOrgSwitcherProps = {
 type QuickOrgEntry = {
   id: number;
   name: string;
-  slug: string;
+  oid: string;
   logo: string | null;
   isOwner: boolean;
-  branchCode: string;
+  branchBid: string;
   branchName: string;
 };
 
@@ -52,10 +52,9 @@ export function UserOrgSwitcher({
       where: { user: userId, status: "active" },
       select: {
         id: true,
-        organization: { id: true, name: true, slug: true, logo: true, owner: true },
-        branch: { id: true, name: true, code: true },
+        organization: { id: true, name: true, oid: true, logo: true, owner: true },
+        branch: { id: true, name: true, bid: true },
       },
-      cache: true,
     });
 
     const seen = new Map<number, QuickOrgEntry>();
@@ -65,10 +64,10 @@ export function UserOrgSwitcher({
       seen.set(org.id, {
         id: Number(org.id),
         name: String(org.name),
-        slug: String(org.slug),
+        oid: String(org.oid),
         logo: typeof org.logo === "string" ? org.logo : null,
         isOwner: extractOwnerId(org.owner) === userId,
-        branchCode: row.branch?.code ? String(row.branch.code) : "MAIN",
+        branchBid: row.branch?.bid ? String(row.branch.bid) : "",
         branchName: row.branch?.name ? String(row.branch.name) : "Main Branch",
       });
     }
@@ -126,7 +125,11 @@ export function UserOrgSwitcher({
                   key={org.id}
                   onClick={() => {
                     if (!isSelected) {
-                      navigate(orgBranchHref(org.slug, org.branchCode));
+                      navigate(
+                        org.branchBid
+                          ? orgBranchHref(org.oid, org.branchBid)
+                          : `/${encodeURIComponent(org.oid)}`,
+                      );
                     }
                   }}
                   className="flex cursor-pointer items-center gap-2.5 py-2"

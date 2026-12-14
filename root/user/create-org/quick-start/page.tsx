@@ -29,7 +29,6 @@ import {
   ACTIVE_CARD_RING_CLASS,
   extractOwnerId,
   orgBranchHref,
-  resolveMediaUrl,
 } from "@/lib/utils";
 import {
   QuickStartDetailsStep,
@@ -65,7 +64,7 @@ const detailsSchema = xv.object({
 
 export default function OrganizationQuickStartPage() {
   const user = Auth.data()!;
-  const orgSlug = searchParams().get("org")?.trim() ?? "";
+  const orgOid = searchParams().get("org")?.trim() ?? "";
   const registeredApps = useMemo(() => getRegisteredApps("organization"), []);
 
   const [step, setStep] = useState<QuickStartStep>(1);
@@ -90,10 +89,10 @@ export default function OrganizationQuickStartPage() {
   });
 
   const { data, isLoading, reload } = useSync(async () => {
-    if (!orgSlug) return null;
+    if (!orgOid) return null;
 
     const orgRow = await OrganizationModel.findOne({
-      where: { slug: orgSlug, status: "active" },
+      where: { oid: orgOid, status: "active" },
     });
     if (!orgRow || extractOwnerId(orgRow.owner) !== user.id) {
       return null;
@@ -133,7 +132,7 @@ export default function OrganizationQuickStartPage() {
       org: {
         id: Number(orgRow.id),
         name: String(orgRow.name),
-        slug: String(orgRow.slug),
+        oid: String(orgRow.oid),
         logo: typeof orgRow.logo === "string" ? orgRow.logo : null,
         email: orgRow.email ?? "",
         phone: orgRow.phone ?? "",
@@ -145,18 +144,18 @@ export default function OrganizationQuickStartPage() {
       branch: {
         id: Number(branchRow.id),
         name: String(branchRow.name),
-        code: String(branchRow.code),
+        bid: String(branchRow.bid),
         city: branchRow.city ?? "",
       },
       installedApps: installedIds,
       invites,
     };
-  }, [orgSlug, user.id]);
+  }, [orgOid, user.id]);
 
   useEffect(() => {
     if (!data) return;
     if (!logoFile && !removeLogo) {
-      setLogoPreview(resolveMediaUrl(data.org.logo));
+      setLogoPreview(data.org.logo ?? undefined);
     }
     setDetails((prev) => ({
       email: prev.email || data.org.email,
@@ -177,7 +176,7 @@ export default function OrganizationQuickStartPage() {
   }, [registeredApps, data?.installedApps]);
 
   const finishHref = data
-    ? orgBranchHref(data.org.slug, data.branch.code)
+    ? orgBranchHref(data.org.oid, data.branch.bid)
     : "/";
 
   const markCompleted = (s: QuickStartStep) => {

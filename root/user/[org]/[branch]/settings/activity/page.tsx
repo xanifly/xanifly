@@ -146,7 +146,7 @@ export default function OrganizationActivitySettingsPage() {
             />
           </div>
         </CardContent>
-        <CardFooter className="justify-end border-t py-3">
+        <CardFooter className="justify-end border-t">
           <Button
             type="button"
             onClick={() => setSavedMsg("Notification preferences saved.")}

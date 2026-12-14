@@ -26,7 +26,6 @@ import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { Auth } from "@/auth/session";
-import { resolveMediaUrl } from "@/lib/utils";
 import { UserModel, UserProfileModel } from "../../../xansql/main";
 
 const profileSchema = xv.object({
@@ -73,7 +72,7 @@ export default function AccountProfilePage() {
 
   const [avatarFile, setAvatarFile] = useState<File | null>(null);
   const [avatarPreview, setAvatarPreview] = useState<string | undefined>(
-    () => resolveMediaUrl(sessionUser.avatar),
+    sessionUser.avatar ?? undefined,
   );
   const [removeAvatar, setRemoveAvatar] = useState(false);
 
@@ -103,9 +102,7 @@ export default function AccountProfilePage() {
       setPhone(userRow.phone ?? "");
       if (!avatarFile && !removeAvatar) {
         setAvatarPreview(
-          typeof userRow.avatar === "string"
-            ? resolveMediaUrl(userRow.avatar)
-            : undefined,
+          typeof userRow.avatar === "string" ? userRow.avatar : undefined,
         );
       }
     }
@@ -482,7 +479,7 @@ export default function AccountProfilePage() {
             </div>
           </div>
         </CardContent>
-        <CardFooter className="justify-end border-t py-3">
+        <CardFooter className="justify-end border-t">
           <Button type="submit" disabled={saving}>
             {saving && (
               <Loader2 data-icon="inline-start" className="animate-spin" />

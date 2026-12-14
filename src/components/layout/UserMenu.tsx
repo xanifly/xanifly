@@ -25,7 +25,6 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Auth, type AuthUser } from "@/auth/session";
-import { resolveMediaUrl } from "@/lib/utils";
 
 type ThemeMode = "light" | "dark" | "system";
 const THEME_STORAGE_KEY = "xanifly-theme";
@@ -92,11 +91,8 @@ export function UserMenu({ user, settingsHref, onCreateOrg }: UserMenuProps) {
         }
       >
         <Avatar className="size-7">
-          {resolveMediaUrl(user.avatar) && (
-            <AvatarImage
-              src={resolveMediaUrl(user.avatar)}
-              alt={user.name ?? "User"}
-            />
+          {user.avatar && (
+            <AvatarImage src={user.avatar} alt={user.name ?? "User"} />
           )}
           <AvatarFallback className="text-xs font-semibold">
             {getInitials(user.name)}
@@ -108,11 +104,8 @@ export function UserMenu({ user, settingsHref, onCreateOrg }: UserMenuProps) {
         <DropdownMenuGroup>
           <DropdownMenuLabel className="flex items-center gap-2.5 py-2">
             <Avatar className="size-8">
-              {resolveMediaUrl(user.avatar) && (
-                <AvatarImage
-                  src={resolveMediaUrl(user.avatar)}
-                  alt={user.name ?? "User"}
-                />
+              {user.avatar && (
+                <AvatarImage src={user.avatar} alt={user.name ?? "User"} />
               )}
               <AvatarFallback className="text-xs font-semibold">
                 {getInitials(user.name)}

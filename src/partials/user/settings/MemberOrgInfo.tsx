@@ -75,6 +75,16 @@ export function MemberOrgInfo({
 
   return (
     <div className="flex flex-col gap-5">
+      <div className="flex flex-col gap-0.5">
+        <h2 className="text-lg font-semibold tracking-tight">
+          Organization Information
+        </h2>
+        <p className="text-sm text-muted-foreground">
+          Viewing workspace details for {org.name}. Contact the owner to make
+          changes.
+        </p>
+      </div>
+
       {error && (
         <Alert variant="destructive">
           <AlertCircleIcon />
@@ -97,7 +107,7 @@ export function MemberOrgInfo({
             </div>
             <Badge variant="outline" className="gap-1">
               <MapPin className="size-3" />
-              {org.branchName} ({org.branchCode})
+              {org.branchName}
             </Badge>
           </div>
         </CardHeader>
@@ -143,7 +153,7 @@ export function MemberOrgInfo({
           </div>
         </CardContent>
 
-        <CardFooter className="justify-between border-t py-3">
+        <CardFooter className="justify-between border-t">
           <span className="text-sm text-muted-foreground">
             Need to leave this workspace?
           </span>

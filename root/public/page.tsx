@@ -110,12 +110,12 @@ export default function SignInPage() {
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="mb-2 flex flex-col gap-1 text-center">
-        <h1 className="text-xl font-semibold tracking-tight text-foreground">
+      <div className="mb-2 flex flex-col gap-1.5 text-center">
+        <h1 className="text-2xl font-semibold tracking-tight text-foreground">
           {isVerifyStep ? "Enter verification code" : "Sign in to your account"}
         </h1>
         {isVerifyStep ? (
-          <p className="text-xs text-muted-foreground">
+          <p className="text-sm text-muted-foreground">
             We sent a 6-digit code to{" "}
             <span className="font-medium text-foreground">
               {identifier.trim()}
@@ -123,20 +123,20 @@ export default function SignInPage() {
             <Button
               type="button"
               variant="link"
-              size="xs"
+              size="sm"
               onClick={() => {
                 setOtpStep("request");
                 setCode("");
                 setError(null);
                 setInfoMsg(null);
               }}
-              className="h-auto p-0 text-xs font-medium text-foreground underline underline-offset-4"
+              className="h-auto p-0 text-sm font-medium text-foreground underline underline-offset-4"
             >
               Change
             </Button>
           </p>
         ) : (
-          <p className="text-xs text-muted-foreground">
+          <p className="text-sm text-muted-foreground">
             Welcome back! Please enter your details.
           </p>
         )}

@@ -91,7 +91,7 @@ export function UserMenu({ user, settingsHref, onCreateOrg }: UserMenuProps) {
           {user.avatar && (
             <AvatarImage src={user.avatar} alt={user.name ?? "User"} />
           )}
-          <AvatarFallback className="text-[11px] font-semibold">
+          <AvatarFallback className="text-xs font-semibold">
             {getInitials(user.name)}
           </AvatarFallback>
         </Avatar>
@@ -101,14 +101,14 @@ export function UserMenu({ user, settingsHref, onCreateOrg }: UserMenuProps) {
         <DropdownMenuGroup>
           <DropdownMenuLabel className="flex flex-col gap-0.5 py-1.5">
             <div className="flex items-center justify-between gap-2">
-              <span className="truncate text-xs font-semibold text-foreground">
+              <span className="truncate text-sm font-semibold text-foreground">
                 {user.name ?? "Account"}
               </span>
-              <Badge variant="outline" className="h-4 px-1 text-[10px] capitalize">
+              <Badge variant="outline" className="capitalize">
                 {user.type}
               </Badge>
             </div>
-            <span className="truncate text-[11px] font-normal text-muted-foreground">
+            <span className="truncate text-xs font-normal text-muted-foreground">
               {user.email ?? user.phone ?? `User #${user.id}`}
             </span>
           </DropdownMenuLabel>

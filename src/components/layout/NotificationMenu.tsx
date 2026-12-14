@@ -62,11 +62,9 @@ export function NotificationMenu({ userId }: { userId: number }) {
       <PopoverContent align="end" sideOffset={8} className="w-80 p-0 shadow-none">
         <div className="flex items-center justify-between border-b px-3.5 py-2.5">
           <div className="flex items-center gap-2">
-            <span className="text-xs font-semibold">Notifications</span>
+            <span className="text-sm font-semibold">Notifications</span>
             {unreadCount > 0 && (
-              <Badge variant="secondary" className="h-4 px-1.5 text-[10px]">
-                {unreadCount} new
-              </Badge>
+              <Badge variant="secondary">{unreadCount} new</Badge>
             )}
           </div>
           {unreadCount > 0 && (
@@ -83,11 +81,11 @@ export function NotificationMenu({ userId }: { userId: number }) {
 
         <ScrollArea className="max-h-72">
           {isLoading ? (
-            <div className="py-8 text-center text-xs text-muted-foreground">
+            <div className="py-8 text-center text-sm text-muted-foreground">
               Loading...
             </div>
           ) : !items?.length ? (
-            <div className="flex flex-col items-center justify-center gap-1.5 py-8 text-center text-xs text-muted-foreground">
+            <div className="flex flex-col items-center justify-center gap-1.5 py-8 text-center text-sm text-muted-foreground">
               <Bell className="size-4 opacity-40" />
               <span>No notifications</span>
             </div>
@@ -107,12 +105,12 @@ export function NotificationMenu({ userId }: { userId: number }) {
                   )}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-medium">{item.title}</span>
+                    <span className="text-sm font-medium">{item.title}</span>
                     {!item.readAt && (
                       <span className="size-1.5 shrink-0 rounded-full bg-primary" />
                     )}
                   </div>
-                  <p className="line-clamp-2 text-[11px] text-muted-foreground">
+                  <p className="line-clamp-2 text-xs text-muted-foreground">
                     {item.message}
                   </p>
                 </button>

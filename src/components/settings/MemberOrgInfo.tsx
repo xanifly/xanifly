@@ -57,15 +57,6 @@ export function MemberOrgInfo({
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="flex flex-col gap-0.5">
-        <h2 className="text-lg font-semibold tracking-tight">
-          Organization Information
-        </h2>
-        <p className="text-xs text-muted-foreground">
-          Contact the organization owner to modify organization-wide settings.
-        </p>
-      </div>
-
       {error && (
         <Alert variant="destructive">
           <AlertCircleIcon />
@@ -96,15 +87,15 @@ export function MemberOrgInfo({
         <CardContent className="flex flex-col gap-4">
           <div className="grid gap-3 text-sm sm:grid-cols-3">
             <div className="rounded-md border bg-muted/30 p-3">
-              <div className="text-[11px] text-muted-foreground">Email</div>
+              <div className="text-xs text-muted-foreground">Email</div>
               <div className="mt-0.5 font-medium">{org.email ?? "—"}</div>
             </div>
             <div className="rounded-md border bg-muted/30 p-3">
-              <div className="text-[11px] text-muted-foreground">Phone</div>
+              <div className="text-xs text-muted-foreground">Phone</div>
               <div className="mt-0.5 font-medium">{org.phone ?? "—"}</div>
             </div>
             <div className="rounded-md border bg-muted/30 p-3">
-              <div className="text-[11px] text-muted-foreground">Address</div>
+              <div className="text-xs text-muted-foreground">Address</div>
               <div className="mt-0.5 font-medium">{org.address ?? "—"}</div>
             </div>
           </div>
@@ -112,23 +103,19 @@ export function MemberOrgInfo({
           <Separator />
 
           <div className="flex flex-col gap-2">
-            <div className="flex items-center gap-1.5 text-xs font-medium">
-              <Shield className="size-3.5 text-muted-foreground" />
+            <div className="flex items-center gap-1.5 text-sm font-medium">
+              <Shield className="size-4 text-muted-foreground" />
               Your Assigned Permissions
             </div>
             <ScrollArea className="max-h-36">
               <div className="flex flex-wrap gap-1.5">
                 {org.permissions.length === 0 ? (
-                  <span className="text-xs text-muted-foreground">
+                  <span className="text-sm text-muted-foreground">
                     No module permissions assigned yet.
                   </span>
                 ) : (
                   org.permissions.map((p) => (
-                    <Badge
-                      key={p}
-                      variant="secondary"
-                      className="font-mono text-[11px]"
-                    >
+                    <Badge key={p} variant="secondary" className="font-mono">
                       {p}
                     </Badge>
                   ))
@@ -139,7 +126,7 @@ export function MemberOrgInfo({
         </CardContent>
 
         <CardFooter className="justify-between border-t py-3">
-          <span className="text-xs text-muted-foreground">
+          <span className="text-sm text-muted-foreground">
             Need to leave this workspace?
           </span>
           <Button

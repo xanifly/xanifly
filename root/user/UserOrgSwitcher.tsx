@@ -86,7 +86,7 @@ export function UserOrgSwitcher({
           {activeOrg.logo && (
             <AvatarImage src={activeOrg.logo} alt={activeOrg.name} />
           )}
-          <AvatarFallback className="text-[11px] font-semibold">
+          <AvatarFallback className="text-xs font-semibold">
             {getInitials(activeOrg.name)}
           </AvatarFallback>
         </Avatar>
@@ -101,9 +101,7 @@ export function UserOrgSwitcher({
         <DropdownMenuGroup>
           <DropdownMenuLabel className="flex items-center justify-between">
             <span>Organizations</span>
-            <Badge variant="secondary" className="text-[10px]">
-              {list.length}
-            </Badge>
+            <Badge variant="secondary">{list.length}</Badge>
           </DropdownMenuLabel>
 
           {list.map((org) => {
@@ -120,22 +118,20 @@ export function UserOrgSwitcher({
               >
                 <Avatar className="size-7">
                   {org.logo && <AvatarImage src={org.logo} alt={org.name} />}
-                  <AvatarFallback className="text-[11px] font-semibold">
+                  <AvatarFallback className="text-xs font-semibold">
                     {getInitials(org.name)}
                   </AvatarFallback>
                 </Avatar>
                 <div className="flex min-w-0 flex-1 flex-col">
                   <div className="flex items-center gap-1.5">
-                    <span className="truncate text-xs font-medium">
+                    <span className="truncate text-sm font-medium">
                       {org.name}
                     </span>
                     {org.isOwner && (
-                      <Badge variant="outline" className="h-4 px-1 text-[9px]">
-                        Owner
-                      </Badge>
+                      <Badge variant="outline">Owner</Badge>
                     )}
                   </div>
-                  <span className="truncate text-[11px] text-muted-foreground">
+                  <span className="truncate text-xs text-muted-foreground">
                     {org.branchName}
                   </span>
                 </div>
@@ -149,7 +145,7 @@ export function UserOrgSwitcher({
 
         <DropdownMenuItem
           onClick={() => navigate("/")}
-          className="cursor-pointer gap-2 text-xs font-medium"
+          className="cursor-pointer gap-2 text-sm font-medium"
         >
           <LayoutGrid className="size-4" />
           All Organizations
@@ -157,7 +153,7 @@ export function UserOrgSwitcher({
 
         <DropdownMenuItem
           onClick={onCreateOrg}
-          className="cursor-pointer gap-2 text-xs font-medium"
+          className="cursor-pointer gap-2 text-sm font-medium"
         >
           <Plus className="size-4" />
           Create Organization

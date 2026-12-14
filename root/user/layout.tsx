@@ -324,28 +324,39 @@ export default function UserLayout({
             </>
           )}
 
-          <main className="min-w-0 flex-1 p-4 md:p-6">
-            <div className="mx-auto flex w-full max-w-7xl flex-col gap-5">
-              {notFound ? (
-                <Card className="mx-auto max-w-md text-center shadow-none">
-                  <CardHeader>
-                    <CardTitle className="text-lg">
-                      404 — Page Not Found
-                    </CardTitle>
-                    <CardDescription>
-                      The route you requested does not exist.
-                    </CardDescription>
-                  </CardHeader>
-                  <CardContent>
-                    <Button type="button" onClick={() => navigate("/")}>
-                      Return to Organizations
-                    </Button>
-                  </CardContent>
-                </Card>
-              ) : (
-                children
-              )}
-            </div>
+          <main
+            className={cn(
+              "min-w-0 flex-1",
+              isSettingsActive && !notFound
+                ? "flex flex-col"
+                : "p-4 md:p-6",
+            )}
+          >
+            {isSettingsActive && !notFound ? (
+              children
+            ) : (
+              <div className="mx-auto flex w-full max-w-7xl flex-col gap-5">
+                {notFound ? (
+                  <Card className="mx-auto max-w-md text-center shadow-none">
+                    <CardHeader>
+                      <CardTitle className="text-lg">
+                        404 — Page Not Found
+                      </CardTitle>
+                      <CardDescription>
+                        The route you requested does not exist.
+                      </CardDescription>
+                    </CardHeader>
+                    <CardContent>
+                      <Button type="button" onClick={() => navigate("/")}>
+                        Return to Organizations
+                      </Button>
+                    </CardContent>
+                  </Card>
+                ) : (
+                  children
+                )}
+              </div>
+            )}
           </main>
         </div>
 

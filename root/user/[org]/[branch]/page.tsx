@@ -34,10 +34,10 @@ export default function BranchDashboardPage() {
             <Building2 className="size-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-lg font-semibold tracking-tight">
+            <div className="text-2xl font-semibold tracking-tight">
               {org.name}
             </div>
-            <p className="mt-1 text-xs text-muted-foreground">
+            <p className="mt-1 text-sm text-muted-foreground">
               Branch: {branch.name} ({branch.code})
             </p>
           </CardContent>
@@ -49,10 +49,10 @@ export default function BranchDashboardPage() {
             <Layers className="size-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-lg font-semibold tracking-tight">
+            <div className="text-2xl font-semibold tracking-tight">
               {apps.length}
             </div>
-            <p className="mt-1 text-xs text-muted-foreground">
+            <p className="mt-1 text-sm text-muted-foreground">
               Loaded from installed apps and permissions
             </p>
           </CardContent>
@@ -64,12 +64,12 @@ export default function BranchDashboardPage() {
             <Wallet className="size-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-lg font-semibold tracking-tight">
+            <div className="text-2xl font-semibold tracking-tight">
               {wallet
                 ? `${wallet.currency} ${wallet.balance.toFixed(2)}`
                 : "USD 0.00"}
             </div>
-            <p className="mt-1 text-xs text-muted-foreground">
+            <p className="mt-1 text-sm text-muted-foreground">
               Usage billed every 15 minutes for DB &amp; AI
             </p>
           </CardContent>
@@ -78,7 +78,7 @@ export default function BranchDashboardPage() {
 
       <div className="flex flex-col gap-3">
         <div className="flex items-center justify-between">
-          <h2 className="text-sm font-semibold tracking-tight text-foreground">
+          <h2 className="text-lg font-semibold tracking-tight text-foreground">
             Your Apps
           </h2>
           <Badge variant="outline">{apps.length} enabled</Badge>
@@ -87,7 +87,7 @@ export default function BranchDashboardPage() {
         {apps.length === 0 ? (
           <Card className="shadow-none">
             <CardHeader>
-              <CardTitle className="text-base">No active apps yet</CardTitle>
+              <CardTitle>No active apps yet</CardTitle>
               <CardDescription>
                 Add apps inside <code>apps/</code> or enable them in Organization
                 Settings.
@@ -105,9 +105,9 @@ export default function BranchDashboardPage() {
                       <div className="flex size-9 items-center justify-center rounded-md border bg-muted text-foreground">
                         <Icon className="size-4" />
                       </div>
-                      <div>
-                        <CardTitle className="text-sm">{app.name}</CardTitle>
-                        <CardDescription className="line-clamp-1 text-xs">
+                      <div className="min-w-0">
+                        <CardTitle>{app.name}</CardTitle>
+                        <CardDescription className="line-clamp-1">
                           {app.description}
                         </CardDescription>
                       </div>

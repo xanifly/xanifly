@@ -261,10 +261,10 @@ export function CreateOrganizationDialog({
           <div className="flex flex-col gap-3 rounded-md border bg-muted/40 p-3">
             <div className="flex items-start justify-between gap-2">
               <div className="flex flex-col gap-0.5">
-                <span className="text-xs font-medium text-foreground">
+                <span className="text-sm font-medium text-foreground">
                   Included apps · {currentTypeDef.label}
                 </span>
-                <p className="text-[11px] text-muted-foreground">
+                <p className="text-xs text-muted-foreground">
                   {currentTypeDef.description}
                 </p>
               </div>
@@ -297,7 +297,7 @@ export function CreateOrganizationDialog({
               <Button
                 type="button"
                 variant="ghost"
-                size="xs"
+                size="sm"
                 className="w-full justify-between px-1 text-xs text-muted-foreground"
                 onClick={() => setShowMoreApps((v) => !v)}
               >

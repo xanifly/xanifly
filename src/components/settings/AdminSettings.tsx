@@ -16,8 +16,8 @@ export function AdminSettings({ user }: { user: AuthUser }) {
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-col gap-1">
-        <h2 className="text-lg font-semibold tracking-tight">System Settings</h2>
-        <p className="text-xs text-muted-foreground">
+        <h1 className="text-2xl font-semibold tracking-tight">System Settings</h1>
+        <p className="text-sm text-muted-foreground">
           Platform configuration and admin permissions.
         </p>
       </div>
@@ -70,8 +70,8 @@ export function AdminSettings({ user }: { user: AuthUser }) {
                     className="flex items-start justify-between gap-3 rounded-md border p-3"
                   >
                     <div className="flex flex-col gap-0.5">
-                      <span className="text-xs font-medium">{item.label}</span>
-                      <p className="text-[11px] text-muted-foreground">
+                      <span className="text-sm font-medium">{item.label}</span>
+                      <p className="text-xs text-muted-foreground">
                         {item.description}
                       </p>
                     </div>

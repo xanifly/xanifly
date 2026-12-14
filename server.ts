@@ -3,8 +3,10 @@ import db from "./xansql/main";
 import { Auth } from "./src/auth/session";
 import "./src/auth/actions";
 
+const port = Number(process.env.PORT) || 3000;
+
 Bun.serve({
-  port: 3000,
+  port,
   fetch: async (req: Request) => {
     const pathname = new URL(req.url).pathname;
     if (pathname.startsWith("/api/xansql")) {
@@ -31,4 +33,4 @@ Bun.serve({
   },
 });
 
-console.log("Server is running on http://localhost:3000");
+console.log(`Server is running on http://localhost:${port}`);

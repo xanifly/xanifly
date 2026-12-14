@@ -40,7 +40,7 @@ export default function PublicLayout({ children }: { children: ReactNode }) {
 
         <div className="flex items-center gap-3">
           <Separator className="flex-1" />
-          <span className="text-[11px] font-medium text-muted-foreground uppercase">
+          <span className="text-xs font-medium text-muted-foreground uppercase">
             OR
           </span>
           <Separator className="flex-1" />
@@ -78,15 +78,15 @@ export default function PublicLayout({ children }: { children: ReactNode }) {
           </Button>
         </div>
 
-        <div className="flex items-center justify-center gap-1 text-xs text-muted-foreground">
+        <div className="flex items-center justify-center gap-1 text-sm text-muted-foreground">
           <span>
             {isSignup ? "Already have an account?" : "Don't have an account?"}
           </span>
           <Button
             type="button"
             variant="link"
-            size="xs"
-            className="h-auto p-0 text-xs font-medium text-foreground"
+            size="sm"
+            className="h-auto p-0 text-sm font-medium text-foreground"
             onClick={() => navigate(isSignup ? "/" : "/signup")}
           >
             {isSignup ? "Sign in" : "Sign up"}

@@ -71,9 +71,7 @@ export function BranchSwitcher({
         <DropdownMenuGroup>
           <DropdownMenuLabel className="flex items-center justify-between">
             <span>Branches</span>
-            <Badge variant="secondary" className="text-[10px]">
-              {branches.length}
-            </Badge>
+            <Badge variant="secondary">{branches.length}</Badge>
           </DropdownMenuLabel>
 
           {branches.map((branch) => {
@@ -86,10 +84,10 @@ export function BranchSwitcher({
                 className="flex cursor-pointer items-center justify-between gap-2 py-2"
               >
                 <div className="flex min-w-0 flex-col">
-                  <span className="truncate text-xs font-medium">
+                  <span className="truncate text-sm font-medium">
                     {branch.name}
                   </span>
-                  <span className="text-[11px] text-muted-foreground">
+                  <span className="text-xs text-muted-foreground">
                     {branch.code}
                     {branch.isMain ? " · Main" : ""}
                   </span>
@@ -105,7 +103,7 @@ export function BranchSwitcher({
             <DropdownMenuSeparator />
             <DropdownMenuItem
               onClick={onCreateBranch}
-              className="cursor-pointer gap-2 text-xs font-medium"
+              className="cursor-pointer gap-2 text-sm font-medium"
             >
               <Plus className="size-4" />
               Create Branch

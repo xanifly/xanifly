@@ -19,8 +19,8 @@ export default function ProductsPage() {
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-lg font-semibold tracking-tight">Products</h2>
-          <p className="text-xs text-muted-foreground">
+          <h1 className="text-2xl font-semibold tracking-tight">Products</h1>
+          <p className="text-sm text-muted-foreground">
             Manage products for your active organization and branch.
           </p>
         </div>
@@ -39,7 +39,7 @@ export default function ProductsPage() {
               <Package className="size-4" />
             </div>
             <div>
-              <CardTitle className="text-base">Product Catalog</CardTitle>
+              <CardTitle>Product Catalog</CardTitle>
               <CardDescription>
                 Protected by <code>apps/products/middleware.ts</code> using{" "}
                 <code>perm.guard()</code>.

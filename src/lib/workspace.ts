@@ -486,27 +486,35 @@ export async function updateOrganization(
   });
 
   if (input.apps) {
-    const existingRows = await OrganizationAppModel.find({
-      where: { organization: input.organizationId },
-    });
-    const existingSet = new Set(existingRows.map((r) => r.app));
-    const nextSet = new Set(input.apps);
+    await updateOrganizationApps(userId, input.organizationId, input.apps);
+  }
+}
 
-    for (const row of existingRows) {
-      if (!nextSet.has(row.app)) {
-        await OrganizationAppModel.delete({ where: { id: row.id } });
-      }
+export async function updateOrganizationApps(
+  userId: number,
+  organizationId: number,
+  apps: string[],
+) {
+  const existingRows = await OrganizationAppModel.find({
+    where: { organization: organizationId },
+  });
+  const existingSet = new Set(existingRows.map((r) => r.app));
+  const nextSet = new Set(apps);
+
+  for (const row of existingRows) {
+    if (!nextSet.has(row.app)) {
+      await OrganizationAppModel.delete({ where: { id: row.id } });
     }
-    for (const appId of nextSet) {
-      if (!existingSet.has(appId)) {
-        await OrganizationAppModel.create({
-          data: {
-            organization: input.organizationId,
-            app: appId,
-            installedBy: userId,
-          },
-        });
-      }
+  }
+  for (const appId of nextSet) {
+    if (!existingSet.has(appId)) {
+      await OrganizationAppModel.create({
+        data: {
+          organization: organizationId,
+          app: appId,
+          installedBy: userId,
+        },
+      });
     }
   }
 }

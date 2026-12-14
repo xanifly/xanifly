@@ -12,8 +12,10 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { extractOwnerId, orgBranchHref, type WorkspaceOrg } from "@/lib/workspace";
-import { UserOrganizationModel } from "../../xansql/main";
+import { Skeleton } from "@/components/ui/skeleton";
+import type { WorkspaceOrg } from "@/hooks";
+import { extractOwnerId, orgBranchHref } from "@/lib/utils";
+import { UserOrganizationModel } from "../../../../xansql/main";
 
 type UserOrgSwitcherProps = {
   userId: number;
@@ -45,7 +47,7 @@ export function UserOrgSwitcher({
   side,
   onCreateOrg,
 }: UserOrgSwitcherProps) {
-  const { data: orgs } = useSync(async (): Promise<QuickOrgEntry[]> => {
+  const { data: orgs, isLoading } = useSync(async (): Promise<QuickOrgEntry[]> => {
     const rows = await UserOrganizationModel.find({
       where: { user: userId, status: "active" },
       select: {
@@ -95,7 +97,7 @@ export function UserOrgSwitcher({
       <DropdownMenuContent
         side={side}
         align="end"
-        sideOffset={8}
+        sideOffset={16}
         className="w-72 shadow-none"
       >
         <DropdownMenuGroup>
@@ -104,41 +106,55 @@ export function UserOrgSwitcher({
             <Badge variant="secondary">{list.length}</Badge>
           </DropdownMenuLabel>
 
-          {list.map((org) => {
-            const isSelected = org.id === activeOrg.id;
-            return (
-              <DropdownMenuItem
-                key={org.id}
-                onClick={() => {
-                  if (!isSelected) {
-                    navigate(orgBranchHref(org.slug, org.branchCode));
-                  }
-                }}
-                className="flex cursor-pointer items-center gap-2.5 py-2"
-              >
-                <Avatar className="size-7">
-                  {org.logo && <AvatarImage src={org.logo} alt={org.name} />}
-                  <AvatarFallback className="text-xs font-semibold">
-                    {getInitials(org.name)}
-                  </AvatarFallback>
-                </Avatar>
-                <div className="flex min-w-0 flex-1 flex-col">
-                  <div className="flex items-center gap-1.5">
-                    <span className="truncate text-sm font-medium">
-                      {org.name}
-                    </span>
-                    {org.isOwner && (
-                      <Badge variant="outline">Owner</Badge>
-                    )}
+          {isLoading ? (
+            <div className="flex flex-col gap-2 px-2 py-1.5">
+              {[0, 1].map((idx) => (
+                <div key={idx} className="flex items-center gap-2.5 py-1">
+                  <Skeleton className="size-7 rounded-full" />
+                  <div className="flex flex-1 flex-col gap-1">
+                    <Skeleton className="h-3.5 w-28" />
+                    <Skeleton className="h-3 w-20" />
                   </div>
-                  <span className="truncate text-xs text-muted-foreground">
-                    {org.branchName}
-                  </span>
                 </div>
-                {isSelected && <Check className="size-4 shrink-0 text-primary" />}
-              </DropdownMenuItem>
-            );
-          })}
+              ))}
+            </div>
+          ) : (
+            list.map((org) => {
+              const isSelected = org.id === activeOrg.id;
+              return (
+                <DropdownMenuItem
+                  key={org.id}
+                  onClick={() => {
+                    if (!isSelected) {
+                      navigate(orgBranchHref(org.slug, org.branchCode));
+                    }
+                  }}
+                  className="flex cursor-pointer items-center gap-2.5 py-2"
+                >
+                  <Avatar className="size-7">
+                    {org.logo && <AvatarImage src={org.logo} alt={org.name} />}
+                    <AvatarFallback className="text-xs font-semibold">
+                      {getInitials(org.name)}
+                    </AvatarFallback>
+                  </Avatar>
+                  <div className="flex min-w-0 flex-1 flex-col">
+                    <div className="flex items-center gap-1.5">
+                      <span className="truncate text-sm font-medium">
+                        {org.name}
+                      </span>
+                      {org.isOwner && (
+                        <Badge variant="outline">Owner</Badge>
+                      )}
+                    </div>
+                    <span className="truncate text-xs text-muted-foreground">
+                      {org.branchName}
+                    </span>
+                  </div>
+                  {isSelected && <Check className="size-4 shrink-0 text-primary" />}
+                </DropdownMenuItem>
+              );
+            })
+          )}
         </DropdownMenuGroup>
 
         <DropdownMenuSeparator />

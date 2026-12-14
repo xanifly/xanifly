@@ -2,29 +2,127 @@ import { useEffect, useMemo, useState } from "react";
 import {
   AlertCircleIcon,
   CheckCircle2,
-  ChevronDown,
-  ChevronUp,
-  LayoutGrid,
   Loader2,
+  Search,
 } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Card,
   CardContent,
   CardDescription,
-  CardFooter,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Separator } from "@/components/ui/separator";
-import { Auth } from "@/auth/session";
-import { getRegisteredApps } from "@/lib/appRegistry";
 import {
-  updateOrganizationApps,
-  useUserBranchWorkspace,
-} from "@/lib/workspace";
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+} from "@/components/ui/input-group";
+import { Switch } from "@/components/ui/switch";
+import { Auth } from "@/auth/session";
+import { getRegisteredApps, resolveAppIcon } from "@/lib/appRegistry";
+import { useUserBranchWorkspace } from "@/hooks";
+import { OrganizationAppModel } from "../../../../../../xansql/main";
+
+const EXTRA_APP_CATALOG: Array<{
+  id: string;
+  name: string;
+  description: string;
+  icon: string;
+}> = [
+  {
+    id: "inventory",
+    name: "Inventory",
+    description: "Track stock levels, warehouses, and low-stock alerts.",
+    icon: "Boxes",
+  },
+  {
+    id: "pos",
+    name: "Point of Sale",
+    description: "Fast counter checkout, receipts, and cash register shifts.",
+    icon: "ScanBarcode",
+  },
+  {
+    id: "orders",
+    name: "Orders",
+    description: "Manage customer sales orders, fulfillment, and returns.",
+    icon: "ShoppingBag",
+  },
+  {
+    id: "invoices",
+    name: "Invoices",
+    description: "Generate GST/VAT invoices, quotes, and payment links.",
+    icon: "FileText",
+  },
+  {
+    id: "crm",
+    name: "CRM",
+    description: "Customer directory, leads, and follow-up pipelines.",
+    icon: "Contact",
+  },
+  {
+    id: "customers",
+    name: "Customers",
+    description: "Customer profiles, loyalty balances, and purchase history.",
+    icon: "Users",
+  },
+  {
+    id: "suppliers",
+    name: "Suppliers",
+    description: "Vendor directory, purchase terms, and payable balances.",
+    icon: "Truck",
+  },
+  {
+    id: "purchases",
+    name: "Purchases",
+    description: "Supplier purchase orders, stock receiving, and bills.",
+    icon: "ClipboardList",
+  },
+  {
+    id: "expenses",
+    name: "Expenses",
+    description: "Track branch operating expenses and categories.",
+    icon: "Receipt",
+  },
+  {
+    id: "accounting",
+    name: "Accounting",
+    description: "General ledger, journals, P&L, and balance sheets.",
+    icon: "Landmark",
+  },
+  {
+    id: "hrm",
+    name: "HRM & Payroll",
+    description: "Staff attendance, shifts, leave, and payroll.",
+    icon: "UserCheck",
+  },
+  {
+    id: "bookings",
+    name: "Bookings",
+    description: "Appointments, reservations, and calendar scheduling.",
+    icon: "CalendarClock",
+  },
+  {
+    id: "services",
+    name: "Services",
+    description: "Service catalog, durations, and assigned specialists.",
+    icon: "Briefcase",
+  },
+  {
+    id: "projects",
+    name: "Projects",
+    description: "Client projects, milestones, tasks, and time tracking.",
+    icon: "FolderKanban",
+  },
+  {
+    id: "reports",
+    name: "Reports",
+    description: "Cross-branch sales, margin, and performance analytics.",
+    icon: "BarChart3",
+  },
+];
 
 export default function OrganizationAppsSettingsPage() {
   const user = Auth.data()!;
@@ -34,7 +132,7 @@ export default function OrganizationAppsSettingsPage() {
   const [apps, setApps] = useState<string[]>(
     workspace?.org.installedApps ?? [],
   );
-  const [showMoreApps, setShowMoreApps] = useState(false);
+  const [query, setQuery] = useState("");
   const [saving, setSaving] = useState(false);
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -45,37 +143,53 @@ export default function OrganizationAppsSettingsPage() {
     }
   }, [workspace?.org.id, workspace?.org.installedApps]);
 
-  const allAppIds = useMemo(() => {
-    const dynamic = registeredApps.map((a) => a.id);
-    return Array.from(
-      new Set([
-        ...apps,
-        ...dynamic,
-        "products",
-        "inventory",
-        "pos",
-        "orders",
-        "services",
-        "bookings",
-        "projects",
-        "crm",
-        "customers",
-        "suppliers",
-        "purchases",
-        "invoices",
-        "expenses",
-        "accounting",
-        "hrm",
-        "reports",
-      ]),
-    );
-  }, [apps, registeredApps]);
+  const catalog = useMemo(() => {
+    const byId = new Map<
+      string,
+      { id: string; name: string; description: string; icon: string; live: boolean }
+    >();
 
-  const labelMap = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const app of registeredApps) map.set(app.id, app.name);
-    return map;
-  }, [registeredApps]);
+    for (const app of registeredApps) {
+      byId.set(app.id, {
+        id: app.id,
+        name: app.name,
+        description: app.description,
+        icon: app.icon,
+        live: true,
+      });
+    }
+
+    for (const extra of EXTRA_APP_CATALOG) {
+      if (!byId.has(extra.id)) {
+        byId.set(extra.id, { ...extra, live: false });
+      }
+    }
+
+    for (const installed of apps) {
+      if (!byId.has(installed)) {
+        const label = installed
+          .split(/[_-]+/)
+          .map((p) => p.charAt(0).toUpperCase() + p.slice(1))
+          .join(" ");
+        byId.set(installed, {
+          id: installed,
+          name: label,
+          description: "Enabled organization module.",
+          icon: "Layers",
+          live: false,
+        });
+      }
+    }
+
+    const needle = query.trim().toLowerCase();
+    const list = Array.from(byId.values());
+    if (!needle) return list;
+    return list.filter(
+      (item) =>
+        item.name.toLowerCase().includes(needle) ||
+        item.description.toLowerCase().includes(needle),
+    );
+  }, [registeredApps, apps, query]);
 
   if (!workspace) return null;
   const { org, reloadWorkspace } = workspace;
@@ -103,7 +217,29 @@ export default function OrganizationAppsSettingsPage() {
     setError(null);
     setSavedMsg(null);
     try {
-      await updateOrganizationApps(user.id, org.id, apps);
+      const existingRows = await OrganizationAppModel.find({
+        where: { organization: org.id },
+      });
+      const existingSet = new Set(existingRows.map((r) => r.app));
+      const nextSet = new Set(apps);
+
+      for (const row of existingRows) {
+        if (!nextSet.has(row.app)) {
+          await OrganizationAppModel.delete({ where: { id: row.id } });
+        }
+      }
+      for (const appId of nextSet) {
+        if (!existingSet.has(appId)) {
+          await OrganizationAppModel.create({
+            data: {
+              organization: org.id,
+              app: appId,
+              installedBy: user.id,
+            },
+          });
+        }
+      }
+
       await reloadWorkspace();
       setSavedMsg("Installed apps updated.");
     } catch (err) {
@@ -115,6 +251,26 @@ export default function OrganizationAppsSettingsPage() {
 
   return (
     <form onSubmit={handleSave} className="flex flex-col gap-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <InputGroup className="w-full bg-card sm:max-w-xs">
+          <InputGroupAddon align="inline-start">
+            <Search />
+          </InputGroupAddon>
+          <InputGroupInput
+            placeholder="Filter apps..."
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+        </InputGroup>
+
+        <Button type="submit" disabled={saving}>
+          {saving && (
+            <Loader2 data-icon="inline-start" className="animate-spin" />
+          )}
+          Save Changes ({apps.length})
+        </Button>
+      </div>
+
       {error && (
         <Alert variant="destructive">
           <AlertCircleIcon />
@@ -128,63 +284,41 @@ export default function OrganizationAppsSettingsPage() {
         </Alert>
       )}
 
-      <Card className="shadow-none">
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <LayoutGrid className="size-4 text-muted-foreground" />
-            Installed Apps
-          </CardTitle>
-          <CardDescription>
-            Enable or remove modular apps shown in the workspace dock.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-4">
-          <div className="flex flex-wrap gap-2">
-            {(showMoreApps ? allAppIds : apps).map((appId) => {
-              const checked = apps.includes(appId);
-              const label =
-                labelMap.get(appId) ??
-                appId
-                  .split(/[_-]+/)
-                  .map((p) => p.charAt(0).toUpperCase() + p.slice(1))
-                  .join(" ");
-              return (
-                <label
-                  key={appId}
-                  className="inline-flex cursor-pointer items-center gap-2 rounded-md border bg-background px-3 py-2 text-sm"
-                >
-                  <Checkbox
-                    checked={checked}
-                    onCheckedChange={() => toggleApp(appId)}
-                  />
-                  <span>{label}</span>
-                </label>
-              );
-            })}
-          </div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        {catalog.map((item) => {
+          const Icon = resolveAppIcon(item.icon);
+          const enabled = apps.includes(item.id);
 
-          <Separator />
-
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="w-full justify-between text-muted-foreground"
-            onClick={() => setShowMoreApps((v) => !v)}
-          >
-            <span>{showMoreApps ? "Show installed only" : "See more apps"}</span>
-            {showMoreApps ? <ChevronUp /> : <ChevronDown />}
-          </Button>
-        </CardContent>
-        <CardFooter className="justify-end border-t py-3">
-          <Button type="submit" disabled={saving}>
-            {saving && (
-              <Loader2 data-icon="inline-start" className="animate-spin" />
-            )}
-            Save Apps
-          </Button>
-        </CardFooter>
-      </Card>
+          return (
+            <Card key={item.id} className="shadow-none">
+              <CardHeader className="flex flex-row items-start justify-between gap-3 pb-3">
+                <div className="flex min-w-0 items-start gap-3">
+                  <div className="flex size-9 shrink-0 items-center justify-center rounded-md border bg-muted text-foreground">
+                    <Icon weight="fill" className="size-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <CardTitle className="flex items-center gap-2">
+                      <span className="truncate">{item.name}</span>
+                      {!item.live && <Badge variant="outline">Module</Badge>}
+                    </CardTitle>
+                    <CardDescription className="mt-1 line-clamp-2">
+                      {item.description}
+                    </CardDescription>
+                  </div>
+                </div>
+                <Switch
+                  checked={enabled}
+                  onCheckedChange={() => toggleApp(item.id)}
+                  aria-label={`Toggle ${item.name}`}
+                />
+              </CardHeader>
+              <CardContent className="pt-0 text-xs text-muted-foreground">
+                {enabled ? "Active in workspace dock" : "Disabled"}
+              </CardContent>
+            </Card>
+          );
+        })}
+      </div>
     </form>
   );
 }

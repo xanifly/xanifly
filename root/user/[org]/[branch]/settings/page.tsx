@@ -1,7 +1,7 @@
 import { Auth } from "@/auth/session";
-import { MemberOrgInfo } from "@/components/settings/MemberOrgInfo";
-import { OwnerSettings } from "@/components/settings/OwnerSettings";
-import { useUserBranchWorkspace } from "@/lib/workspace";
+import { useUserBranchWorkspace } from "@/hooks";
+import { MemberOrgInfo } from "@/partials/user/settings/MemberOrgInfo";
+import { OwnerSettings } from "@/partials/user/settings/OwnerSettings";
 
 export default function BranchSettingsPage() {
   const user = Auth.data()!;

@@ -12,11 +12,9 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import {
-  orgBranchHref,
-  recordActiveBranchInSession,
-  type WorkspaceBranch,
-} from "@/lib/workspace";
+import type { WorkspaceBranch } from "@/hooks";
+import { orgBranchHref } from "@/lib/utils";
+import { UserSessionModel } from "../../../../xansql/main";
 
 type BranchSwitcherProps = {
   userId: number;
@@ -43,7 +41,19 @@ export function BranchSwitcher({
     if (branch.id === activeBranch.id) return;
     setSwitchingId(branch.id);
     try {
-      await recordActiveBranchInSession(userId, orgId, branch.id);
+      const activeSession = await UserSessionModel.findOne({
+        where: { user: userId, revokedAt: null },
+        order: { id: "desc" },
+      });
+      if (activeSession) {
+        await UserSessionModel.update({
+          where: { id: activeSession.id },
+          data: {
+            activeOrganization: orgId,
+            activeBranch: branch.id,
+          },
+        });
+      }
       navigate(orgBranchHref(orgSlug, branch.code));
     } finally {
       setSwitchingId(null);
@@ -67,7 +77,7 @@ export function BranchSwitcher({
         <ChevronsUpDown className="size-3.5 text-muted-foreground" />
       </DropdownMenuTrigger>
 
-      <DropdownMenuContent align="start" sideOffset={8} className="w-64 shadow-none">
+      <DropdownMenuContent align="start" sideOffset={16} className="w-64 shadow-none">
         <DropdownMenuGroup>
           <DropdownMenuLabel className="flex items-center justify-between">
             <span>Branches</span>

@@ -1,30 +1,22 @@
-import { context, redirect } from "xanix";
-import { Auth } from "@/auth/session";
-import { setActiveWorkspacePermissions } from "@/lib/permissions";
-import { loadBranchWorkspace, orgBranchHref } from "@/lib/workspace";
+import { context, redirect, states } from "xanix";
+import { orgBranchHref } from "@/lib/utils";
+import type { OrgMiddlewareState } from "../middleware";
 
-export default async function middleware() {
-  const user = Auth.data();
-  if (!user) return redirect("/");
-
+export default function middleware() {
   const ctx = context();
   const orgSlug = ctx.params.get("org");
-  const branchCode = ctx.params.get("branch");
-  if (!orgSlug || !branchCode) return redirect("/");
+  if (orgSlug === "create-org" || orgSlug === "account") return;
 
-  const workspace = await loadBranchWorkspace(user.id, orgSlug, branchCode, true);
-  if (!workspace) {
+  const orgMw = states().get("_org_mw_context") as
+    | OrgMiddlewareState
+    | undefined;
+  const branchCode = ctx.params.get("branch");
+
+  if (!orgMw || !branchCode) {
     return redirect("/");
   }
 
-  if (workspace.branch.code.toLowerCase() !== branchCode.toLowerCase()) {
-    return redirect(orgBranchHref(workspace.org.slug, workspace.branch.code));
+  if (!orgMw.branchCodes.includes(branchCode.trim().toLowerCase())) {
+    return redirect(orgBranchHref(orgMw.orgSlug, orgMw.fallbackBranchCode));
   }
-
-  setActiveWorkspacePermissions({
-    organizationId: workspace.org.id,
-    permissions: workspace.org.permissions,
-    isOwner: workspace.org.isOwner,
-    installedApps: workspace.org.installedApps,
-  });
 }

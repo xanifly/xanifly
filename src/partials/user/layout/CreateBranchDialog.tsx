@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { AlertCircleIcon, GitBranch, Loader2 } from "lucide-react";
+import { xv } from "xanv";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -12,10 +13,15 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  createOrganizationBranch,
-  normalizeBranchCode,
-} from "@/lib/workspace";
+import { extractOwnerId, normalizeBranchCode } from "@/lib/utils";
+import { BranchModel, OrganizationModel } from "../../../../xansql/main";
+
+const createBranchSchema = xv.object({
+  name: xv.string().min(1),
+  code: xv.string().min(1).max(40),
+  address: xv.string().optional(),
+  phone: xv.string().optional(),
+});
 
 type CreateBranchDialogProps = {
   userId: number;
@@ -58,12 +64,45 @@ export function CreateBranchDialog({
     setError(null);
     setLoading(true);
     try {
-      const created = await createOrganizationBranch(userId, organizationId, {
-        name,
-        code: code || name,
-        phone,
-        address,
+      const parsed = createBranchSchema.parse({
+        name: name.trim(),
+        code: normalizeBranchCode(code || name),
+        address: address.trim() || undefined,
+        phone: phone.trim() || undefined,
+      })!;
+
+      const orgRow = await OrganizationModel.findOne({
+        where: { id: organizationId },
       });
+      if (!orgRow || extractOwnerId(orgRow.owner) !== userId) {
+        throw new Error("Only the organization owner can create branches");
+      }
+
+      const existing = await BranchModel.findOne({
+        where: { organization: organizationId, code: parsed.code },
+      });
+      if (existing) {
+        throw new Error(`Branch code "${parsed.code}" already exists`);
+      }
+
+      const [branch] = await BranchModel.create({
+        data: {
+          organization: organizationId,
+          name: parsed.name,
+          code: parsed.code,
+          address: parsed.address ?? null,
+          phone: parsed.phone ?? null,
+          timezone: orgRow.timezone || "UTC",
+          isMain: false,
+          status: "active",
+        },
+      });
+
+      const created = {
+        branchId: branch!.id,
+        branchCode: branch!.code,
+        branchName: branch!.name,
+      };
       setName("");
       setCode("");
       setCodeEdited(false);

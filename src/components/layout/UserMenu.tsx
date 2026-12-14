@@ -6,7 +6,10 @@ import {
   Moon,
   Plus,
   Settings,
+  ShieldCheck,
   Sun,
+  User,
+  Wallet,
 } from "lucide-react";
 import { navigate } from "xanix";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -22,6 +25,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Auth, type AuthUser } from "@/auth/session";
+import { resolveMediaUrl } from "@/lib/utils";
 
 type ThemeMode = "light" | "dark" | "system";
 const THEME_STORAGE_KEY = "xanifly-theme";
@@ -88,8 +92,11 @@ export function UserMenu({ user, settingsHref, onCreateOrg }: UserMenuProps) {
         }
       >
         <Avatar className="size-7">
-          {user.avatar && (
-            <AvatarImage src={user.avatar} alt={user.name ?? "User"} />
+          {resolveMediaUrl(user.avatar) && (
+            <AvatarImage
+              src={resolveMediaUrl(user.avatar)}
+              alt={user.name ?? "User"}
+            />
           )}
           <AvatarFallback className="text-xs font-semibold">
             {getInitials(user.name)}
@@ -97,54 +104,100 @@ export function UserMenu({ user, settingsHref, onCreateOrg }: UserMenuProps) {
         </Avatar>
       </DropdownMenuTrigger>
 
-      <DropdownMenuContent align="end" sideOffset={8} className="w-60 shadow-none">
+      <DropdownMenuContent align="end" sideOffset={16} className="w-64 shadow-none">
         <DropdownMenuGroup>
-          <DropdownMenuLabel className="flex flex-col gap-0.5 py-1.5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="truncate text-sm font-semibold text-foreground">
-                {user.name ?? "Account"}
+          <DropdownMenuLabel className="flex items-center gap-2.5 py-2">
+            <Avatar className="size-8">
+              {resolveMediaUrl(user.avatar) && (
+                <AvatarImage
+                  src={resolveMediaUrl(user.avatar)}
+                  alt={user.name ?? "User"}
+                />
+              )}
+              <AvatarFallback className="text-xs font-semibold">
+                {getInitials(user.name)}
+              </AvatarFallback>
+            </Avatar>
+            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="truncate text-sm font-semibold text-foreground">
+                  {user.name ?? "Account"}
+                </span>
+                {user.type === "admin" && (
+                  <Badge variant="outline">Admin</Badge>
+                )}
+              </div>
+              <span className="truncate text-xs font-normal text-muted-foreground">
+                {user.email ?? user.phone ?? `User #${user.id}`}
               </span>
-              <Badge variant="outline" className="capitalize">
-                {user.type}
-              </Badge>
             </div>
-            <span className="truncate text-xs font-normal text-muted-foreground">
-              {user.email ?? user.phone ?? `User #${user.id}`}
-            </span>
           </DropdownMenuLabel>
         </DropdownMenuGroup>
 
         <DropdownMenuSeparator />
 
         {user.type === "user" && (
-          <DropdownMenuItem
-            onClick={() => navigate("/")}
-            className="cursor-pointer gap-2"
-          >
-            <Building2 className="size-4" />
-            All Organizations
-          </DropdownMenuItem>
+          <>
+            <DropdownMenuGroup>
+              <DropdownMenuItem
+                onClick={() => navigate("/account")}
+                className="cursor-pointer gap-2"
+              >
+                <User />
+                Profile &amp; Account
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                onClick={() => navigate("/account/security")}
+                className="cursor-pointer gap-2"
+              >
+                <ShieldCheck />
+                Security &amp; Sessions
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                onClick={() => navigate("/account/wallet")}
+                className="cursor-pointer gap-2"
+              >
+                <Wallet />
+                Wallet &amp; Billing
+              </DropdownMenuItem>
+            </DropdownMenuGroup>
+
+            <DropdownMenuSeparator />
+
+            <DropdownMenuGroup>
+              <DropdownMenuItem
+                onClick={() => navigate("/")}
+                className="cursor-pointer gap-2"
+              >
+                <Building2 />
+                All Organizations
+              </DropdownMenuItem>
+              {onCreateOrg && (
+                <DropdownMenuItem
+                  onClick={onCreateOrg}
+                  className="cursor-pointer gap-2"
+                >
+                  <Plus />
+                  Create Organization
+                </DropdownMenuItem>
+              )}
+            </DropdownMenuGroup>
+          </>
         )}
 
-        {settingsHref && (
-          <DropdownMenuItem
-            onClick={() => navigate(settingsHref)}
-            className="cursor-pointer gap-2"
-          >
-            <Settings className="size-4" />
-            {user.type === "admin" ? "System Settings" : "Organization Settings"}
-          </DropdownMenuItem>
+        {user.type === "admin" && settingsHref && (
+          <DropdownMenuGroup>
+            <DropdownMenuItem
+              onClick={() => navigate(settingsHref)}
+              className="cursor-pointer gap-2"
+            >
+              <Settings />
+              System Settings
+            </DropdownMenuItem>
+          </DropdownMenuGroup>
         )}
 
-        {user.type === "user" && onCreateOrg && (
-          <DropdownMenuItem
-            onClick={onCreateOrg}
-            className="cursor-pointer gap-2"
-          >
-            <Plus className="size-4" />
-            Create Organization
-          </DropdownMenuItem>
-        )}
+        <DropdownMenuSeparator />
 
         <div className="flex items-center justify-between gap-2 px-2 py-1.5">
           <span className="text-sm text-foreground">Theme</span>
@@ -188,8 +241,8 @@ export function UserMenu({ user, settingsHref, onCreateOrg }: UserMenuProps) {
           onClick={() => Auth.logout()}
           className="cursor-pointer gap-2"
         >
-          <LogOut className="size-4" />
-          Sign out
+          <LogOut />
+          Log out
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

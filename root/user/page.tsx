@@ -35,19 +35,16 @@ import {
   ItemMedia,
   ItemTitle,
 } from "@/components/ui/item";
-import { CreateOrganizationDialog } from "@/components/organization/CreateOrganizationDialog";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Auth } from "@/auth/session";
 import { BUSINESS_TYPES, type BusinessTypeKey } from "@/config/businessApps";
-import {
-  acceptOrganizationInvitation,
-  declineOrganizationInvitation,
-  orgBranchHref,
-  type WorkspacePendingInvitation,
-} from "@/lib/workspace";
+import type { WorkspacePendingInvitation } from "@/hooks";
+import { orgBranchHref } from "@/lib/utils";
 import {
   BranchModel,
   OrganizationInvitationModel,
   UserOrganizationModel,
+  UserSessionModel,
 } from "../../xansql/main";
 
 type OrgCardEntry = {
@@ -129,7 +126,6 @@ function mapInvitationRow(row: any): WorkspacePendingInvitation | null {
 
 export default function UserOrganizationsPage() {
   const user = Auth.data()!;
-  const [createOrgOpen, setCreateOrgOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -291,10 +287,86 @@ export default function UserOrganizationsPage() {
     setError(null);
     setBusyKey(`accept-${invitationId}`);
     try {
-      const joined = await acceptOrganizationInvitation(user.id, invitationId);
+      const row = (await OrganizationInvitationModel.findOne({
+        where: { id: invitationId, status: "pending" },
+        select: {
+          id: true,
+          permissions: true,
+          expiresAt: true,
+          organization: { id: true, slug: true },
+          branch: { id: true, code: true },
+        },
+      })) as any;
+
+      if (!row || new Date(row.expiresAt).getTime() < Date.now()) {
+        throw new Error("This invitation is invalid or has expired");
+      }
+
+      const orgId =
+        typeof row.organization === "object" && row.organization !== null
+          ? Number(row.organization.id)
+          : Number(row.organization);
+      const orgSlug =
+        typeof row.organization === "object" && row.organization?.slug
+          ? String(row.organization.slug)
+          : "";
+      const branchId =
+        typeof row.branch === "object" && row.branch !== null
+          ? Number(row.branch.id)
+          : Number(row.branch);
+      const branchCode =
+        typeof row.branch === "object" && row.branch?.code
+          ? String(row.branch.code)
+          : "MAIN";
+
+      const existing = await UserOrganizationModel.findOne({
+        where: { user: user.id, organization: orgId },
+      });
+
+      if (!existing) {
+        const existingCount = await UserOrganizationModel.count({
+          user: user.id,
+          status: "active",
+        });
+        await UserOrganizationModel.create({
+          data: {
+            user: user.id,
+            organization: orgId,
+            branch: branchId,
+            permissions: Array.isArray(row.permissions) ? row.permissions : [],
+            isDefault: existingCount === 0,
+            status: "active",
+          },
+        });
+      } else if (existing.status !== "active") {
+        await UserOrganizationModel.update({
+          where: { id: existing.id },
+          data: { status: "active" },
+        });
+      }
+
+      await OrganizationInvitationModel.update({
+        where: { id: invitationId },
+        data: { status: "accepted", acceptedAt: new Date() },
+      });
+
+      const activeSession = await UserSessionModel.findOne({
+        where: { user: user.id, revokedAt: null },
+        order: { id: "desc" },
+      });
+      if (activeSession) {
+        await UserSessionModel.update({
+          where: { id: activeSession.id },
+          data: {
+            activeOrganization: orgId,
+            activeBranch: branchId,
+          },
+        });
+      }
+
       await Promise.all([reloadOrgs(), reloadInvitations()]);
-      if (joined.orgSlug) {
-        navigate(orgBranchHref(joined.orgSlug, joined.branchCode));
+      if (orgSlug) {
+        navigate(orgBranchHref(orgSlug, branchCode));
       }
     } catch (err) {
       setError(
@@ -309,7 +381,10 @@ export default function UserOrganizationsPage() {
     setError(null);
     setBusyKey(`decline-${invitationId}`);
     try {
-      await declineOrganizationInvitation(invitationId);
+      await OrganizationInvitationModel.update({
+        where: { id: invitationId },
+        data: { status: "revoked" },
+      });
       await reloadInvitations();
     } catch (err) {
       setError(
@@ -333,7 +408,28 @@ export default function UserOrganizationsPage() {
         </Alert>
       )}
 
-      {!isLoaded && !hasAnyItem ? null : !hasAnyItem ? (
+      {!isLoaded && !hasAnyItem ? (
+        <div className="flex flex-col gap-4">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <Skeleton className="h-9 w-full sm:w-80" />
+            <Skeleton className="h-8 w-36" />
+          </div>
+          <ItemGroup className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {[0, 1, 2].map((idx) => (
+              <Item key={idx} variant="outline" className="bg-card">
+                <Skeleton className="size-10 shrink-0 rounded-full" />
+                <ItemContent className="min-w-0">
+                  <Skeleton className="h-5 w-32" />
+                  <Skeleton className="h-4 w-44" />
+                </ItemContent>
+                <ItemActions>
+                  <Skeleton className="size-8 rounded-md" />
+                </ItemActions>
+              </Item>
+            ))}
+          </ItemGroup>
+        </div>
+      ) : !hasAnyItem ? (
         <Empty className="bg-card">
           <EmptyHeader>
             <EmptyMedia variant="icon">
@@ -346,7 +442,7 @@ export default function UserOrganizationsPage() {
             </EmptyDescription>
           </EmptyHeader>
           <EmptyContent>
-            <Button type="button" onClick={() => setCreateOrgOpen(true)}>
+            <Button type="button" onClick={() => navigate("/create-org")}>
               <Plus data-icon="inline-start" />
               New organization
             </Button>
@@ -369,7 +465,7 @@ export default function UserOrganizationsPage() {
             <Button
               type="button"
               size="sm"
-              onClick={() => setCreateOrgOpen(true)}
+              onClick={() => navigate("/create-org")}
             >
               <Plus data-icon="inline-start" />
               New organization
@@ -472,7 +568,7 @@ export default function UserOrganizationsPage() {
                   <Item
                     key={org.id}
                     variant="outline"
-                    className="cursor-pointer bg-card transition-colors hover:bg-muted/40"
+                    className="cursor-pointer bg-card transition-colors hover:border-foreground/25"
                     onClick={() => navigate(orgHref)}
                   >
                     <OrgItemIcon name={org.name} logo={org.logo} />
@@ -506,16 +602,6 @@ export default function UserOrganizationsPage() {
           )}
         </div>
       )}
-
-      <CreateOrganizationDialog
-        userId={user.id}
-        open={createOrgOpen}
-        onOpenChange={setCreateOrgOpen}
-        onCreated={async (created) => {
-          await reloadOrgs();
-          navigate(orgBranchHref(created.orgSlug, created.branchCode));
-        }}
-      />
     </div>
   );
 }

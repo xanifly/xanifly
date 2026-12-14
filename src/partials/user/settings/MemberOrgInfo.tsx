@@ -23,7 +23,8 @@ import {
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
 import { BUSINESS_TYPES } from "@/config/businessApps";
-import { leaveOrganization, type WorkspaceOrg } from "@/lib/workspace";
+import type { WorkspaceOrg } from "@/hooks";
+import { UserOrganizationModel, UserSessionModel } from "../../../../xansql/main";
 
 export function MemberOrgInfo({
   userId,
@@ -43,7 +44,24 @@ export function MemberOrgInfo({
     setLeaving(true);
     setError(null);
     try {
-      await leaveOrganization(userId, org.id);
+      await UserOrganizationModel.delete({
+        where: { user: userId, organization: org.id },
+      });
+
+      const activeSession = await UserSessionModel.findOne({
+        where: { user: userId, revokedAt: null },
+        order: { id: "desc" },
+      });
+      if (activeSession && activeSession.activeOrganization === org.id) {
+        await UserSessionModel.update({
+          where: { id: activeSession.id },
+          data: {
+            activeOrganization: null,
+            activeBranch: null,
+          },
+        });
+      }
+
       setConfirmOpen(false);
       navigate("/");
     } catch (err) {

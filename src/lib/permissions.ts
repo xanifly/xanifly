@@ -1,6 +1,6 @@
 import { context, redirect, states } from "xanix";
 import type { AuthUser } from "@/auth/session";
-import { extractOwnerId } from "@/lib/workspace";
+import { extractOwnerId } from "@/lib/utils";
 import {
   OrganizationAppModel,
   OrganizationModel,

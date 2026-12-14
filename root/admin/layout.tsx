@@ -70,8 +70,8 @@ export default function AdminLayout({
 
   return (
     <TooltipProvider delay={150}>
-      <div className="flex min-h-screen w-full flex-col bg-background text-foreground">
-        <header className="sticky top-0 z-30 flex h-[50px] w-full shrink-0 items-center justify-between gap-3 border-b bg-card px-3 md:px-4">
+      <div className="flex h-dvh w-full flex-col overflow-hidden bg-background text-foreground">
+        <header className="z-30 flex h-[50px] w-full shrink-0 items-center justify-between gap-3 border-b bg-card px-3 md:px-4">
           <div className="flex min-w-0 items-center gap-3">
             <button
               type="button"
@@ -103,10 +103,10 @@ export default function AdminLayout({
           </div>
         </header>
 
-        <div className="flex min-w-0 flex-1 pb-[50px] md:pb-0">
+        <div className="flex min-h-0 min-w-0 flex-1 pb-[50px] md:pb-0">
           {/* Desktop Admin Left Dock */}
-          <aside className="hidden md:flex sticky top-[50px] h-[calc(100vh-50px)] w-[50px] shrink-0 flex-col items-center justify-between border-r bg-card py-2">
-            <ScrollArea className="max-h-[calc(100vh-140px)] w-full">
+          <aside className="hidden md:flex h-full w-[50px] shrink-0 flex-col items-center justify-between border-r bg-card py-2">
+            <ScrollArea className="min-h-0 flex-1 w-full">
               <nav className="flex flex-col items-center gap-1.5 px-1.5 py-0.5">
                 <Tooltip>
                   <TooltipTrigger
@@ -216,28 +216,32 @@ export default function AdminLayout({
             </Button>
           </nav>
 
-          <main className="min-w-0 flex-1 p-4 md:p-6">
-            <div className="mx-auto flex w-full max-w-7xl flex-col gap-5">
-              {notFound ? (
-                <Card className="mx-auto max-w-md text-center shadow-none">
-                  <CardHeader>
-                    <CardTitle className="text-lg">
-                      404 — Page Not Found
-                    </CardTitle>
-                    <CardDescription>
-                      The route you requested does not exist.
-                    </CardDescription>
-                  </CardHeader>
-                  <CardContent>
-                    <Button type="button" onClick={() => navigate("/")}>
-                      Return to Dashboard
-                    </Button>
-                  </CardContent>
-                </Card>
-              ) : (
-                children
-              )}
-            </div>
+          <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+            <ScrollArea className="min-h-0 flex-1">
+              <div className="p-4 md:p-6">
+                <div className="mx-auto flex w-full max-w-7xl flex-col gap-5">
+                  {notFound ? (
+                    <Card className="mx-auto max-w-md text-center shadow-none">
+                      <CardHeader>
+                        <CardTitle className="text-lg">
+                          404 — Page Not Found
+                        </CardTitle>
+                        <CardDescription>
+                          The route you requested does not exist.
+                        </CardDescription>
+                      </CardHeader>
+                      <CardContent>
+                        <Button type="button" onClick={() => navigate("/")}>
+                          Return to Dashboard
+                        </Button>
+                      </CardContent>
+                    </Card>
+                  ) : (
+                    children
+                  )}
+                </div>
+              </div>
+            </ScrollArea>
           </main>
         </div>
       </div>

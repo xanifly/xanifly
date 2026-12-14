@@ -33,7 +33,7 @@ export default function AdminDashboardPage() {
             <div className="text-2xl font-semibold tracking-tight">
               Platform Admin
             </div>
-            <p className="mt-1 text-sm text-muted-foreground">
+            <p className="mt-1 text-[13px] text-muted-foreground">
               Full system supervision based on admin permissions
             </p>
           </CardContent>
@@ -48,7 +48,7 @@ export default function AdminDashboardPage() {
             <div className="text-2xl font-semibold tracking-tight">
               {apps.length}
             </div>
-            <p className="mt-1 text-sm text-muted-foreground">
+            <p className="mt-1 text-[13px] text-muted-foreground">
               Loaded from admin apps and permissions
             </p>
           </CardContent>
@@ -65,7 +65,7 @@ export default function AdminDashboardPage() {
                 ? "Root (*)"
                 : `${user.permissions.length} permissions`}
             </div>
-            <p className="mt-1 text-sm text-muted-foreground">
+            <p className="mt-1 text-[13px] text-muted-foreground">
               Admin permissions verified via perm.has()
             </p>
           </CardContent>

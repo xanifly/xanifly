@@ -1,5 +1,10 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { GearSix, SquaresFour } from "@phosphor-icons/react";
+import {
+  Suspense,
+  lazy,
+  useEffect,
+  useState,
+  type ReactNode,
+} from "react";
 import { Wallet } from "lucide-react";
 import { navigate, pathname } from "xanix";
 import { useSync } from "xansync";
@@ -20,12 +25,6 @@ import {
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
 import { Auth } from "@/auth/session";
 import {
   UserBranchWorkspaceContext,
@@ -33,11 +32,10 @@ import {
   type WorkspaceBranch,
   type WorkspaceWallet,
 } from "@/hooks";
-import { getRegisteredApps, resolveAppIcon } from "@/lib/appRegistry";
-import { perm, setActiveWorkspacePermissions } from "@/lib/permissions";
+import { getRequiredAppIdsForBusinessType } from "@/config/businessApps";
+import { setActiveWorkspacePermissions } from "@/lib/permissions";
 import { extractOwnerId, orgBranchHref } from "@/lib/utils";
 import { BranchSwitcher } from "@/partials/user/layout/BranchSwitcher";
-import { UserOrgSwitcher } from "@/partials/user/layout/UserOrgSwitcher";
 import {
   BranchModel,
   OrganizationAppModel,
@@ -46,14 +44,11 @@ import {
   WalletModel,
 } from "../../xansql/main";
 
-function dockButtonClass(active: boolean, extra?: string) {
-  return cn(
-    "rounded-md bg-transparent! hover:bg-transparent! dark:hover:bg-transparent! transition-colors duration-150",
-    active
-      ? "text-blue-600 hover:text-blue-600 dark:text-blue-400 dark:hover:text-blue-400"
-      : "text-foreground/55 hover:text-foreground",
-    extra,
-  );
+const BranchDock = lazy(() => import("@/partials/user/layout/BranchDock"));
+
+if (typeof window !== "undefined") {
+  // Preload encrypted bridge transport in parallel with React hydration on hard reload.
+  void import("httpseal/client").catch(() => {});
 }
 
 export default function UserLayout({
@@ -140,6 +135,25 @@ export default function UserLayout({
 
     const ownerId = extractOwnerId(orgRow.owner);
     const isOwner = ownerId === user.id;
+    const permissions = isOwner
+      ? ["*"]
+      : ((membership as any).permissions ?? []);
+    const installedApps = Array.from(
+      new Set([
+        ...getRequiredAppIdsForBusinessType(orgRow.businessType),
+        ...(orgApps as any[]).map((a) => String(a.app)),
+      ]),
+    );
+
+    if (typeof window !== "undefined") {
+      setActiveWorkspacePermissions({
+        organizationId: orgRow.id,
+        permissions,
+        isOwner,
+        installedApps,
+      });
+    }
+
     const wallet: WorkspaceWallet | null = walletRow
       ? {
           balance: Number(walletRow.balance ?? 0),
@@ -169,8 +183,8 @@ export default function UserLayout({
         branchName: branch.name,
         branchBid: branch.bid,
         branchCount: branches.length,
-        permissions: isOwner ? ["*"] : ((membership as any).permissions ?? []),
-        installedApps: (orgApps as any[]).map((a) => String(a.app)),
+        permissions,
+        installedApps,
       },
       branch,
       branches,
@@ -212,14 +226,6 @@ export default function UserLayout({
   const branchBaseHref =
     inBranch && orgOid && branchBid ? orgBranchHref(orgOid, branchBid) : "/";
 
-  const visibleApps = useMemo(() => {
-    if (!branchWorkspace) return [];
-    const installedSet = new Set(branchWorkspace.org.installedApps);
-    return getRegisteredApps("organization").filter(
-      (app) => installedSet.has(app.id) && perm.has(app.requiredPermission),
-    );
-  }, [branchWorkspace]);
-
   const wallet = branchWorkspace?.wallet ?? standaloneWallet;
   const showDock = inBranch && Boolean(branchWorkspace);
   const isDashboardActive = inBranch && currentPath.is(branchBaseHref);
@@ -235,7 +241,6 @@ export default function UserLayout({
     : "Organization Info";
 
   const content = (
-    <TooltipProvider delay={150}>
       <div className="flex h-dvh w-full flex-col overflow-hidden bg-background text-foreground">
         <header className="z-30 flex h-[50px] w-full shrink-0 items-center justify-between gap-3 border-b bg-card px-3 md:px-4">
           <div className="flex min-w-0 items-center gap-3">
@@ -331,142 +336,20 @@ export default function UserLayout({
           )}
 
           {showDock && branchWorkspace && (
-            <>
-              {/* Desktop Left Dock (only shown inside /[org]/[branch]) */}
-              <aside className="hidden md:flex h-full w-[50px] shrink-0 flex-col items-center justify-between border-r bg-card py-2">
-                <ScrollArea className="min-h-0 flex-1 w-full">
-                  <nav className="flex flex-col items-center gap-1.5 px-1.5 py-0.5">
-                    <Tooltip>
-                      <TooltipTrigger
-                        render={
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon-lg"
-                            onClick={() => navigate(branchBaseHref)}
-                            className={dockButtonClass(isDashboardActive)}
-                            aria-label="Dashboard"
-                          />
-                        }
-                      >
-                        <SquaresFour weight="fill" className="size-5" />
-                      </TooltipTrigger>
-                      <TooltipContent side="right">Dashboard</TooltipContent>
-                    </Tooltip>
-
-                    {visibleApps.map((app) => {
-                      const Icon = resolveAppIcon(app.icon);
-                      const appHref = `${branchBaseHref}/${app.id}`;
-                      const active = currentPath.is(appHref, { exact: false });
-                      return (
-                        <Tooltip key={app.id}>
-                          <TooltipTrigger
-                            render={
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="icon-lg"
-                                onClick={() => navigate(appHref)}
-                                className={dockButtonClass(active)}
-                                aria-label={app.name}
-                              />
-                            }
-                          >
-                            <Icon weight="fill" className="size-5" />
-                          </TooltipTrigger>
-                          <TooltipContent side="right">
-                            {app.name}
-                          </TooltipContent>
-                        </Tooltip>
-                      );
-                    })}
-                  </nav>
-                </ScrollArea>
-
-                <div className="flex flex-col items-center gap-1.5">
-                  <Tooltip>
-                    <TooltipTrigger
-                      render={
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon-lg"
-                          onClick={() => navigate(`${branchBaseHref}/settings`)}
-                          className={dockButtonClass(isSettingsActive)}
-                          aria-label="Settings"
-                        />
-                      }
-                    >
-                      <GearSix weight="fill" className="size-5" />
-                    </TooltipTrigger>
-                    <TooltipContent side="right">
-                      {settingsLabel}
-                    </TooltipContent>
-                  </Tooltip>
-
-                  <UserOrgSwitcher
-                    userId={user.id}
-                    activeOrg={branchWorkspace.org}
-                    side="right"
-                    onCreateOrg={() => navigate("/create-org")}
-                  />
-                </div>
-              </aside>
-
-              {/* Mobile Bottom Dock (only shown inside /[org]/[branch]) */}
-              <nav className="md:hidden fixed inset-x-0 bottom-0 z-40 flex h-[50px] items-center justify-between gap-1 border-t bg-card px-2">
-                <div className="flex flex-1 items-center gap-1 overflow-x-auto px-1 no-scrollbar">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-lg"
-                    onClick={() => navigate(branchBaseHref)}
-                    className={dockButtonClass(isDashboardActive, "shrink-0")}
-                    aria-label="Dashboard"
-                  >
-                    <SquaresFour weight="fill" className="size-5" />
-                  </Button>
-
-                  {visibleApps.map((app) => {
-                    const Icon = resolveAppIcon(app.icon);
-                    const appHref = `${branchBaseHref}/${app.id}`;
-                    const active = currentPath.is(appHref, { exact: false });
-                    return (
-                      <Button
-                        key={app.id}
-                        type="button"
-                        variant="ghost"
-                        size="icon-lg"
-                        onClick={() => navigate(appHref)}
-                        className={dockButtonClass(active, "shrink-0")}
-                        aria-label={app.name}
-                      >
-                        <Icon weight="fill" className="size-5" />
-                      </Button>
-                    );
-                  })}
-                </div>
-
-                <div className="flex shrink-0 items-center gap-1">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-lg"
-                    onClick={() => navigate(`${branchBaseHref}/settings`)}
-                    className={dockButtonClass(isSettingsActive, "shrink-0")}
-                    aria-label="Settings"
-                  >
-                    <GearSix weight="fill" className="size-5" />
-                  </Button>
-                  <UserOrgSwitcher
-                    userId={user.id}
-                    activeOrg={branchWorkspace.org}
-                    side="top"
-                    onCreateOrg={() => navigate("/create-org")}
-                  />
-                </div>
-              </nav>
-            </>
+            <Suspense
+              fallback={
+                <aside className="hidden md:flex h-full w-[50px] shrink-0 border-r bg-card" />
+              }
+            >
+              <BranchDock
+                userId={user.id}
+                branchWorkspace={branchWorkspace}
+                branchBaseHref={branchBaseHref}
+                isDashboardActive={isDashboardActive}
+                isSettingsActive={isSettingsActive}
+                settingsLabel={settingsLabel}
+              />
+            </Suspense>
           )}
 
           <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
@@ -518,7 +401,6 @@ export default function UserLayout({
           />
         )}
       </div>
-    </TooltipProvider>
   );
 
   return (

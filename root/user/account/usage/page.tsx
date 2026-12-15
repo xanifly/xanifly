@@ -34,6 +34,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Auth } from "@/auth/session";
+import { AccountRowsSkeleton } from "@/skeleton/user/account/AccountRowsSkeleton";
 import { UserUsageModel } from "../../../../xansql/main";
 
 export default function AccountUsagePage() {
@@ -184,11 +185,7 @@ export default function AccountUsagePage() {
 
         <CardContent>
           {isLoading ? (
-            <div className="flex flex-col gap-2">
-              {[0, 1, 2, 3].map((idx) => (
-                <Skeleton key={idx} className="h-10 w-full rounded-md" />
-              ))}
-            </div>
+            <AccountRowsSkeleton count={4} />
           ) : usages.length === 0 ? (
             <Empty className="border py-8">
               <EmptyHeader>

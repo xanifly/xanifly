@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   Loader2,
   Mail,
+  Search,
   Shield,
   Trash2,
   UserPlus,
@@ -15,13 +16,6 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
@@ -39,15 +33,6 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty";
 import { Input } from "@/components/ui/input";
-import {
-  Item,
-  ItemActions,
-  ItemContent,
-  ItemDescription,
-  ItemGroup,
-  ItemMedia,
-  ItemTitle,
-} from "@/components/ui/item";
 import { Label } from "@/components/ui/label";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import {
@@ -57,9 +42,17 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Skeleton } from "@/components/ui/skeleton";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { Auth } from "@/auth/session";
 import { getRegisteredApps } from "@/lib/appRegistry";
+import { TeamTableSkeleton } from "@/skeleton/user/settings/TeamSettingsSkeleton";
 import { useUserBranchWorkspace } from "@/hooks";
 import {
   OrganizationInvitationModel,
@@ -77,6 +70,7 @@ type TeamMemberRow = {
   branchName: string;
   permissions: string[];
   status: "active" | "inactive" | "suspended";
+  joinedAt: string | null;
 };
 
 type TeamInviteRow = {
@@ -85,8 +79,24 @@ type TeamInviteRow = {
   phone: string | null;
   branchName: string;
   permissions: string[];
+  createdAt: string | null;
   expiresAt: string;
 };
+
+function formatShortDate(value: string | null | undefined): string {
+  if (!value) return "—";
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return "—";
+  return d.toLocaleDateString(undefined, {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
+}
+
+type TeamTableEntry =
+  | { kind: "member"; key: string; member: TeamMemberRow }
+  | { kind: "invite"; key: string; invite: TeamInviteRow };
 
 const inviteSchema = xv.object({
   contact: xv.string().min(3),
@@ -123,6 +133,7 @@ export default function OrganizationTeamSettingsPage() {
   const [editBranchId, setEditBranchId] = useState("");
   const [editStatus, setEditStatus] = useState<"active" | "suspended">("active");
   const [editPerms, setEditPerms] = useState<string[]>([]);
+  const [searchQuery, setSearchQuery] = useState("");
 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -139,6 +150,7 @@ export default function OrganizationTeamSettingsPage() {
           id: true,
           permissions: true,
           status: true,
+          joinedAt: true,
           user: { id: true, name: true, email: true, phone: true, avatar: true },
           branch: { id: true, name: true },
         },
@@ -151,6 +163,7 @@ export default function OrganizationTeamSettingsPage() {
           email: true,
           phone: true,
           permissions: true,
+          createdAt: true,
           expiresAt: true,
           branch: { id: true, name: true },
         },
@@ -174,6 +187,12 @@ export default function OrganizationTeamSettingsPage() {
           : m.status === "inactive"
             ? "inactive"
             : "active",
+      joinedAt:
+        m.joinedAt instanceof Date
+          ? m.joinedAt.toISOString()
+          : m.joinedAt
+            ? String(m.joinedAt)
+            : null,
     }));
 
     const invites: TeamInviteRow[] = (inviteRows as any[]).map((inv) => ({
@@ -182,6 +201,12 @@ export default function OrganizationTeamSettingsPage() {
       phone: inv.phone ?? null,
       branchName: String(inv.branch?.name ?? "Main Branch"),
       permissions: Array.isArray(inv.permissions) ? inv.permissions : [],
+      createdAt:
+        inv.createdAt instanceof Date
+          ? inv.createdAt.toISOString()
+          : inv.createdAt
+            ? String(inv.createdAt)
+            : null,
       expiresAt:
         inv.expiresAt instanceof Date
           ? inv.expiresAt.toISOString()
@@ -207,6 +232,38 @@ export default function OrganizationTeamSettingsPage() {
 
   const members = teamData?.members ?? [];
   const invites = teamData?.invites ?? [];
+  const needle = searchQuery.trim().toLowerCase();
+  const tableRows: TeamTableEntry[] = [
+    ...members
+      .filter((m) => {
+        if (!needle) return true;
+        return (
+          m.name.toLowerCase().includes(needle) ||
+          (m.email ?? "").toLowerCase().includes(needle) ||
+          (m.phone ?? "").toLowerCase().includes(needle) ||
+          m.branchName.toLowerCase().includes(needle)
+        );
+      })
+      .map((member) => ({
+        kind: "member" as const,
+        key: `member-${member.id}`,
+        member,
+      })),
+    ...invites
+      .filter((inv) => {
+        if (!needle) return true;
+        return (
+          (inv.email ?? "").toLowerCase().includes(needle) ||
+          (inv.phone ?? "").toLowerCase().includes(needle) ||
+          inv.branchName.toLowerCase().includes(needle)
+        );
+      })
+      .map((invite) => ({
+        kind: "invite" as const,
+        key: `invite-${invite.id}`,
+        invite,
+      })),
+  ];
 
   const openInviteDialog = () => {
     setContact("");
@@ -214,7 +271,7 @@ export default function OrganizationTeamSettingsPage() {
     setInvitePerms(
       registeredApps
         .filter((a) => org.installedApps.includes(a.id))
-        .map((a) => a.requiredPermission),
+        .map((a) => `${a.id}:view`),
     );
     setError(null);
     setInviteOpen(true);
@@ -359,165 +416,199 @@ export default function OrganizationTeamSettingsPage() {
         </Alert>
       )}
 
-      {/* Active Members */}
-      <Card className="shadow-none">
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Users className="size-4 text-muted-foreground" />
-            Active Members ({members.length})
-          </CardTitle>
-          <CardDescription>
-            People with direct access to {org.name} workspaces.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          {teamLoading ? (
-            <div className="flex flex-col gap-2">
-              {[0, 1].map((idx) => (
-                <div
-                  key={idx}
-                  className="flex items-center justify-between gap-3 rounded-lg border p-3.5"
-                >
-                  <div className="flex items-center gap-3">
-                    <Skeleton className="size-9 rounded-full" />
-                    <div className="flex flex-col gap-1.5">
-                      <Skeleton className="h-4 w-32" />
-                      <Skeleton className="h-3 w-44" />
-                    </div>
-                  </div>
-                  <Skeleton className="h-7 w-16 rounded-md" />
-                </div>
-              ))}
-            </div>
-          ) : (
-            <ItemGroup>
-            {members.map((m) => {
-              const isOrgOwner = m.userId === org.owner;
-              return (
-                <Item key={m.id} variant="outline">
-                  <ItemMedia variant="image">
-                    <Avatar className="size-9 rounded-full">
-                      {m.avatar && <AvatarImage src={m.avatar} alt={m.name} />}
-                      <AvatarFallback className="text-xs font-medium">
-                        {getInitials(m.name)}
-                      </AvatarFallback>
-                    </Avatar>
-                  </ItemMedia>
-                  <ItemContent className="min-w-0">
-                    <ItemTitle className="flex flex-wrap items-center gap-2">
-                      <span>{m.name}</span>
-                      {isOrgOwner && <Badge variant="secondary">Owner</Badge>}
-                      {m.status === "suspended" && (
-                        <Badge variant="destructive">Suspended</Badge>
-                      )}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="relative w-full sm:w-72">
+          <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            placeholder="Search members or invites..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="bg-card pl-8"
+          />
+        </div>
+        <div className="flex items-center gap-2 text-xs text-muted-foreground">
+          <span>{members.length} members</span>
+          {invites.length > 0 && (
+            <>
+              <span>·</span>
+              <span>{invites.length} pending</span>
+            </>
+          )}
+        </div>
+      </div>
+
+      {teamLoading ? (
+        <TeamTableSkeleton />
+      ) : tableRows.length === 0 ? (
+        <Empty className="border bg-card py-8">
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              {needle ? <Search /> : <Users />}
+            </EmptyMedia>
+            <EmptyTitle>
+              {needle ? "No matching members" : "No team members yet"}
+            </EmptyTitle>
+            <EmptyDescription>
+              {needle
+                ? `No team members or invitations matched "${searchQuery.trim()}".`
+                : `Invite teammates by email or phone to collaborate on ${org.name}.`}
+            </EmptyDescription>
+          </EmptyHeader>
+        </Empty>
+      ) : (
+        <div className="overflow-hidden rounded-xl border bg-card">
+          <Table className="[&_th:first-child]:pl-4 [&_td:first-child]:pl-4 [&_th:last-child]:pr-4 [&_td:last-child]:pr-4">
+            <TableHeader>
+              <TableRow>
+                <TableHead>Member</TableHead>
+                <TableHead>Branch</TableHead>
+                <TableHead>Permissions</TableHead>
+                <TableHead>Joined</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead className="text-right">Actions</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {tableRows.map((entry) => {
+                if (entry.kind === "invite") {
+                  const inv = entry.invite;
+                  return (
+                    <TableRow key={entry.key}>
+                      <TableCell>
+                        <div className="flex items-center gap-3">
+                          <div className="flex size-8 shrink-0 items-center justify-center rounded-full border bg-muted">
+                            <Mail className="size-3.5 text-muted-foreground" />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="truncate font-medium">
+                              {inv.email ?? inv.phone}
+                            </div>
+                            <div className="text-xs text-muted-foreground">
+                              Expires{" "}
+                              {new Date(inv.expiresAt).toLocaleDateString()}
+                            </div>
+                          </div>
+                        </div>
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant="outline">{inv.branchName}</Badge>
+                      </TableCell>
+                      <TableCell className="text-muted-foreground">
+                        {inv.permissions.length} permissions
+                      </TableCell>
+                      <TableCell className="text-xs text-muted-foreground">
+                        Invited {formatShortDate(inv.createdAt)}
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant="outline">Pending</Badge>
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => handleRevokeInvite(inv.id)}
+                        >
+                          Revoke
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  );
+                }
+
+                const m = entry.member;
+                const isOrgOwner = m.userId === org.owner;
+
+                return (
+                  <TableRow key={entry.key}>
+                    <TableCell>
+                      <div className="flex items-center gap-3">
+                        <Avatar className="size-8 shrink-0 rounded-full">
+                          {m.avatar && (
+                            <AvatarImage src={m.avatar} alt={m.name} />
+                          )}
+                          <AvatarFallback className="text-xs font-medium">
+                            {getInitials(m.name)}
+                          </AvatarFallback>
+                        </Avatar>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <span className="truncate font-medium">
+                              {m.name}
+                            </span>
+                            {isOrgOwner && (
+                              <Badge variant="secondary">Owner</Badge>
+                            )}
+                          </div>
+                          <div className="truncate text-xs text-muted-foreground">
+                            {m.email ?? m.phone ?? "No contact"}
+                          </div>
+                        </div>
+                      </div>
+                    </TableCell>
+                    <TableCell>
                       <Badge variant="outline">{m.branchName}</Badge>
-                    </ItemTitle>
-                    <ItemDescription className="truncate">
-                      {m.email ?? m.phone ?? "No contact"} ·{" "}
+                    </TableCell>
+                    <TableCell className="text-muted-foreground">
                       {isOrgOwner || m.permissions.includes("*")
                         ? "Full permissions (*)"
                         : `${m.permissions.length} permissions`}
-                    </ItemDescription>
-                  </ItemContent>
-                  {!isOrgOwner && (
-                    <ItemActions>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        onClick={() => {
-                          setEditingMember(m);
-                          setEditBranchId(String(m.branchId));
-                          setEditStatus(
-                            m.status === "suspended" ? "suspended" : "active",
-                          );
-                          setEditPerms(m.permissions);
-                          setError(null);
-                        }}
-                      >
-                        <Shield data-icon="inline-start" />
-                        Permissions
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        aria-label={`Remove ${m.name}`}
-                        onClick={() => handleRemoveMember(m)}
-                      >
-                        <Trash2 className="text-destructive" />
-                      </Button>
-                    </ItemActions>
-                  )}
-                </Item>
-              );
-            })}
-            </ItemGroup>
-          )}
-        </CardContent>
-      </Card>
-
-      {/* Pending Invitations */}
-      <Card className="shadow-none">
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Mail className="size-4 text-muted-foreground" />
-            Pending Invitations ({invites.length})
-          </CardTitle>
-          <CardDescription>
-            Invitations waiting for recipients to sign in or register and accept.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          {invites.length === 0 ? (
-            <Empty className="border py-8">
-              <EmptyHeader>
-                <EmptyMedia variant="icon">
-                  <Mail />
-                </EmptyMedia>
-                <EmptyTitle>No pending invitations</EmptyTitle>
-                <EmptyDescription>
-                  Invite teammates by email or phone to collaborate on{" "}
-                  {org.name}.
-                </EmptyDescription>
-              </EmptyHeader>
-            </Empty>
-          ) : (
-            <ItemGroup>
-              {invites.map((inv) => (
-                <Item key={inv.id} variant="outline">
-                  <ItemMedia
-                    variant="icon"
-                    className="size-9 rounded-full border bg-muted"
-                  >
-                    <Mail />
-                  </ItemMedia>
-                  <ItemContent className="min-w-0">
-                    <ItemTitle className="flex flex-wrap items-center gap-2">
-                      <span>{inv.email ?? inv.phone}</span>
-                      <Badge variant="outline">{inv.branchName}</Badge>
-                    </ItemTitle>
-                    <ItemDescription className="text-xs">
-                      {inv.permissions.length} permissions · Expires{" "}
-                      {new Date(inv.expiresAt).toLocaleDateString()}
-                    </ItemDescription>
-                  </ItemContent>
-                  <ItemActions>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => handleRevokeInvite(inv.id)}
-                    >
-                      Revoke
-                    </Button>
-                  </ItemActions>
-                </Item>
-              ))}
-            </ItemGroup>
-          )}
-        </CardContent>
-      </Card>
+                    </TableCell>
+                    <TableCell className="text-xs text-muted-foreground">
+                      {formatShortDate(m.joinedAt)}
+                    </TableCell>
+                    <TableCell>
+                      {m.status === "suspended" ? (
+                        <Badge variant="destructive">Suspended</Badge>
+                      ) : m.status === "inactive" ? (
+                        <Badge variant="outline">Inactive</Badge>
+                      ) : (
+                        <Badge variant="secondary">Active</Badge>
+                      )}
+                    </TableCell>
+                    <TableCell className="text-right">
+                      {isOrgOwner ? (
+                        <span className="text-xs text-muted-foreground">—</span>
+                      ) : (
+                        <div className="flex items-center justify-end gap-1">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => {
+                              setEditingMember(m);
+                              setEditBranchId(String(m.branchId));
+                              setEditStatus(
+                                m.status === "suspended"
+                                  ? "suspended"
+                                  : "active",
+                              );
+                              setEditPerms(m.permissions);
+                              setError(null);
+                            }}
+                          >
+                            <Shield data-icon="inline-start" />
+                            Permissions
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label={`Remove ${m.name}`}
+                            onClick={() => handleRemoveMember(m)}
+                          >
+                            <Trash2 className="text-destructive" />
+                          </Button>
+                        </div>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
+        </div>
+      )}
 
       {/* Invite Dialog */}
       <Dialog open={inviteOpen} onOpenChange={setInviteOpen}>

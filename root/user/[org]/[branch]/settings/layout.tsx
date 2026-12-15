@@ -13,10 +13,9 @@ import { cn } from "cn";
 import { navigate, pathname } from "xanix";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Separator } from "@/components/ui/separator";
-import { Skeleton } from "@/components/ui/skeleton";
 import { useUserBranchWorkspace } from "@/hooks";
 import { orgBranchHref } from "@/lib/utils";
+import { SettingsLayoutSkeleton } from "@/skeleton/user/settings/SettingsLayoutSkeleton";
 
 export default function OrganizationSettingsLayout({
   children,
@@ -27,34 +26,7 @@ export default function OrganizationSettingsLayout({
   const currentPath = pathname();
 
   if (!workspace) {
-    return (
-      <div className="flex min-h-0 w-full flex-1 flex-col md:flex-row">
-        <aside className="hidden w-60 shrink-0 border-r bg-card md:flex md:h-full md:flex-col">
-          <ScrollArea className="min-h-0 flex-1">
-            <div className="flex flex-col gap-4 p-4">
-              <div className="flex flex-col gap-1.5">
-                <Skeleton className="h-5 w-36" />
-                <Skeleton className="h-3.5 w-28" />
-              </div>
-              <Separator />
-              <div className="flex flex-col gap-2">
-                {[0, 1, 2, 3, 4, 5].map((idx) => (
-                  <Skeleton key={idx} className="h-8 w-full rounded-md" />
-                ))}
-              </div>
-            </div>
-          </ScrollArea>
-        </aside>
-        <ScrollArea className="min-h-0 min-w-0 flex-1">
-          <div className="px-4 py-6 md:px-8">
-            <div className="mx-auto flex w-full max-w-6xl flex-col gap-4">
-              <Skeleton className="h-7 w-48" />
-              <Skeleton className="h-44 w-full rounded-lg" />
-            </div>
-          </div>
-        </ScrollArea>
-      </div>
-    );
+    return <SettingsLayoutSkeleton segments={currentPath.segments} />;
   }
 
   const { org, branch } = workspace;

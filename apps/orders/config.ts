@@ -1,0 +1,39 @@
+import { ShoppingBag } from "lucide-react";
+import type { AppConfig } from "@/types/app";
+
+const config: AppConfig = {
+  id: "orders",
+  name: "Orders",
+  description: "Manage customer sales orders, fulfillment, and returns.",
+  icon: ShoppingBag,
+  color: "#f97316",
+  audience: "organization",
+  businessTypes: [
+    "retail_store",
+    "wholesale",
+    "ecommerce",
+    "manufacturing",
+    "logistics",
+  ],
+  order: 40,
+  showInDock: true,
+  onUninstall: {
+    message:
+      "Uninstalling Orders will permanently delete all sales orders, fulfillment records, and return logs.",
+    tables: ["orders", "order_items", "order_returns"],
+  },
+  permissions: [
+    {
+      key: "orders:view",
+      label: "View orders",
+      description: "Browse customer sales orders and fulfillment status.",
+    },
+    {
+      key: "orders:create",
+      label: "Create orders",
+      description: "Create new sales orders and update order status.",
+    },
+  ],
+};
+
+export default config;

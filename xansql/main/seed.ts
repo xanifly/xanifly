@@ -9,7 +9,7 @@ import db, {
   WalletModel,
   WalletTransactionModel,
 } from "./index";
-import { getDefaultAppIdsForBusinessType } from "../../src/config/businessApps";
+import { getRequiredAppIdsForBusinessType } from "../../src/config/businessApps";
 
 async function ensureUser({
   name,
@@ -164,8 +164,8 @@ async function seed() {
       },
     });
 
-    const defaultApps = getDefaultAppIdsForBusinessType("retail_store");
-    for (const appId of defaultApps) {
+    const requiredApps = getRequiredAppIdsForBusinessType("retail_store");
+    for (const appId of requiredApps) {
       await OrganizationAppModel.create({
         data: {
           organization: org.id,

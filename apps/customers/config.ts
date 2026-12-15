@@ -1,0 +1,44 @@
+import { Users } from "lucide-react";
+import type { AppConfig } from "@/types/app";
+
+const config: AppConfig = {
+  id: "customers",
+  name: "Customers",
+  description: "Customer profiles, loyalty balances, and purchase history.",
+  icon: Users,
+  color: "#06b6d4",
+  audience: "organization",
+  businessTypes: [
+    "retail_store",
+    "wholesale",
+    "ecommerce",
+    "salon_spa",
+    "agency",
+    "pharmacy",
+    "clinic",
+    "education",
+    "logistics",
+    "other",
+  ],
+  order: 50,
+  showInDock: true,
+  onUninstall: {
+    message:
+      "Uninstalling Customers will permanently delete customer profiles, contact notes, and loyalty balances.",
+    tables: ["customers", "customer_loyalty"],
+  },
+  permissions: [
+    {
+      key: "customers:view",
+      label: "View customers",
+      description: "Browse customer directory and order history.",
+    },
+    {
+      key: "customers:create",
+      label: "Manage customers",
+      description: "Add or edit customer records and contact details.",
+    },
+  ],
+};
+
+export default config;

@@ -10,7 +10,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Auth } from "@/auth/session";
-import { getRegisteredApps, resolveAppIcon } from "@/lib/appRegistry";
+import { getRegisteredApps } from "@/lib/appRegistry";
 import { perm } from "@/lib/permissions";
 
 export default function AdminDashboardPage() {
@@ -18,7 +18,7 @@ export default function AdminDashboardPage() {
   if (!user) return null;
 
   const apps = getRegisteredApps("admin").filter((a) =>
-    perm.has(a.requiredPermission),
+    perm.has(`${a.id}:view`),
   );
 
   return (
@@ -94,7 +94,7 @@ export default function AdminDashboardPage() {
         ) : (
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {apps.map((app) => {
-              const Icon = resolveAppIcon(app.icon);
+              const Icon = app.icon;
               return (
                 <Card key={app.id} className="shadow-none">
                   <CardHeader className="flex flex-row items-start justify-between gap-3">

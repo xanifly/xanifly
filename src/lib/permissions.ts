@@ -1,5 +1,6 @@
 import { context, redirect, states } from "xanix";
 import type { AuthUser } from "@/auth/session";
+import { getRequiredAppIdsForBusinessType } from "@/config/businessApps";
 import { extractOwnerId } from "@/lib/utils";
 import {
   OrganizationAppModel,
@@ -8,28 +9,13 @@ import {
   UserSessionModel,
 } from "../../xansql/main";
 
-export type AppAudience = "organization" | "admin" | "both";
+import type {
+  AppAudience,
+  AppConfig,
+  AppPermission as PermissionDefinition,
+} from "@/types/app";
 
-export type PermissionDefinition = {
-  key: string;
-  label: string;
-  description: string;
-};
-
-export type AppConfig = {
-  id: string;
-  name: string;
-  description: string;
-  icon: string;
-  audience: AppAudience;
-  requiredPermission: string;
-  order: number;
-  permissions: readonly PermissionDefinition[];
-};
-
-export function defineAppConfig<T extends AppConfig>(config: T): T {
-  return config;
-}
+export type { AppAudience, AppConfig, PermissionDefinition };
 
 export const ADMIN_PERMISSIONS: readonly PermissionDefinition[] = [
   {
@@ -267,7 +253,7 @@ export const perm = {
         select: {
           id: true,
           permissions: true,
-          organization: { id: true, owner: true },
+          organization: { id: true, owner: true, businessType: true },
         },
         cache: true,
       });
@@ -278,7 +264,7 @@ export const perm = {
           select: {
             id: true,
             permissions: true,
-            organization: { id: true, owner: true },
+            organization: { id: true, owner: true, businessType: true },
           },
           cache: true,
         }),
@@ -306,7 +292,15 @@ export const perm = {
       where: { organization: orgId },
       cache: true,
     });
-    const installedApps = (orgApps as any[]).map((r) => String(r.app));
+    const requiredApps = getRequiredAppIdsForBusinessType(
+      String(activeMembership.organization.businessType ?? ""),
+    );
+    const installedApps = Array.from(
+      new Set([
+        ...requiredApps,
+        ...(orgApps as any[]).map((r) => String(r.app)),
+      ]),
+    );
 
     setActiveWorkspacePermissions({
       organizationId: orgId,

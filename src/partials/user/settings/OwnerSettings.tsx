@@ -42,6 +42,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { BUSINESS_TYPES, type BusinessTypeKey } from "@/config/businessApps";
 import type { WorkspaceOrg } from "@/hooks";
 import { OrganizationModel } from "../../../../xansql/main";
 
@@ -272,7 +273,7 @@ export function OwnerSettings({
             </div>
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-4 sm:grid-cols-3">
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="settings-org-name">Organization name</Label>
               <Input
@@ -280,6 +281,19 @@ export function OwnerSettings({
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 required
+              />
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="settings-org-business-type">Business type</Label>
+              <Input
+                id="settings-org-business-type"
+                value={
+                  BUSINESS_TYPES[org.businessType as BusinessTypeKey]?.label ??
+                  org.businessType
+                }
+                readOnly
+                className="bg-muted/50 text-muted-foreground"
               />
             </div>
 

@@ -1,13 +1,29 @@
-import { defineAppConfig } from "@/lib/permissions";
+import { Package } from "lucide-react";
+import type { AppConfig } from "@/types/app";
 
-export default defineAppConfig({
+const config: AppConfig = {
   id: "products",
   name: "Products",
   description: "Manage your product catalog, SKUs, pricing, and variants.",
-  icon: "Package",
+  icon: Package,
+  color: "#2563eb",
   audience: "organization",
-  requiredPermission: "products:view",
+  businessTypes: [
+    "retail_store",
+    "wholesale",
+    "ecommerce",
+    "restaurant",
+    "salon_spa",
+    "pharmacy",
+    "manufacturing",
+  ],
   order: 10,
+  showInDock: true,
+  onUninstall: {
+    message:
+      "Uninstalling Products will permanently remove your product catalog, variants, SKUs, and pricing tiers.",
+    tables: ["products", "product_variants", "product_prices"],
+  },
   permissions: [
     {
       key: "products:view",
@@ -30,4 +46,6 @@ export default defineAppConfig({
       description: "Archive or permanently delete products from the catalog.",
     },
   ],
-});
+};
+
+export default config;

@@ -28,8 +28,8 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Auth } from "@/auth/session";
 import {
   BUSINESS_TYPES,
-  getDefaultAppIdsForBusinessType,
   getGroupedBusinessTypes,
+  getRequiredAppIdsForBusinessType,
   isValidBusinessType,
   type BusinessTypeKey,
 } from "@/config/businessApps";
@@ -136,8 +136,8 @@ export default function NewOrganizationPage() {
         },
       });
 
-      const defaultApps = getDefaultAppIdsForBusinessType(parsed.businessType);
-      for (const appId of defaultApps) {
+      const requiredApps = getRequiredAppIdsForBusinessType(parsed.businessType);
+      for (const appId of requiredApps) {
         await OrganizationAppModel.create({
           data: {
             organization: org!.id,

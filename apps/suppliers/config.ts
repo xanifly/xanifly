@@ -1,0 +1,39 @@
+import { Truck } from "lucide-react";
+import type { AppConfig } from "@/types/app";
+
+const config: AppConfig = {
+  id: "suppliers",
+  name: "Suppliers",
+  description: "Vendor directory, purchase terms, and payable balances.",
+  icon: Truck,
+  color: "#14b8a6",
+  audience: "organization",
+  businessTypes: [
+    "retail_store",
+    "wholesale",
+    "restaurant",
+    "pharmacy",
+    "manufacturing",
+  ],
+  order: 70,
+  showInDock: true,
+  onUninstall: {
+    message:
+      "Uninstalling Suppliers will permanently delete vendor profiles, contacts, and payable records.",
+    tables: ["suppliers", "supplier_contacts"],
+  },
+  permissions: [
+    {
+      key: "suppliers:view",
+      label: "View suppliers",
+      description: "Browse vendor profiles, contacts, and supply terms.",
+    },
+    {
+      key: "suppliers:create",
+      label: "Manage suppliers",
+      description: "Add or update supplier records and payable details.",
+    },
+  ],
+};
+
+export default config;

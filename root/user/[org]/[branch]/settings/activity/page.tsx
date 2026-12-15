@@ -26,8 +26,8 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty";
 import { Label } from "@/components/ui/label";
-import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
+import { AuditLogTableSkeleton } from "@/skeleton/user/settings/ActivitySettingsSkeleton";
 import {
   Table,
   TableBody,
@@ -169,11 +169,7 @@ export default function OrganizationActivitySettingsPage() {
         </CardHeader>
         <CardContent>
           {logsLoading ? (
-            <div className="flex flex-col gap-2">
-              {[0, 1, 2].map((idx) => (
-                <Skeleton key={idx} className="h-10 w-full rounded-md" />
-              ))}
-            </div>
+            <AuditLogTableSkeleton />
           ) : logList.length === 0 ? (
             <Empty className="border py-8">
               <EmptyHeader>

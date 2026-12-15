@@ -1,6 +1,5 @@
 import { useMemo, type ReactNode } from "react";
-import { GearSix, SquaresFour } from "@phosphor-icons/react";
-import { Shield } from "lucide-react";
+import { LayoutDashboard, Settings, Shield } from "lucide-react";
 import { navigate, pathname } from "xanix";
 import { cn } from "cn";
 import "@/styles/globals.css";
@@ -25,7 +24,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { Auth } from "@/auth/session";
-import { getRegisteredApps, resolveAppIcon } from "@/lib/appRegistry";
+import { getRegisteredApps } from "@/lib/appRegistry";
 import { perm } from "@/lib/permissions";
 
 function dockButtonClass(active: boolean, extra?: string) {
@@ -50,8 +49,8 @@ export default function AdminLayout({
 
   const visibleApps = useMemo(
     () =>
-      getRegisteredApps("admin").filter((app) =>
-        perm.has(app.requiredPermission),
+      getRegisteredApps("admin").filter(
+        (app) => app.showInDock && perm.has(`${app.id}:view`),
       ),
     [user],
   );
@@ -121,13 +120,13 @@ export default function AdminLayout({
                       />
                     }
                   >
-                    <SquaresFour weight="fill" className="size-5" />
+                    <LayoutDashboard className="size-5" />
                   </TooltipTrigger>
                   <TooltipContent side="right">Admin Dashboard</TooltipContent>
                 </Tooltip>
 
                 {visibleApps.map((app) => {
-                  const Icon = resolveAppIcon(app.icon);
+                  const Icon = app.icon;
                   const active = currentPath.is(app.href, { exact: false });
                   return (
                     <Tooltip key={app.id}>
@@ -143,7 +142,7 @@ export default function AdminLayout({
                           />
                         }
                       >
-                        <Icon weight="fill" className="size-5" />
+                        <Icon className="size-5" />
                       </TooltipTrigger>
                       <TooltipContent side="right">{app.name}</TooltipContent>
                     </Tooltip>
@@ -165,7 +164,7 @@ export default function AdminLayout({
                   />
                 }
               >
-                <GearSix weight="fill" className="size-5" />
+                <Settings className="size-5" />
               </TooltipTrigger>
               <TooltipContent side="right">System Settings</TooltipContent>
             </Tooltip>
@@ -182,11 +181,11 @@ export default function AdminLayout({
                 className={dockButtonClass(isDashboardActive, "shrink-0")}
                 aria-label="Admin Dashboard"
               >
-                <SquaresFour weight="fill" className="size-5" />
+                <LayoutDashboard className="size-5" />
               </Button>
 
               {visibleApps.map((app) => {
-                const Icon = resolveAppIcon(app.icon);
+                const Icon = app.icon;
                 const active = currentPath.is(app.href, { exact: false });
                 return (
                   <Button
@@ -198,7 +197,7 @@ export default function AdminLayout({
                     className={dockButtonClass(active, "shrink-0")}
                     aria-label={app.name}
                   >
-                    <Icon weight="fill" className="size-5" />
+                    <Icon className="size-5" />
                   </Button>
                 );
               })}
@@ -212,7 +211,7 @@ export default function AdminLayout({
               className={dockButtonClass(isSettingsActive, "shrink-0")}
               aria-label="System Settings"
             >
-              <GearSix weight="fill" className="size-5" />
+              <Settings className="size-5" />
             </Button>
           </nav>
 

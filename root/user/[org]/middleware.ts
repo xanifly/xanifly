@@ -1,5 +1,6 @@
 import { context, pathname, redirect, states } from "xanix";
 import { Auth } from "@/auth/session";
+import { getRequiredAppIdsForBusinessType } from "@/config/businessApps";
 import { setActiveWorkspacePermissions } from "@/lib/permissions";
 import { extractOwnerId, orgBranchHref } from "@/lib/utils";
 import {
@@ -78,7 +79,12 @@ export default async function middleware() {
     organizationId: orgRow.id,
     permissions: isOwner ? ["*"] : ((membership as any).permissions ?? []),
     isOwner,
-    installedApps: (orgApps as any[]).map((a) => String(a.app)),
+    installedApps: Array.from(
+      new Set([
+        ...getRequiredAppIdsForBusinessType(orgRow.businessType),
+        ...(orgApps as any[]).map((a) => String(a.app)),
+      ]),
+    ),
   });
 
   states().set(ORG_MIDDLEWARE_STATE_KEY, {

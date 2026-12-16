@@ -16,4 +16,4 @@ RUN npm run build
 ENV NODE_ENV=production
 EXPOSE 3000
 
-CMD ["sh", "-c", "bun --bun ./node_modules/.bin/xql push main && bun .xanix/index.js"]
+CMD ["sh", "-c", "echo \"[startup] host=${DB_HOST:-auto} port=${DB_PORT:-3306} db=${DB_NAME:-auto}\"; node ./node_modules/.bin/xql push main || echo '[startup] xql push main failed - check DB connection'; exec bun .xanix/index.js"]

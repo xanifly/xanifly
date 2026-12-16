@@ -58,6 +58,24 @@ function createMemoryCache(
 const isServer = typeof window === "undefined";
 const env = isServer && typeof process !== "undefined" ? process.env : {};
 
+const dbUrl = env.DATABASE_URL || env.MYSQL_URL;
+const parsedDbUrl = dbUrl
+  ? (() => {
+      try {
+        const u = new URL(dbUrl);
+        return {
+          host: u.hostname,
+          port: u.port ? Number(u.port) : 3306,
+          user: decodeURIComponent(u.username),
+          password: decodeURIComponent(u.password),
+          database: u.pathname.replace(/^\//, ""),
+        };
+      } catch {
+        return null;
+      }
+    })()
+  : null;
+
 const config: XansqlConfig = {
   dialect: XansqlBridge({
     basepath: "/api/xansql",
@@ -65,11 +83,13 @@ const config: XansqlConfig = {
     ...(isServer
       ? {
           dialect: MysqlDialect({
-            host: env.DB_HOST ?? "localhost",
-            port: env.DB_PORT ? Number(env.DB_PORT) : 3306,
-            user: env.DB_USER ?? "root",
-            password: env.DB_PASSWORD ?? "root",
-            database: env.DB_NAME ?? "xanifly",
+            host: env.DB_HOST || parsedDbUrl?.host || "localhost",
+            port: env.DB_PORT
+              ? Number(env.DB_PORT)
+              : (parsedDbUrl?.port ?? 3306),
+            user: env.DB_USER || parsedDbUrl?.user || "root",
+            password: env.DB_PASSWORD ?? parsedDbUrl?.password ?? "root",
+            database: env.DB_NAME || parsedDbUrl?.database || "xanifly",
             timezone: "Z",
           }),
           authorized: bridgeAuthorized,

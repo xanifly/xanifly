@@ -1,2 +1,15 @@
 [phases.setup]
 nixPkgs = ["nodejs_22"]
+aptPkgs = ["curl", "xz-utils", "ca-certificates"]
+
+[phases.install]
+cmds = [
+  "ARCH=$(uname -m | sed 's/x86_64/x64/;s/aarch64/arm64/') && curl -fsSL https://nodejs.org/dist/v22.16.0/node-v22.16.0-linux-${ARCH}.tar.xz | tar -xJ -C /usr/local --strip-components=1",
+  "rm -f package-lock.json && PATH=/usr/local/bin:$PATH /usr/local/bin/npm install --include=dev"
+]
+
+[phases.build]
+cmds = ["PATH=/usr/local/bin:$PATH /usr/local/bin/npm run build"]
+
+[start]
+cmd = "PATH=/usr/local/bin:$PATH node ./node_modules/.bin/xql push main || echo '[startup] xql push main failed'; exec /usr/local/bin/node .xanix/index.js"

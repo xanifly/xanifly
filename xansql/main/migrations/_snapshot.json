@@ -18,7 +18,7 @@
     },
     "email": {
       "kind": "string",
-      "nullable": true,
+      "nullable": false,
       "unique": true,
       "indexed": false,
       "hasDefault": false,
@@ -585,6 +585,14 @@
       "hasDefault": false,
       "primary": true
     },
+    "oid": {
+      "kind": "string",
+      "nullable": false,
+      "unique": true,
+      "indexed": false,
+      "hasDefault": true,
+      "length": 32
+    },
     "name": {
       "kind": "string",
       "nullable": false,
@@ -592,14 +600,6 @@
       "indexed": false,
       "hasDefault": false,
       "length": 150
-    },
-    "slug": {
-      "kind": "string",
-      "nullable": false,
-      "unique": true,
-      "indexed": false,
-      "hasDefault": false,
-      "length": 120
     },
     "businessType": {
       "kind": "string",
@@ -632,6 +632,15 @@
       "indexed": false,
       "hasDefault": false,
       "length": 2097152
+    },
+    "brandColor": {
+      "kind": "string",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultValue": "#2563eb",
+      "length": 32
     },
     "address": {
       "kind": "string",
@@ -802,6 +811,14 @@
         "onUpdate": "CASCADE"
       }
     },
+    "bid": {
+      "kind": "string",
+      "nullable": false,
+      "unique": true,
+      "indexed": false,
+      "hasDefault": true,
+      "length": 32
+    },
     "name": {
       "kind": "string",
       "nullable": false,
@@ -809,14 +826,6 @@
       "indexed": false,
       "hasDefault": false,
       "length": 150
-    },
-    "code": {
-      "kind": "string",
-      "nullable": false,
-      "unique": false,
-      "indexed": true,
-      "hasDefault": false,
-      "length": 40
     },
     "email": {
       "kind": "string",
@@ -842,7 +851,7 @@
       "hasDefault": false,
       "length": 500
     },
-    "city": {
+    "state": {
       "kind": "string",
       "nullable": true,
       "unique": false,

@@ -1,14 +1,9 @@
-FROM oven/bun:1-debian AS bun-bin
-
 FROM node:22-bookworm-slim
-
-COPY --from=bun-bin /usr/local/bin/bun /usr/local/bin/bun
-COPY --from=bun-bin /usr/local/bin/bunx /usr/local/bin/bunx
 
 WORKDIR /app
 
 COPY package.json ./
-RUN bun install
+RUN npm install --include=dev
 
 COPY . .
 RUN npm run build

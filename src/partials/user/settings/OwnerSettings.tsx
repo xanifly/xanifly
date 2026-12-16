@@ -3,7 +3,6 @@ import {
   AlertCircleIcon,
   AlertTriangle,
   Building2,
-  CheckCircle2,
   Globe,
   Loader2,
   MapPin,
@@ -14,6 +13,7 @@ import {
 import { navigate } from "xanix";
 import { xv } from "xanv";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { toast } from "@/components/ui/toast";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import {
@@ -94,7 +94,6 @@ export function OwnerSettings({
   const [taxRate, setTaxRate] = useState("0");
 
   const [saving, setSaving] = useState(false);
-  const [savedMsg, setSavedMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [confirmOid, setConfirmOid] = useState("");
@@ -156,7 +155,6 @@ export function OwnerSettings({
     e.preventDefault();
     setSaving(true);
     setError(null);
-    setSavedMsg(null);
     try {
       const parsed = updateOrganizationSchema.parse({
         name: name.trim(),
@@ -191,7 +189,10 @@ export function OwnerSettings({
       if (onSaved) {
         await onSaved();
       }
-      setSavedMsg("Organization settings updated.");
+      toast.add({
+        title: "Organization settings updated.",
+        type: "success",
+      });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to save settings");
     } finally {
@@ -212,12 +213,6 @@ export function OwnerSettings({
         <Alert variant="destructive">
           <AlertCircleIcon />
           <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      )}
-      {savedMsg && (
-        <Alert>
-          <CheckCircle2 />
-          <AlertDescription>{savedMsg}</AlertDescription>
         </Alert>
       )}
 

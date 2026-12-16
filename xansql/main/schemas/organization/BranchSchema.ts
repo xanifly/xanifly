@@ -15,7 +15,7 @@ class BranchSchema extends Model {
     email: XQL.email().nullable(),
     phone: XQL.string(30).nullable(),
     address: XQL.string(500).nullable(),
-    city: XQL.string(100).nullable(),
+    state: XQL.string(100).nullable(),
     country: XQL.string(80).nullable(),
     timezone: XQL.string(64).default("UTC"),
     isMain: XQL.boolean().default(false),

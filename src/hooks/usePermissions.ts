@@ -1,11 +1,11 @@
 import { useMemo } from "react";
 import { perm, type PermissionChecker } from "@/lib/permissions";
 import { useAuth } from "./useAuth";
-import { useOrg } from "./useOrg";
+import { useWorkspace } from "./useWorkspace";
 
 export function usePermissions(): PermissionChecker {
   const { user, isAdmin } = useAuth();
-  const org = useOrg();
+  const { org } = useWorkspace();
 
   return useMemo(() => {
     if (!user) {

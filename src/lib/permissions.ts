@@ -237,6 +237,7 @@ export const perm = {
 
     const ctx = context();
     const orgOid = ctx.params.get("org");
+    const branchBid = ctx.params.get("branch")?.trim() ?? null;
 
     let orgRow: any = null;
     if (orgOid) {
@@ -248,15 +249,30 @@ export const perm = {
 
     let activeMembership: any = null;
     if (orgRow) {
-      activeMembership = await UserOrganizationModel.findOne({
+      const memberships = (await UserOrganizationModel.find({
         where: { user: user.id, organization: orgRow.id, status: "active" },
         select: {
           id: true,
           permissions: true,
+          isDefault: true,
+          branch: { id: true, bid: true },
           organization: { id: true, owner: true, businessType: true },
         },
+        order: { isDefault: "desc", id: "asc" },
         cache: true,
-      });
+      })) as any[];
+      activeMembership =
+        (branchBid
+          ? memberships.find(
+              (m) =>
+                typeof m.branch === "object" &&
+                m.branch !== null &&
+                String(m.branch.bid) === branchBid,
+            )
+          : undefined) ??
+        memberships.find((m) => Boolean(m.isDefault)) ??
+        memberships[0] ??
+        null;
     } else {
       const [memberships, latestSession] = await Promise.all([
         UserOrganizationModel.find({

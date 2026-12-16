@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import {
   AlertCircleIcon,
-  CheckCircle2,
   KeyRound,
   Plug,
   Search,
@@ -18,6 +17,7 @@ import {
   StripeLogo,
 } from "@/components/brand/PlatformLogos";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { toast } from "@/components/ui/toast";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -203,7 +203,6 @@ export default function OrganizationIntegrationsSettingsPage() {
   const [apiSecret, setApiSecret] = useState("");
   const [sandbox, setSandbox] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
-  const [savedMsg, setSavedMsg] = useState<string | null>(null);
 
   const orgId = workspace?.org.id ?? 0;
 
@@ -261,7 +260,6 @@ export default function OrganizationIntegrationsSettingsPage() {
     setApiSecret(existing?.apiSecret ?? "");
     setSandbox(existing?.sandbox ?? false);
     setFormError(null);
-    setSavedMsg(null);
   };
 
   const handleSave = (e: React.FormEvent) => {
@@ -283,7 +281,7 @@ export default function OrganizationIntegrationsSettingsPage() {
       });
       const name = editing.name;
       setEditing(null);
-      setSavedMsg(`${name} integration saved.`);
+      toast.add({ title: `${name} integration saved.`, type: "success" });
     } catch (err) {
       setFormError(
         err instanceof Error ? err.message : "Could not save integration",
@@ -305,13 +303,6 @@ export default function OrganizationIntegrationsSettingsPage() {
           {Object.keys(connected).length} connected
         </Badge>
       </div>
-
-      {savedMsg && (
-        <Alert>
-          <CheckCircle2 />
-          <AlertDescription>{savedMsg}</AlertDescription>
-        </Alert>
-      )}
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <Tabs
@@ -493,7 +484,10 @@ export default function OrganizationIntegrationsSettingsPage() {
                       delete next[editing.id];
                       persist(next);
                       setEditing(null);
-                      setSavedMsg(`${editing.name} disconnected.`);
+                      toast.add({
+                        title: `${editing.name} disconnected.`,
+                        type: "success",
+                      });
                     }}
                   >
                     <Trash2 data-icon="inline-start" />

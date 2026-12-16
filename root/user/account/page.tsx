@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import {
   AlertCircleIcon,
-  CheckCircle2,
   Loader2,
   MapPin,
   Upload,
@@ -11,6 +10,7 @@ import { refresh } from "xanix";
 import { useSync } from "xansync";
 import { xv } from "xanv";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { toast } from "@/components/ui/toast";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import {
@@ -92,7 +92,6 @@ export default function AccountProfilePage() {
 
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [savedMsg, setSavedMsg] = useState<string | null>(null);
 
   useEffect(() => {
     if (!data) return;
@@ -155,7 +154,6 @@ export default function AccountProfilePage() {
     e.preventDefault();
     setSaving(true);
     setError(null);
-    setSavedMsg(null);
     try {
       const parsed = profileSchema.parse({
         name: name.trim(),
@@ -218,7 +216,7 @@ export default function AccountProfilePage() {
 
       await reload();
       refresh();
-      setSavedMsg("Profile details updated.");
+      toast.add({ title: "Profile details updated.", type: "success" });
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Could not save profile details",
@@ -247,12 +245,6 @@ export default function AccountProfilePage() {
         <Alert variant="destructive">
           <AlertCircleIcon />
           <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      )}
-      {savedMsg && (
-        <Alert>
-          <CheckCircle2 />
-          <AlertDescription>{savedMsg}</AlertDescription>
         </Alert>
       )}
 

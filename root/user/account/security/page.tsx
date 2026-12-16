@@ -1,7 +1,6 @@
 import { useState } from "react";
 import {
   AlertCircleIcon,
-  CheckCircle2,
   KeyRound,
   Laptop,
   Loader2,
@@ -11,6 +10,7 @@ import {
 import { useSync } from "xansync";
 import { xv } from "xanv";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { toast } from "@/components/ui/toast";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -77,13 +77,11 @@ export default function AccountSecurityPage() {
   const [savingPassword, setSavingPassword] = useState(false);
   const [revokingId, setRevokingId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [savedMsg, setSavedMsg] = useState<string | null>(null);
 
   const handleUpdatePassword = async (e: React.FormEvent) => {
     e.preventDefault();
     setSavingPassword(true);
     setError(null);
-    setSavedMsg(null);
     try {
       const parsed = passwordSchema.parse({ password, confirmPassword })!;
       if (parsed.password !== parsed.confirmPassword) {
@@ -97,7 +95,7 @@ export default function AccountSecurityPage() {
 
       setPassword("");
       setConfirmPassword("");
-      setSavedMsg("Account password updated.");
+      toast.add({ title: "Account password updated.", type: "success" });
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Failed to update password",
@@ -110,14 +108,13 @@ export default function AccountSecurityPage() {
   const handleRevokeSession = async (sessionId: number) => {
     setRevokingId(sessionId);
     setError(null);
-    setSavedMsg(null);
     try {
       await UserSessionModel.update({
         where: { id: sessionId },
         data: { revokedAt: new Date() },
       });
       await reload();
-      setSavedMsg("Session revoked.");
+      toast.add({ title: "Session revoked.", type: "success" });
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Failed to revoke session",
@@ -145,12 +142,6 @@ export default function AccountSecurityPage() {
         <Alert variant="destructive">
           <AlertCircleIcon />
           <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      )}
-      {savedMsg && (
-        <Alert>
-          <CheckCircle2 />
-          <AlertDescription>{savedMsg}</AlertDescription>
         </Alert>
       )}
 

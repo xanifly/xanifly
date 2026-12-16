@@ -28,6 +28,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { assertCanInviteToBranch, sendInviteEmail } from "@/lib/inviteMail";
 import { OrganizationInvitationModel } from "../../../../xansql/main";
 
 export type QuickStartInviteItem = {
@@ -93,14 +94,13 @@ export function QuickStartInviteStep({
         xv.string().email().parse(cleanEmail);
       }
 
-      const duplicate = invites.some((inv) =>
-        cleanEmail
-          ? inv.email?.toLowerCase() === cleanEmail
-          : inv.phone === cleanPhone,
-      );
-      if (duplicate) {
-        throw new Error("An invitation has already been sent to this contact.");
-      }
+      await assertCanInviteToBranch({
+        organizationId: orgId,
+        branchId,
+        branchName,
+        email: cleanEmail,
+        phone: cleanPhone,
+      });
 
       const permissions =
         accessLevel === "full"
@@ -124,20 +124,15 @@ export function QuickStartInviteStep({
       });
 
       if (cleanEmail) {
-        fetch("/api/mail/invite", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            to: cleanEmail,
-            organizationName: orgName,
-            branchName,
-            inviterName,
-            acceptUrl:
-              typeof window !== "undefined"
-                ? window.location.origin
-                : "https://xanifly.com",
-          }),
-        }).catch(() => {});
+        const mailResult = await sendInviteEmail({
+          to: cleanEmail,
+          organizationName: orgName,
+          branchName,
+          inviterName,
+        });
+        if (!mailResult.ok && mailResult.error) {
+          onError(`Invitation saved, but email failed: ${mailResult.error}`);
+        }
       }
 
       setContact("");

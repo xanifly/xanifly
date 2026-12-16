@@ -3,7 +3,6 @@ import {
   AlertCircleIcon,
   ArrowLeft,
   ArrowUpRight,
-  CheckCircle2,
   Database,
   LayoutGrid,
   Lock,
@@ -11,6 +10,7 @@ import {
 } from "lucide-react";
 import { navigate, pathname } from "xanix";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { toast } from "@/components/ui/toast";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -56,7 +56,6 @@ export default function AppDetailPage() {
     null,
   );
   const [busy, setBusy] = useState(false);
-  const [savedMsg, setSavedMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const orgBusinessType = workspace?.org.businessType ?? "";
@@ -78,7 +77,7 @@ export default function AppDetailPage() {
   }, [registeredApps, orgBusinessType, installedApps, requiredSet, appId]);
 
   if (!workspace) return null;
-  const { org, branch, reloadWorkspace } = workspace;
+  const { org, branch, setWorkspace } = workspace;
   const branchBaseHref = orgBranchHref(org.oid, branch.bid);
   const appsHref = `${branchBaseHref}/settings/apps`;
 
@@ -131,7 +130,6 @@ export default function AppDetailPage() {
 
     setBusy(true);
     setError(null);
-    setSavedMsg(null);
     try {
       const existingRows = await OrganizationAppModel.find({
         where: { organization: org.id, app: item.id },
@@ -147,15 +145,34 @@ export default function AppDetailPage() {
             },
           });
         }
-        setSavedMsg(`${item.name} installed and added to the dock.`);
+        const nextApps = installedApps.includes(item.id)
+          ? installedApps
+          : [...installedApps, item.id];
+        setWorkspace((prev) =>
+          prev
+            ? { ...prev, org: { ...prev.org, installedApps: nextApps } }
+            : prev,
+        );
+        toast.add({
+          title: `${item.name} installed and added to the dock.`,
+          type: "success",
+        });
       } else {
         for (const row of existingRows) {
           await OrganizationAppModel.delete({ where: { id: row.id } });
         }
-        setSavedMsg(`${item.name} uninstalled from ${org.name}.`);
+        const nextApps = installedApps.filter((id) => id !== item.id);
+        setWorkspace((prev) =>
+          prev
+            ? { ...prev, org: { ...prev.org, installedApps: nextApps } }
+            : prev,
+        );
+        toast.add({
+          title: `${item.name} uninstalled from ${org.name}.`,
+          type: "success",
+        });
       }
 
-      await reloadWorkspace();
       setPendingAction(null);
     } catch (err) {
       setError(
@@ -264,7 +281,6 @@ export default function AppDetailPage() {
                   variant="outline"
                   onClick={() => {
                     setError(null);
-                    setSavedMsg(null);
                     setPendingAction({ mode: "uninstall", item });
                   }}
                 >
@@ -277,7 +293,6 @@ export default function AppDetailPage() {
                 size="sm"
                 onClick={() => {
                   setError(null);
-                  setSavedMsg(null);
                   setPendingAction({ mode: "install", item });
                 }}
               >
@@ -292,12 +307,6 @@ export default function AppDetailPage() {
         <Alert variant="destructive">
           <AlertCircleIcon />
           <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      )}
-      {savedMsg && (
-        <Alert>
-          <CheckCircle2 />
-          <AlertDescription>{savedMsg}</AlertDescription>
         </Alert>
       )}
 

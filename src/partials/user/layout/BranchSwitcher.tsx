@@ -1,7 +1,7 @@
 import { useState } from "react";
-import { Check, ChevronsUpDown, GitBranch, Plus } from "lucide-react";
-import { navigate } from "xanix";
-import { Badge } from "@/components/ui/badge";
+import { Check, ChevronsUpDown, GitBranch, Loader2, Plus } from "lucide-react";
+import { cn } from "cn";
+import { navigate, pathname } from "xanix";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -12,8 +12,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import type { WorkspaceBranch } from "@/hooks";
-import { orgBranchHref } from "@/lib/utils";
+import { useWorkspace, type WorkspaceBranch } from "@/hooks";
+import { resolveWorkspaceSwitchHref } from "@/lib/workspaceSwitch";
 import { UserSessionModel } from "../../../../xansql/main";
 
 type BranchSwitcherProps = {
@@ -36,6 +36,8 @@ export function BranchSwitcher({
   onCreateBranch,
 }: BranchSwitcherProps) {
   const [switchingId, setSwitchingId] = useState<number | null>(null);
+  const currentPath = pathname();
+  const { org } = useWorkspace();
 
   const handleSelectBranch = async (branch: WorkspaceBranch) => {
     if (branch.id === activeBranch.id) return;
@@ -54,7 +56,17 @@ export function BranchSwitcher({
           },
         });
       }
-      navigate(orgBranchHref(orgOid, branch.bid));
+      navigate(
+        resolveWorkspaceSwitchHref({
+          targetOrgOid: orgOid,
+          targetBranchBid: branch.bid,
+          currentSegments: currentPath.segments,
+          isOwner,
+          permissions: branch.permissions ?? org?.permissions,
+          installedApps: org?.installedApps,
+          preserveAppSubpath: true,
+        }),
+      );
     } finally {
       setSwitchingId(null);
     }
@@ -77,46 +89,76 @@ export function BranchSwitcher({
         <ChevronsUpDown className="size-3.5 text-muted-foreground" />
       </DropdownMenuTrigger>
 
-      <DropdownMenuContent align="start" sideOffset={16} className="w-64 shadow-none">
+      <DropdownMenuContent
+        align="start"
+        sideOffset={12}
+        className="w-64 rounded-xl border bg-popover p-1.5 shadow-lg"
+      >
         <DropdownMenuGroup>
-          <DropdownMenuLabel className="flex items-center justify-between">
-            <span>Branches</span>
-            <Badge variant="secondary">{branches.length}</Badge>
+          <DropdownMenuLabel className="px-2 py-1 text-[11px] font-medium text-muted-foreground">
+            Switch branch
           </DropdownMenuLabel>
 
-          {branches.map((branch) => {
-            const isSelected = branch.id === activeBranch.id;
-            return (
-              <DropdownMenuItem
-                key={branch.id}
-                disabled={switchingId === branch.id}
-                onClick={() => handleSelectBranch(branch)}
-                className="flex cursor-pointer items-center justify-between gap-2 py-2"
-              >
-                <div className="flex min-w-0 flex-col">
-                  <span className="truncate text-sm font-medium">
-                    {branch.name}
-                  </span>
-                  <span className="text-xs text-muted-foreground">
-                    {branch.bid}
-                    {branch.isMain ? " · Main" : ""}
-                  </span>
-                </div>
-                {isSelected && <Check className="size-4 shrink-0 text-primary" />}
-              </DropdownMenuItem>
-            );
-          })}
+          <div className="max-h-60 overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            {branches.map((branch) => {
+              const isSelected = branch.id === activeBranch.id;
+              const isSwitching = switchingId === branch.id;
+              const subtitle = [
+                branch.state,
+                branch.isMain ? "Main" : null,
+              ]
+                .filter(Boolean)
+                .join(" · ");
+
+              return (
+                <DropdownMenuItem
+                  key={branch.id}
+                  disabled={isSwitching}
+                  onClick={() => handleSelectBranch(branch)}
+                  className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5"
+                >
+                  <div
+                    className={cn(
+                      "flex size-7 shrink-0 items-center justify-center rounded-lg border",
+                      isSelected
+                        ? "border-primary/20 bg-primary/10 text-primary"
+                        : "border-border/60 bg-muted/40 text-muted-foreground",
+                    )}
+                  >
+                    <GitBranch className="size-3.5" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-[13px] font-medium leading-tight text-foreground">
+                      {branch.name}
+                    </p>
+                    {subtitle && (
+                      <p className="truncate text-[11px] text-muted-foreground">
+                        {subtitle}
+                      </p>
+                    )}
+                  </div>
+                  {isSwitching ? (
+                    <Loader2 className="size-3.5 shrink-0 animate-spin text-muted-foreground" />
+                  ) : (
+                    isSelected && (
+                      <Check className="size-4 shrink-0 text-primary" />
+                    )
+                  )}
+                </DropdownMenuItem>
+              );
+            })}
+          </div>
         </DropdownMenuGroup>
 
         {isOwner && (
           <>
-            <DropdownMenuSeparator />
+            <DropdownMenuSeparator className="my-1" />
             <DropdownMenuItem
               onClick={onCreateBranch}
-              className="cursor-pointer gap-2 text-sm font-medium"
+              className="cursor-pointer gap-2.5 rounded-lg px-2 py-1.5 text-[13px] font-medium"
             >
-              <Plus className="size-4" />
-              Create Branch
+              <Plus className="size-4 text-muted-foreground" />
+              Create branch
             </DropdownMenuItem>
           </>
         )}

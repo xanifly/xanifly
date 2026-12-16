@@ -32,7 +32,7 @@ export type QuickStartDetailsValues = {
   email: string;
   phone: string;
   address: string;
-  city: string;
+  state: string;
   country: string;
   currency: string;
   timezone: string;
@@ -178,12 +178,12 @@ export function QuickStartDetailsStep({
 
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="flex flex-col gap-1.5">
-                <Label htmlFor="qs-org-city">City</Label>
+                <Label htmlFor="qs-org-state">State</Label>
                 <Input
-                  id="qs-org-city"
+                  id="qs-org-state"
                   placeholder="Dhaka"
-                  value={values.city}
-                  onChange={(e) => onChange("city", e.target.value)}
+                  value={values.state}
+                  onChange={(e) => onChange("state", e.target.value)}
                 />
               </div>
 

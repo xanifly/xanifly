@@ -3,13 +3,13 @@ import {
   AlertCircleIcon,
   BookOpen,
   Bot,
-  CheckCircle2,
   Loader2,
   Radio,
   Sparkles,
 } from "lucide-react";
 import { xv } from "xanv";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { toast } from "@/components/ui/toast";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -113,7 +113,6 @@ export default function OrganizationAiAssistantSettingsPage() {
   );
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [savedMsg, setSavedMsg] = useState<string | null>(null);
 
   const orgId = workspace?.org.id ?? 0;
   const orgName = workspace?.org.name ?? "Xanifly";
@@ -159,7 +158,6 @@ export default function OrganizationAiAssistantSettingsPage() {
     e.preventDefault();
     setSaving(true);
     setError(null);
-    setSavedMsg(null);
     try {
       const parsed = assistantSchema.parse({
         name: config.name.trim(),
@@ -176,7 +174,10 @@ export default function OrganizationAiAssistantSettingsPage() {
       if (typeof window !== "undefined") {
         window.localStorage.setItem(storageKey(org.id), JSON.stringify(next));
       }
-      setSavedMsg("AI assistant configuration saved.");
+      toast.add({
+        title: "AI assistant configuration saved.",
+        type: "success",
+      });
     } catch (err) {
       setError(
         err instanceof Error
@@ -207,12 +208,6 @@ export default function OrganizationAiAssistantSettingsPage() {
         <Alert variant="destructive">
           <AlertCircleIcon />
           <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      )}
-      {savedMsg && (
-        <Alert>
-          <CheckCircle2 />
-          <AlertDescription>{savedMsg}</AlertDescription>
         </Alert>
       )}
 

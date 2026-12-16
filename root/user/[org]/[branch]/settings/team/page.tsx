@@ -1,11 +1,11 @@
 import { useMemo, useState } from "react";
 import {
   AlertCircleIcon,
-  CheckCircle2,
   Loader2,
   Mail,
+  MoreHorizontal,
+  Pencil,
   Search,
-  Shield,
   Trash2,
   UserPlus,
   Users,
@@ -13,10 +13,10 @@ import {
 import { useSync } from "xansync";
 import { xv } from "xanv";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { toast } from "@/components/ui/toast";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -25,6 +25,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import {
   Empty,
   EmptyDescription,
@@ -43,6 +50,14 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
+import {
   Table,
   TableBody,
   TableCell,
@@ -51,11 +66,14 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Auth } from "@/auth/session";
-import { getRegisteredApps } from "@/lib/appRegistry";
+import { getRegisteredApps, sortOrgApps } from "@/lib/appRegistry";
+import { assertCanInviteToBranch, sendInviteEmail } from "@/lib/inviteMail";
+import { AppPermissionCards } from "@/partials/user/settings/AppPermissionCards";
 import { TeamTableSkeleton } from "@/skeleton/user/settings/TeamSettingsSkeleton";
 import { useUserBranchWorkspace } from "@/hooks";
 import {
   OrganizationInvitationModel,
+  UserModel,
   UserOrganizationModel,
 } from "../../../../../../xansql/main";
 
@@ -75,8 +93,11 @@ type TeamMemberRow = {
 
 type TeamInviteRow = {
   id: number;
+  name: string | null;
+  avatar: string | null;
   email: string | null;
   phone: string | null;
+  branchId: number;
   branchName: string;
   permissions: string[];
   createdAt: string | null;
@@ -97,6 +118,8 @@ function formatShortDate(value: string | null | undefined): string {
 type TeamTableEntry =
   | { kind: "member"; key: string; member: TeamMemberRow }
   | { kind: "invite"; key: string; invite: TeamInviteRow };
+
+type TeamStatusTab = "all" | "active" | "pending" | "suspended";
 
 const inviteSchema = xv.object({
   contact: xv.string().min(3),
@@ -121,6 +144,17 @@ export default function OrganizationTeamSettingsPage() {
   const user = Auth.data()!;
   const workspace = useUserBranchWorkspace();
   const registeredApps = useMemo(() => getRegisteredApps("organization"), []);
+  const installedApps = useMemo(() => {
+    const installedSet = new Set(workspace?.org.installedApps ?? []);
+    return sortOrgApps(
+      registeredApps.filter((app) => installedSet.has(app.id)),
+      workspace?.org.businessType,
+    );
+  }, [
+    registeredApps,
+    workspace?.org.installedApps,
+    workspace?.org.businessType,
+  ]);
 
   const [inviteOpen, setInviteOpen] = useState(false);
   const [contact, setContact] = useState("");
@@ -133,15 +167,26 @@ export default function OrganizationTeamSettingsPage() {
   const [editBranchId, setEditBranchId] = useState("");
   const [editStatus, setEditStatus] = useState<"active" | "suspended">("active");
   const [editPerms, setEditPerms] = useState<string[]>([]);
+  const [confirmTarget, setConfirmTarget] = useState<
+    | { kind: "member"; member: TeamMemberRow }
+    | { kind: "invite"; invite: TeamInviteRow }
+    | null
+  >(null);
+  const [statusFilter, setStatusFilter] = useState<TeamStatusTab>("all");
+  const [branchFilter, setBranchFilter] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState("");
 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [savedMsg, setSavedMsg] = useState<string | null>(null);
+  const [sheetError, setSheetError] = useState<string | null>(null);
 
   const orgId = workspace?.org.id ?? 0;
 
-  const { data: teamData, isLoading: teamLoading, reload: reloadTeam } = useSync(async () => {
+  const {
+    data: teamData,
+    setData: setTeamData,
+    isLoading: teamLoading,
+  } = useSync(async () => {
     if (!orgId) return { members: [] as TeamMemberRow[], invites: [] as TeamInviteRow[] };
     const [memberRows, inviteRows] = await Promise.all([
       UserOrganizationModel.find({
@@ -195,23 +240,96 @@ export default function OrganizationTeamSettingsPage() {
             : null,
     }));
 
-    const invites: TeamInviteRow[] = (inviteRows as any[]).map((inv) => ({
-      id: Number(inv.id),
-      email: inv.email ?? null,
-      phone: inv.phone ?? null,
-      branchName: String(inv.branch?.name ?? "Main Branch"),
-      permissions: Array.isArray(inv.permissions) ? inv.permissions : [],
-      createdAt:
-        inv.createdAt instanceof Date
-          ? inv.createdAt.toISOString()
-          : inv.createdAt
-            ? String(inv.createdAt)
-            : null,
-      expiresAt:
-        inv.expiresAt instanceof Date
-          ? inv.expiresAt.toISOString()
-          : String(inv.expiresAt),
-    }));
+    const now = Date.now();
+    const activeInviteRows = (inviteRows as any[]).filter(
+      (inv) => new Date(inv.expiresAt).getTime() > now,
+    );
+
+    const inviteEmails = Array.from(
+      new Set(
+        activeInviteRows
+          .map((inv) =>
+            typeof inv.email === "string"
+              ? inv.email.trim().toLowerCase()
+              : "",
+          )
+          .filter(Boolean),
+      ),
+    );
+    const invitePhones = Array.from(
+      new Set(
+        activeInviteRows
+          .map((inv) =>
+            typeof inv.phone === "string" ? inv.phone.trim() : "",
+          )
+          .filter(Boolean),
+      ),
+    );
+
+    const [usersByEmail, usersByPhone] = await Promise.all([
+      inviteEmails.length > 0
+        ? UserModel.find({
+            where: { email: { in: inviteEmails } },
+            select: { id: true, name: true, email: true, avatar: true },
+          })
+        : Promise.resolve([]),
+      invitePhones.length > 0
+        ? UserModel.find({
+            where: { phone: { in: invitePhones } },
+            select: { id: true, name: true, phone: true, avatar: true },
+          })
+        : Promise.resolve([]),
+    ]);
+
+    const userByEmail = new Map<string, { name: string | null; avatar: string | null }>();
+    for (const u of usersByEmail as any[]) {
+      if (typeof u.email === "string") {
+        userByEmail.set(u.email.toLowerCase(), {
+          name: typeof u.name === "string" && u.name.trim() ? u.name.trim() : null,
+          avatar: typeof u.avatar === "string" ? u.avatar : null,
+        });
+      }
+    }
+    const userByPhone = new Map<string, { name: string | null; avatar: string | null }>();
+    for (const u of usersByPhone as any[]) {
+      if (typeof u.phone === "string") {
+        userByPhone.set(u.phone, {
+          name: typeof u.name === "string" && u.name.trim() ? u.name.trim() : null,
+          avatar: typeof u.avatar === "string" ? u.avatar : null,
+        });
+      }
+    }
+
+    const invites: TeamInviteRow[] = activeInviteRows.map((inv) => {
+      const cleanInvEmail =
+        typeof inv.email === "string" ? inv.email.trim().toLowerCase() : null;
+      const cleanInvPhone =
+        typeof inv.phone === "string" ? inv.phone.trim() : null;
+      const matchedUser =
+        (cleanInvEmail ? userByEmail.get(cleanInvEmail) : undefined) ??
+        (cleanInvPhone ? userByPhone.get(cleanInvPhone) : undefined);
+
+      return {
+        id: Number(inv.id),
+        name: matchedUser?.name ?? null,
+        avatar: matchedUser?.avatar ?? null,
+        email: cleanInvEmail,
+        phone: cleanInvPhone,
+        branchId: Number(inv.branch?.id ?? inv.branch ?? 0),
+        branchName: String(inv.branch?.name ?? "Main Branch"),
+        permissions: Array.isArray(inv.permissions) ? inv.permissions : [],
+        createdAt:
+          inv.createdAt instanceof Date
+            ? inv.createdAt.toISOString()
+            : inv.createdAt
+              ? String(inv.createdAt)
+              : null,
+        expiresAt:
+          inv.expiresAt instanceof Date
+            ? inv.expiresAt.toISOString()
+            : String(inv.expiresAt),
+      };
+    });
 
     return { members, invites };
   }, [orgId]);
@@ -233,59 +351,79 @@ export default function OrganizationTeamSettingsPage() {
   const members = teamData?.members ?? [];
   const invites = teamData?.invites ?? [];
   const needle = searchQuery.trim().toLowerCase();
+  const branchFilterId =
+    branchFilter !== "all" ? Number(branchFilter) : null;
+  const hasActiveFilter =
+    Boolean(needle) || statusFilter !== "all" || branchFilter !== "all";
   const tableRows: TeamTableEntry[] = [
-    ...members
-      .filter((m) => {
-        if (!needle) return true;
-        return (
-          m.name.toLowerCase().includes(needle) ||
-          (m.email ?? "").toLowerCase().includes(needle) ||
-          (m.phone ?? "").toLowerCase().includes(needle) ||
-          m.branchName.toLowerCase().includes(needle)
-        );
-      })
-      .map((member) => ({
-        kind: "member" as const,
-        key: `member-${member.id}`,
-        member,
-      })),
-    ...invites
-      .filter((inv) => {
-        if (!needle) return true;
-        return (
-          (inv.email ?? "").toLowerCase().includes(needle) ||
-          (inv.phone ?? "").toLowerCase().includes(needle) ||
-          inv.branchName.toLowerCase().includes(needle)
-        );
-      })
-      .map((invite) => ({
-        kind: "invite" as const,
-        key: `invite-${invite.id}`,
-        invite,
-      })),
+    ...(statusFilter === "all" ||
+    statusFilter === "active" ||
+    statusFilter === "suspended"
+      ? members
+          .filter((m) => {
+            if (statusFilter === "active" && m.status !== "active") {
+              return false;
+            }
+            if (
+              statusFilter === "suspended" &&
+              m.status !== "suspended" &&
+              m.status !== "inactive"
+            ) {
+              return false;
+            }
+            if (branchFilterId !== null && m.branchId !== branchFilterId) {
+              return false;
+            }
+            if (!needle) return true;
+            return (
+              m.name.toLowerCase().includes(needle) ||
+              (m.email ?? "").toLowerCase().includes(needle) ||
+              (m.phone ?? "").toLowerCase().includes(needle) ||
+              m.branchName.toLowerCase().includes(needle)
+            );
+          })
+          .map((member) => ({
+            kind: "member" as const,
+            key: `member-${member.id}`,
+            member,
+          }))
+      : []),
+    ...(statusFilter === "all" || statusFilter === "pending"
+      ? invites
+          .filter((inv) => {
+            if (branchFilterId !== null && inv.branchId !== branchFilterId) {
+              return false;
+            }
+            if (!needle) return true;
+            return (
+              (inv.name ?? "").toLowerCase().includes(needle) ||
+              (inv.email ?? "").toLowerCase().includes(needle) ||
+              (inv.phone ?? "").toLowerCase().includes(needle) ||
+              inv.branchName.toLowerCase().includes(needle)
+            );
+          })
+          .map((invite) => ({
+            kind: "invite" as const,
+            key: `invite-${invite.id}`,
+            invite,
+          }))
+      : []),
   ];
 
   const openInviteDialog = () => {
     setContact("");
     setInviteBranchId(String(branch.id));
-    setInvitePerms(
-      registeredApps
-        .filter((a) => org.installedApps.includes(a.id))
-        .map((a) => `${a.id}:view`),
-    );
+    setInvitePerms([]);
     setError(null);
+    setSheetError(null);
     setInviteOpen(true);
-  };
-
-  const togglePerm = (list: string[], setList: (v: string[]) => void, key: string) => {
-    setList(list.includes(key) ? list.filter((k) => k !== key) : [...list, key]);
   };
 
   const handleSendInvite = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true);
     setError(null);
-    setSavedMsg(null);
+    setSheetError(null);
     try {
       const parsed = inviteSchema.parse({
         contact: contact.trim(),
@@ -299,9 +437,27 @@ export default function OrganizationTeamSettingsPage() {
         xv.string().email().parse(cleanEmail);
       }
 
-      const targetBranch = branches.find((b) => String(b.id) === parsed.branchId);
+      if (invitePerms.length === 0) {
+        throw new Error(
+          "Please select at least one permission before sending an invitation.",
+        );
+      }
+
+      const targetBranchId = Number(parsed.branchId);
+      const targetBranch = branches.find((b) => b.id === targetBranchId);
+      const targetBranchName = targetBranch?.name ?? branch.name;
+
+      const { existingUser } = await assertCanInviteToBranch({
+        organizationId: org.id,
+        branchId: targetBranchId,
+        branchName: targetBranchName,
+        email: cleanEmail,
+        phone: cleanPhone,
+      });
+
       const token = randomHex64();
-      await OrganizationInvitationModel.create({
+      const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+      const created = await OrganizationInvitationModel.create({
         data: {
           organization: org.id,
           branch: Number(parsed.branchId),
@@ -311,30 +467,63 @@ export default function OrganizationTeamSettingsPage() {
           permissions: invitePerms,
           token,
           status: "pending",
-          expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+          expiresAt,
         },
       });
+      const createdRow = Array.isArray(created) ? created[0] : created;
 
+      let mailResult: { ok: boolean; delivered: boolean; error?: string } | null =
+        null;
       if (cleanEmail) {
-        fetch("/api/mail/invite", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            to: cleanEmail,
-            organizationName: org.name,
-            branchName: targetBranch?.name ?? branch.name,
-            inviterName: user.name ?? user.email ?? "Owner",
-            acceptUrl:
-              typeof window !== "undefined" ? window.location.origin : "https://xanifly.com",
-          }),
-        }).catch(() => {});
+        mailResult = await sendInviteEmail({
+          to: cleanEmail,
+          organizationName: org.name,
+          branchName: targetBranch?.name ?? branch.name,
+          inviterName: user.name ?? user.email ?? "Owner",
+        });
       }
 
+      if (createdRow?.id) {
+        const newInvite: TeamInviteRow = {
+          id: Number(createdRow.id),
+          name: existingUser?.name ?? null,
+          avatar: existingUser?.avatar ?? null,
+          email: cleanEmail,
+          phone: cleanPhone,
+          branchId: targetBranchId,
+          branchName: targetBranchName,
+          permissions: invitePerms,
+          createdAt: new Date().toISOString(),
+          expiresAt: expiresAt.toISOString(),
+        };
+        setTeamData((prev) =>
+          prev
+            ? { ...prev, invites: [newInvite, ...prev.invites] }
+            : { members: [], invites: [newInvite] },
+        );
+      }
       setInviteOpen(false);
-      await reloadTeam();
-      setSavedMsg(`Invitation sent to ${parsed.contact}.`);
+      if (mailResult && !mailResult.ok) {
+        toast.add({
+          title: "Invitation saved, but email failed",
+          description: mailResult.error,
+          type: "warning",
+        });
+      } else if (mailResult && mailResult.delivered) {
+        toast.add({
+          title: `Invitation email sent to ${parsed.contact}.`,
+          type: "success",
+        });
+      } else {
+        toast.add({
+          title: `Invitation created for ${parsed.contact}.`,
+          type: "success",
+        });
+      }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to send invitation");
+      setSheetError(
+        err instanceof Error ? err.message : "Failed to send invitation",
+      );
     } finally {
       setBusy(false);
     }
@@ -345,44 +534,133 @@ export default function OrganizationTeamSettingsPage() {
     if (!editingMember) return;
     setBusy(true);
     setError(null);
-    setSavedMsg(null);
+    setSheetError(null);
     try {
+      const nextBranchId = Number(editBranchId);
+      const duplicateAssignment = members.some(
+        (m) =>
+          m.id !== editingMember.id &&
+          m.userId === editingMember.userId &&
+          m.branchId === nextBranchId,
+      );
+      if (duplicateAssignment) {
+        throw new Error(
+          "This member already has a separate access record for the selected branch.",
+        );
+      }
+
       await UserOrganizationModel.update({
         where: { id: editingMember.id },
         data: {
-          branch: Number(editBranchId),
+          branch: nextBranchId,
           status: editStatus,
           permissions: editPerms,
         },
       });
+      const nextBranchName =
+        branches.find((b) => String(b.id) === editBranchId)?.name ??
+        editingMember.branchName;
+      const targetId = editingMember.id;
+      const targetName = editingMember.name;
+      setTeamData((prev) =>
+        prev
+          ? {
+              ...prev,
+              members: prev.members.map((m) =>
+                m.id === targetId
+                  ? {
+                      ...m,
+                      branchId: Number(editBranchId),
+                      branchName: nextBranchName,
+                      status: editStatus,
+                      permissions: editPerms,
+                    }
+                  : m,
+              ),
+            }
+          : prev,
+      );
       setEditingMember(null);
-      await reloadTeam();
-      setSavedMsg(`Permissions updated for ${editingMember.name}.`);
+      toast.add({
+        title: `Permissions updated for ${targetName}.`,
+        type: "success",
+      });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to update member");
+      setSheetError(
+        err instanceof Error ? err.message : "Failed to update member",
+      );
     } finally {
       setBusy(false);
     }
   };
 
-  const handleRemoveMember = async (member: TeamMemberRow) => {
-    if (member.userId === org.owner) return;
-    setError(null);
-    setSavedMsg(null);
-    await UserOrganizationModel.delete({ where: { id: member.id } });
-    await reloadTeam();
-    setSavedMsg(`${member.name} was removed from ${org.name}.`);
+  const handleResendInviteEmail = async (inv: TeamInviteRow) => {
+    if (!inv.email) return;
+    const mailResult = await sendInviteEmail({
+      to: inv.email,
+      organizationName: org.name,
+      branchName: inv.branchName,
+      inviterName: user.name ?? user.email ?? "Owner",
+    });
+    if (!mailResult.ok) {
+      toast.add({
+        title: "Failed to resend invitation email",
+        description: mailResult.error,
+        type: "error",
+      });
+      return;
+    }
+    toast.add({
+      title: mailResult.delivered
+        ? `Invitation email resent to ${inv.email}.`
+        : `Email skipped in dev mode for ${inv.email}.`,
+      type: mailResult.delivered ? "success" : "info",
+    });
   };
 
-  const handleRevokeInvite = async (inviteId: number) => {
+  const handleConfirmRemove = async () => {
+    if (!confirmTarget) return;
+    setBusy(true);
     setError(null);
-    setSavedMsg(null);
-    await OrganizationInvitationModel.update({
-      where: { id: inviteId },
-      data: { status: "revoked" },
-    });
-    await reloadTeam();
-    setSavedMsg("Invitation revoked.");
+    try {
+      if (confirmTarget.kind === "member") {
+        const { member } = confirmTarget;
+        if (member.userId === org.owner) return;
+        await UserOrganizationModel.delete({ where: { id: member.id } });
+        setTeamData((prev) =>
+          prev
+            ? {
+                ...prev,
+                members: prev.members.filter((m) => m.id !== member.id),
+              }
+            : prev,
+        );
+        toast.add({
+          title: `${member.name} removed from ${member.branchName}.`,
+          type: "success",
+        });
+      } else {
+        const { invite } = confirmTarget;
+        await OrganizationInvitationModel.update({
+          where: { id: invite.id },
+          data: { status: "revoked" },
+        });
+        setTeamData((prev) =>
+          prev
+            ? {
+                ...prev,
+                invites: prev.invites.filter((i) => i.id !== invite.id),
+              }
+            : prev,
+        );
+        toast.add({ title: "Invitation revoked.", type: "success" });
+      }
+      setConfirmTarget(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to complete action");
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
@@ -409,32 +687,88 @@ export default function OrganizationTeamSettingsPage() {
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       )}
-      {savedMsg && (
-        <Alert>
-          <CheckCircle2 />
-          <AlertDescription>{savedMsg}</AlertDescription>
-        </Alert>
-      )}
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="relative w-full sm:w-72">
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="relative w-full sm:w-64">
           <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
-            placeholder="Search members or invites..."
+            placeholder="Filter members"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="bg-card pl-8"
+            className="h-8 rounded-lg bg-card pl-8 text-sm"
           />
         </div>
-        <div className="flex items-center gap-2 text-xs text-muted-foreground">
-          <span>{members.length} members</span>
-          {invites.length > 0 && (
-            <>
-              <span>·</span>
-              <span>{invites.length} pending</span>
-            </>
-          )}
-        </div>
+
+        <Select
+          value={statusFilter}
+          onValueChange={(v) => v && setStatusFilter(v as TeamStatusTab)}
+        >
+          <SelectTrigger
+            size="sm"
+            className="rounded-lg bg-card text-muted-foreground data-[state=open]:text-foreground"
+          >
+            <SelectValue>
+              {statusFilter === "all" ? (
+                "Status"
+              ) : (
+                <span className="text-foreground capitalize">
+                  {statusFilter}
+                </span>
+              )}
+            </SelectValue>
+          </SelectTrigger>
+          <SelectContent className="shadow-none">
+            <SelectItem value="all">All statuses</SelectItem>
+            <SelectItem value="active">Active</SelectItem>
+            <SelectItem value="pending">Pending</SelectItem>
+            <SelectItem value="suspended">Suspended</SelectItem>
+          </SelectContent>
+        </Select>
+
+        <Select
+          value={branchFilter}
+          onValueChange={(v) => v && setBranchFilter(v)}
+        >
+          <SelectTrigger
+            size="sm"
+            className="rounded-lg bg-card text-muted-foreground data-[state=open]:text-foreground"
+          >
+            <SelectValue>
+              {branchFilter === "all" ? (
+                "Branches"
+              ) : (
+                <span className="text-foreground">
+                  {branches.find((b) => String(b.id) === branchFilter)?.name ??
+                    "Branches"}
+                </span>
+              )}
+            </SelectValue>
+          </SelectTrigger>
+          <SelectContent className="shadow-none">
+            <SelectItem value="all">All branches</SelectItem>
+            {branches.map((b) => (
+              <SelectItem key={b.id} value={String(b.id)}>
+                {b.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+
+        {hasActiveFilter && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="h-8 px-2 text-xs text-muted-foreground"
+            onClick={() => {
+              setSearchQuery("");
+              setStatusFilter("all");
+              setBranchFilter("all");
+            }}
+          >
+            Reset
+          </Button>
+        )}
       </div>
 
       {teamLoading ? (
@@ -443,14 +777,14 @@ export default function OrganizationTeamSettingsPage() {
         <Empty className="border bg-card py-8">
           <EmptyHeader>
             <EmptyMedia variant="icon">
-              {needle ? <Search /> : <Users />}
+              {hasActiveFilter ? <Search /> : <Users />}
             </EmptyMedia>
             <EmptyTitle>
-              {needle ? "No matching members" : "No team members yet"}
+              {hasActiveFilter ? "No matching members" : "No team members yet"}
             </EmptyTitle>
             <EmptyDescription>
-              {needle
-                ? `No team members or invitations matched "${searchQuery.trim()}".`
+              {hasActiveFilter
+                ? "No team members or invitations matched your active filters."
                 : `Invite teammates by email or phone to collaborate on ${org.name}.`}
             </EmptyDescription>
           </EmptyHeader>
@@ -476,16 +810,32 @@ export default function OrganizationTeamSettingsPage() {
                     <TableRow key={entry.key}>
                       <TableCell>
                         <div className="flex items-center gap-3">
-                          <div className="flex size-8 shrink-0 items-center justify-center rounded-full border bg-muted">
-                            <Mail className="size-3.5 text-muted-foreground" />
-                          </div>
-                          <div className="min-w-0">
-                            <div className="truncate font-medium">
-                              {inv.email ?? inv.phone}
+                          {inv.name ? (
+                            <Avatar className="size-8 shrink-0 rounded-full">
+                              {inv.avatar && (
+                                <AvatarImage src={inv.avatar} alt={inv.name} />
+                              )}
+                              <AvatarFallback className="text-xs font-medium">
+                                {getInitials(inv.name)}
+                              </AvatarFallback>
+                            </Avatar>
+                          ) : (
+                            <div className="flex size-8 shrink-0 items-center justify-center rounded-full border bg-muted">
+                              <Mail className="size-3.5 text-muted-foreground" />
                             </div>
-                            <div className="text-xs text-muted-foreground">
-                              Expires{" "}
-                              {new Date(inv.expiresAt).toLocaleDateString()}
+                          )}
+                          <div className="min-w-0">
+                            <div
+                              className={
+                                inv.name
+                                  ? "truncate font-medium"
+                                  : "truncate font-medium text-muted-foreground"
+                              }
+                            >
+                              {inv.name ?? "Invited user"}
+                            </div>
+                            <div className="truncate text-xs text-muted-foreground">
+                              {inv.email ?? inv.phone ?? "No contact"}
                             </div>
                           </div>
                         </div>
@@ -500,17 +850,48 @@ export default function OrganizationTeamSettingsPage() {
                         Invited {formatShortDate(inv.createdAt)}
                       </TableCell>
                       <TableCell>
-                        <Badge variant="outline">Pending</Badge>
+                        <Badge variant="warning">Pending</Badge>
                       </TableCell>
                       <TableCell className="text-right">
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => handleRevokeInvite(inv.id)}
-                        >
-                          Revoke
-                        </Button>
+                        <DropdownMenu>
+                          <DropdownMenuTrigger
+                            render={
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon-sm"
+                                aria-label={`Actions for ${inv.email ?? inv.phone ?? "invitation"}`}
+                              />
+                            }
+                          >
+                            <MoreHorizontal className="size-4" />
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent
+                            align="end"
+                            className="w-40 shadow-none"
+                          >
+                            {inv.email && (
+                              <>
+                                <DropdownMenuItem
+                                  onClick={() => handleResendInviteEmail(inv)}
+                                >
+                                  <Mail />
+                                  Resend email
+                                </DropdownMenuItem>
+                                <DropdownMenuSeparator />
+                              </>
+                            )}
+                            <DropdownMenuItem
+                              variant="destructive"
+                              onClick={() =>
+                                setConfirmTarget({ kind: "invite", invite: inv })
+                              }
+                            >
+                              <Trash2 />
+                              Remove
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
                       </TableCell>
                     </TableRow>
                   );
@@ -561,45 +942,61 @@ export default function OrganizationTeamSettingsPage() {
                       {m.status === "suspended" ? (
                         <Badge variant="destructive">Suspended</Badge>
                       ) : m.status === "inactive" ? (
-                        <Badge variant="outline">Inactive</Badge>
+                        <Badge variant="secondary">Inactive</Badge>
                       ) : (
-                        <Badge variant="secondary">Active</Badge>
+                        <Badge variant="success">Active</Badge>
                       )}
                     </TableCell>
                     <TableCell className="text-right">
                       {isOrgOwner ? (
                         <span className="text-xs text-muted-foreground">—</span>
                       ) : (
-                        <div className="flex items-center justify-end gap-1">
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            onClick={() => {
-                              setEditingMember(m);
-                              setEditBranchId(String(m.branchId));
-                              setEditStatus(
-                                m.status === "suspended"
-                                  ? "suspended"
-                                  : "active",
-                              );
-                              setEditPerms(m.permissions);
-                              setError(null);
-                            }}
+                        <DropdownMenu>
+                          <DropdownMenuTrigger
+                            render={
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon-sm"
+                                aria-label={`Actions for ${m.name}`}
+                              />
+                            }
                           >
-                            <Shield data-icon="inline-start" />
-                            Permissions
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon-sm"
-                            aria-label={`Remove ${m.name}`}
-                            onClick={() => handleRemoveMember(m)}
+                            <MoreHorizontal className="size-4" />
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent
+                            align="end"
+                            className="w-40 shadow-none"
                           >
-                            <Trash2 className="text-destructive" />
-                          </Button>
-                        </div>
+                            <DropdownMenuItem
+                              onClick={() => {
+                                setEditingMember(m);
+                                setEditBranchId(String(m.branchId));
+                                setEditStatus(
+                                  m.status === "suspended"
+                                    ? "suspended"
+                                    : "active",
+                                );
+                                setEditPerms(m.permissions);
+                                setError(null);
+                                setSheetError(null);
+                              }}
+                            >
+                              <Pencil />
+                              Edit
+                            </DropdownMenuItem>
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem
+                              variant="destructive"
+                              onClick={() =>
+                                setConfirmTarget({ kind: "member", member: m })
+                              }
+                            >
+                              <Trash2 />
+                              Remove
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
                       )}
                     </TableCell>
                   </TableRow>
@@ -610,187 +1007,192 @@ export default function OrganizationTeamSettingsPage() {
         </div>
       )}
 
-      {/* Invite Dialog */}
-      <Dialog open={inviteOpen} onOpenChange={setInviteOpen}>
-        <DialogContent className="sm:max-w-lg shadow-none">
-          <DialogHeader>
-            <DialogTitle>Invite Team Member</DialogTitle>
-            <DialogDescription>
+      {/* Invite Member Drawer */}
+      <Sheet
+        open={inviteOpen}
+        onOpenChange={(open) => {
+          if (!busy) setInviteOpen(open);
+        }}
+      >
+        <SheetContent
+          side="right"
+          className="w-full p-0 data-[side=right]:sm:max-w-2xl"
+        >
+          <SheetHeader className="border-b px-6 py-4">
+            <SheetTitle>Invite Team Member</SheetTitle>
+            <SheetDescription>
               Send an email or phone invitation with branch access and app
               permissions.
-            </DialogDescription>
-          </DialogHeader>
+            </SheetDescription>
+          </SheetHeader>
 
-          <form onSubmit={handleSendInvite} className="flex flex-col gap-4">
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="invite-contact">Email or phone</Label>
-                <Input
-                  id="invite-contact"
-                  placeholder="teammate@company.com"
-                  value={contact}
-                  onChange={(e) => setContact(e.target.value)}
-                  required
+          <form
+            onSubmit={handleSendInvite}
+            className="flex min-h-0 flex-1 flex-col"
+          >
+            <ScrollArea className="min-h-0 flex-1">
+              <div className="flex flex-col gap-5 p-6">
+                {sheetError && (
+                  <Alert variant="destructive">
+                    <AlertCircleIcon />
+                    <AlertDescription>{sheetError}</AlertDescription>
+                  </Alert>
+                )}
+
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="invite-contact">Email or phone</Label>
+                  <Input
+                    id="invite-contact"
+                    className="w-full"
+                    placeholder="teammate@company.com"
+                    value={contact}
+                    onChange={(e) => setContact(e.target.value)}
+                    required
+                  />
+                </div>
+
+                <div className="flex flex-col gap-1.5">
+                  <Label>Assign branch</Label>
+                  <Select
+                    value={inviteBranchId}
+                    onValueChange={(v) => v && setInviteBranchId(v)}
+                  >
+                    <SelectTrigger className="w-full">
+                      <SelectValue>
+                        {branches.find((b) => String(b.id) === inviteBranchId)
+                          ?.name ?? "Select a branch"}
+                      </SelectValue>
+                    </SelectTrigger>
+                    <SelectContent className="shadow-none">
+                      {branches.map((b) => (
+                        <SelectItem key={b.id} value={String(b.id)}>
+                          {b.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <AppPermissionCards
+                  apps={installedApps}
+                  value={invitePerms}
+                  onChange={(next) => {
+                    setInvitePerms(next);
+                    if (next.length > 0 && sheetError) {
+                      setSheetError(null);
+                    }
+                  }}
                 />
               </div>
-              <div className="flex flex-col gap-1.5">
-                <Label>Assign branch</Label>
-                <Select
-                  value={inviteBranchId}
-                  onValueChange={(v) => v && setInviteBranchId(v)}
-                >
-                  <SelectTrigger className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent className="shadow-none">
-                    {branches.map((b) => (
-                      <SelectItem key={b.id} value={String(b.id)}>
-                        {b.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
+            </ScrollArea>
 
-            <div className="flex flex-col gap-2">
-              <Label>Module permissions</Label>
-              <ScrollArea className="max-h-48 rounded-md border p-3">
-                <div className="flex flex-col gap-3">
-                  {registeredApps.map((app) => (
-                    <div key={app.id} className="flex flex-col gap-1.5">
-                      <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                        {app.name}
-                      </span>
-                      <div className="grid gap-2 sm:grid-cols-2">
-                        {app.permissions.map((p) => (
-                          <label
-                            key={p.key}
-                            className="flex cursor-pointer items-center gap-2 text-sm"
-                          >
-                            <Checkbox
-                              checked={invitePerms.includes(p.key)}
-                              onCheckedChange={() =>
-                                togglePerm(invitePerms, setInvitePerms, p.key)
-                              }
-                            />
-                            <span>{p.label}</span>
-                          </label>
-                        ))}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </ScrollArea>
-            </div>
-
-            <DialogFooter>
+            <SheetFooter className="flex-row justify-end gap-2 border-t px-6 py-4">
               <Button
                 type="button"
                 variant="outline"
+                disabled={busy}
                 onClick={() => setInviteOpen(false)}
               >
                 Cancel
               </Button>
-              <Button type="submit" disabled={busy}>
+              <Button type="submit" disabled={busy || invitePerms.length === 0}>
                 {busy && (
                   <Loader2 data-icon="inline-start" className="animate-spin" />
                 )}
                 Send Invitation
               </Button>
-            </DialogFooter>
+            </SheetFooter>
           </form>
-        </DialogContent>
-      </Dialog>
+        </SheetContent>
+      </Sheet>
 
-      {/* Edit Member Permissions Dialog */}
-      <Dialog
+      {/* Edit Member Access Drawer */}
+      <Sheet
         open={Boolean(editingMember)}
-        onOpenChange={(open) => !open && setEditingMember(null)}
+        onOpenChange={(open) => {
+          if (!open && !busy) setEditingMember(null);
+        }}
       >
-        <DialogContent className="sm:max-w-lg shadow-none">
-          <DialogHeader>
-            <DialogTitle>Edit Member Access</DialogTitle>
-            <DialogDescription>
+        <SheetContent
+          side="right"
+          className="w-full p-0 data-[side=right]:sm:max-w-2xl"
+        >
+          <SheetHeader className="border-b px-6 py-4">
+            <SheetTitle>Edit Member Access</SheetTitle>
+            <SheetDescription>
               Update branch assignment, status, and permissions for{" "}
               {editingMember?.name}.
-            </DialogDescription>
-          </DialogHeader>
+            </SheetDescription>
+          </SheetHeader>
 
-          <form onSubmit={handleSaveMember} className="flex flex-col gap-4">
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div className="flex flex-col gap-1.5">
-                <Label>Branch</Label>
-                <Select
-                  value={editBranchId}
-                  onValueChange={(v) => v && setEditBranchId(v)}
-                >
-                  <SelectTrigger className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent className="shadow-none">
-                    {branches.map((b) => (
-                      <SelectItem key={b.id} value={String(b.id)}>
-                        {b.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <Label>Status</Label>
-                <Select
-                  value={editStatus}
-                  onValueChange={(v) =>
-                    setEditStatus(v === "suspended" ? "suspended" : "active")
-                  }
-                >
-                  <SelectTrigger className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent className="shadow-none">
-                    <SelectItem value="active">Active</SelectItem>
-                    <SelectItem value="suspended">Suspended</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
+          <form
+            onSubmit={handleSaveMember}
+            className="flex min-h-0 flex-1 flex-col"
+          >
+            <ScrollArea className="min-h-0 flex-1">
+              <div className="flex flex-col gap-5 p-6">
+                {sheetError && (
+                  <Alert variant="destructive">
+                    <AlertCircleIcon />
+                    <AlertDescription>{sheetError}</AlertDescription>
+                  </Alert>
+                )}
 
-            <div className="flex flex-col gap-2">
-              <Label>Module permissions</Label>
-              <ScrollArea className="max-h-48 rounded-md border p-3">
-                <div className="flex flex-col gap-3">
-                  {registeredApps.map((app) => (
-                    <div key={app.id} className="flex flex-col gap-1.5">
-                      <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                        {app.name}
-                      </span>
-                      <div className="grid gap-2 sm:grid-cols-2">
-                        {app.permissions.map((p) => (
-                          <label
-                            key={p.key}
-                            className="flex cursor-pointer items-center gap-2 text-sm"
-                          >
-                            <Checkbox
-                              checked={editPerms.includes(p.key)}
-                              onCheckedChange={() =>
-                                togglePerm(editPerms, setEditPerms, p.key)
-                              }
-                            />
-                            <span>{p.label}</span>
-                          </label>
-                        ))}
-                      </div>
-                    </div>
-                  ))}
+                <div className="flex flex-col gap-1.5">
+                  <Label>Branch</Label>
+                  <Select
+                    value={editBranchId}
+                    onValueChange={(v) => v && setEditBranchId(v)}
+                  >
+                    <SelectTrigger className="w-full">
+                      <SelectValue>
+                        {branches.find((b) => String(b.id) === editBranchId)
+                          ?.name ?? "Select a branch"}
+                      </SelectValue>
+                    </SelectTrigger>
+                    <SelectContent className="shadow-none">
+                      {branches.map((b) => (
+                        <SelectItem key={b.id} value={String(b.id)}>
+                          {b.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
-              </ScrollArea>
-            </div>
 
-            <DialogFooter>
+                <div className="flex flex-col gap-1.5">
+                  <Label>Status</Label>
+                  <Select
+                    value={editStatus}
+                    onValueChange={(v) =>
+                      setEditStatus(v === "suspended" ? "suspended" : "active")
+                    }
+                  >
+                    <SelectTrigger className="w-full">
+                      <SelectValue>
+                        {editStatus === "suspended" ? "Suspended" : "Active"}
+                      </SelectValue>
+                    </SelectTrigger>
+                    <SelectContent className="shadow-none">
+                      <SelectItem value="active">Active</SelectItem>
+                      <SelectItem value="suspended">Suspended</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <AppPermissionCards
+                  apps={installedApps}
+                  value={editPerms}
+                  onChange={setEditPerms}
+                />
+              </div>
+            </ScrollArea>
+
+            <SheetFooter className="flex-row justify-end gap-2 border-t px-6 py-4">
               <Button
                 type="button"
                 variant="outline"
+                disabled={busy}
                 onClick={() => setEditingMember(null)}
               >
                 Cancel
@@ -801,8 +1203,51 @@ export default function OrganizationTeamSettingsPage() {
                 )}
                 Save Access
               </Button>
-            </DialogFooter>
+            </SheetFooter>
           </form>
+        </SheetContent>
+      </Sheet>
+
+      <Dialog
+        open={Boolean(confirmTarget)}
+        onOpenChange={(open) => {
+          if (!open && !busy) setConfirmTarget(null);
+        }}
+      >
+        <DialogContent className="sm:max-w-md shadow-none">
+          <DialogHeader>
+            <DialogTitle>
+              {confirmTarget?.kind === "member"
+                ? `Remove ${confirmTarget.member.name}?`
+                : "Remove invitation?"}
+            </DialogTitle>
+            <DialogDescription>
+              {confirmTarget?.kind === "member"
+                ? `This will remove ${confirmTarget.member.name}'s access to ${confirmTarget.member.branchName} in ${org.name}.`
+                : `This will revoke the pending invitation for ${confirmTarget?.invite.email ?? confirmTarget?.invite.phone} (${confirmTarget?.invite.branchName}).`}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={busy}
+              onClick={() => setConfirmTarget(null)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              disabled={busy}
+              onClick={handleConfirmRemove}
+            >
+              {busy && (
+                <Loader2 data-icon="inline-start" className="animate-spin" />
+              )}
+              Remove
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

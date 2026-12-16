@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import {
   Activity,
   Bot,
@@ -25,12 +25,25 @@ export default function OrganizationSettingsLayout({
   const workspace = useUserBranchWorkspace();
   const currentPath = pathname();
 
+  const baseHref = workspace
+    ? `${orgBranchHref(workspace.org.oid, workspace.branch.bid)}/settings`
+    : "";
+  const isOwner = workspace?.org.isOwner ?? false;
+  const isExactSettingsRoot = baseHref
+    ? currentPath.is(baseHref, { exact: true })
+    : true;
+
+  useEffect(() => {
+    if (workspace && !isOwner && !isExactSettingsRoot && baseHref) {
+      navigate(baseHref);
+    }
+  }, [workspace, isOwner, isExactSettingsRoot, baseHref]);
+
   if (!workspace) {
     return <SettingsLayoutSkeleton segments={currentPath.segments} />;
   }
 
-  const { org, branch } = workspace;
-  const baseHref = `${orgBranchHref(org.oid, branch.bid)}/settings`;
+  const { org } = workspace;
 
   const navGroups = [
     {
@@ -118,56 +131,63 @@ export default function OrganizationSettingsLayout({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col md:flex-row">
-      <aside className="w-full shrink-0 border-b bg-card md:h-full md:w-60 md:border-r md:border-b-0">
-        <ScrollArea className="w-full md:h-full">
-          <div className="flex flex-col gap-4 px-3 py-3 md:py-4">
-            {navGroups.map((group) => (
-              <div key={group.label} className="flex flex-col gap-1">
-                <div className="hidden px-2.5 pb-1 text-xs font-medium text-muted-foreground/75 md:block">
-                  {group.label}
-                </div>
-                <nav className="flex flex-row gap-1 overflow-x-auto no-scrollbar md:flex-col md:overflow-visible">
-                  {group.items.map((item) => {
-                    const Icon = item.icon;
-                    const active = currentPath.is(item.href, {
-                      exact: item.exact,
-                    });
-                    return (
-                      <Button
-                        key={item.href}
-                        type="button"
-                        variant={active ? "secondary" : "ghost"}
-                        size="sm"
-                        onClick={() => navigate(item.href)}
-                        className={cn(
-                          "shrink-0 justify-start md:w-full",
-                          active
-                            ? "font-medium text-foreground"
-                            : "text-muted-foreground hover:text-foreground",
-                        )}
-                      >
-                        <Icon
-                          data-icon="inline-start"
+      {org.isOwner && (
+        <aside className="w-full shrink-0 border-b bg-card md:h-full md:w-60 md:border-r md:border-b-0">
+          <ScrollArea className="w-full md:h-full">
+            <div className="flex flex-col gap-4 px-3 py-3 md:py-4">
+              {navGroups.map((group) => (
+                <div key={group.label} className="flex flex-col gap-1">
+                  <div className="hidden px-2.5 pb-1 text-xs font-medium text-muted-foreground/75 md:block">
+                    {group.label}
+                  </div>
+                  <nav className="flex flex-row gap-1 overflow-x-auto no-scrollbar md:flex-col md:overflow-visible">
+                    {group.items.map((item) => {
+                      const Icon = item.icon;
+                      const active = currentPath.is(item.href, {
+                        exact: item.exact,
+                      });
+                      return (
+                        <Button
+                          key={item.href}
+                          type="button"
+                          variant={active ? "secondary" : "ghost"}
+                          size="sm"
+                          onClick={() => navigate(item.href)}
                           className={cn(
+                            "shrink-0 justify-start md:w-full",
                             active
-                              ? "text-foreground"
-                              : "text-muted-foreground/80",
+                              ? "font-medium text-foreground"
+                              : "text-muted-foreground hover:text-foreground",
                           )}
-                        />
-                        {item.label}
-                      </Button>
-                    );
-                  })}
-                </nav>
-              </div>
-            ))}
-          </div>
-        </ScrollArea>
-      </aside>
+                        >
+                          <Icon
+                            data-icon="inline-start"
+                            className={cn(
+                              active
+                                ? "text-foreground"
+                                : "text-muted-foreground/80",
+                            )}
+                          />
+                          {item.label}
+                        </Button>
+                      );
+                    })}
+                  </nav>
+                </div>
+              ))}
+            </div>
+          </ScrollArea>
+        </aside>
+      )}
 
       <ScrollArea className="min-h-0 min-w-0 flex-1">
         <div className="p-4 md:p-8">
-          <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
+          <div
+            className={cn(
+              "mx-auto flex w-full flex-col gap-6",
+              org.isOwner ? "max-w-6xl" : "max-w-4xl",
+            )}
+          >
             {children}
           </div>
         </div>

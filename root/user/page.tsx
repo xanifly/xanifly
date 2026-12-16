@@ -39,7 +39,7 @@ import { OrganizationsSkeleton } from "@/skeleton/user/OrganizationsSkeleton";
 import { Auth } from "@/auth/session";
 import { BUSINESS_TYPES, type BusinessTypeKey } from "@/config/businessApps";
 import type { WorkspacePendingInvitation } from "@/hooks";
-import { orgBranchHref } from "@/lib/utils";
+import { extractOwnerId, extractRelationId, orgBranchHref } from "@/lib/utils";
 import {
   BranchModel,
   OrganizationInvitationModel,
@@ -139,6 +139,7 @@ export default function UserOrganizationsPage() {
       where: { user: user.id, status: "active" },
       select: {
         id: true,
+        isDefault: true,
         organization: {
           id: true,
           name: true,
@@ -146,9 +147,11 @@ export default function UserOrganizationsPage() {
           businessType: true,
           logo: true,
           currency: true,
+          owner: true,
         },
         branch: { id: true, bid: true },
       },
+      order: { isDefault: "desc", id: "asc" },
     });
 
     const orgIds = Array.from(
@@ -168,15 +171,22 @@ export default function UserOrganizationsPage() {
         })
       : [];
 
+    const memberBranchIdsByOrg = new Map<number, Set<number>>();
+    for (const m of memberships as any[]) {
+      const orgId = Number(m.organization?.id ?? 0);
+      const branchId = extractRelationId(m.branch);
+      if (!orgId || !branchId) continue;
+      const set = memberBranchIdsByOrg.get(orgId) ?? new Set<number>();
+      set.add(branchId);
+      memberBranchIdsByOrg.set(orgId, set);
+    }
+
     const branchInfoByOrg = new Map<
       number,
       { count: number; defaultBid: string }
     >();
     for (const b of branchRows as any[]) {
-      const orgId =
-        typeof b.organization === "object" && b.organization !== null
-          ? Number(b.organization.id)
-          : Number(b.organization ?? 0);
+      const orgId = extractRelationId(b.organization);
       if (!orgId) continue;
       const current = branchInfoByOrg.get(orgId);
       if (!current) {
@@ -194,6 +204,10 @@ export default function UserOrganizationsPage() {
       const org = m.organization;
       if (!org || seen.has(org.id)) continue;
       const bInfo = branchInfoByOrg.get(org.id);
+      const isOwner = extractOwnerId(org.owner) === user.id;
+      const accessibleCount = isOwner
+        ? (bInfo?.count ?? 1)
+        : (memberBranchIdsByOrg.get(org.id)?.size ?? 1);
       seen.set(org.id, {
         id: Number(org.id),
         name: String(org.name),
@@ -204,7 +218,7 @@ export default function UserOrganizationsPage() {
         branchBid: m.branch?.bid
           ? String(m.branch.bid)
           : bInfo?.defaultBid ?? "",
-        branchCount: bInfo?.count ?? 1,
+        branchCount: accessibleCount,
       });
     }
 
@@ -319,8 +333,12 @@ export default function UserOrganizationsPage() {
           : "";
 
       const existing = await UserOrganizationModel.findOne({
-        where: { user: user.id, organization: orgId },
+        where: { user: user.id, organization: orgId, branch: branchId },
       });
+
+      const nextPermissions = Array.isArray(row.permissions)
+        ? row.permissions
+        : [];
 
       if (!existing) {
         const existingCount = await UserOrganizationModel.count({
@@ -332,15 +350,15 @@ export default function UserOrganizationsPage() {
             user: user.id,
             organization: orgId,
             branch: branchId,
-            permissions: Array.isArray(row.permissions) ? row.permissions : [],
+            permissions: nextPermissions,
             isDefault: existingCount === 0,
             status: "active",
           },
         });
-      } else if (existing.status !== "active") {
+      } else {
         await UserOrganizationModel.update({
           where: { id: existing.id },
-          data: { status: "active" },
+          data: { status: "active", permissions: nextPermissions },
         });
       }
 

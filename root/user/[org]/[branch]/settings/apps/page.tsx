@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   AlertCircleIcon,
-  CheckCircle2,
   LayoutGrid,
   Lock,
   Search,
@@ -9,6 +8,7 @@ import {
 } from "lucide-react";
 import { navigate } from "xanix";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { toast } from "@/components/ui/toast";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -63,7 +63,6 @@ export default function OrganizationAppsSettingsPage() {
     null,
   );
   const [busy, setBusy] = useState(false);
-  const [savedMsg, setSavedMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const orgBusinessType = workspace?.org.businessType ?? "";
@@ -101,7 +100,7 @@ export default function OrganizationAppsSettingsPage() {
   }, [registeredApps, orgBusinessType, apps, requiredSet, tab, query]);
 
   if (!workspace) return null;
-  const { org, branch, reloadWorkspace } = workspace;
+  const { org, branch, setWorkspace } = workspace;
 
   if (!org.isOwner) {
     return (
@@ -123,7 +122,6 @@ export default function OrganizationAppsSettingsPage() {
 
     setBusy(true);
     setError(null);
-    setSavedMsg(null);
     try {
       const existingRows = await OrganizationAppModel.find({
         where: { organization: org.id, app: item.id },
@@ -139,17 +137,28 @@ export default function OrganizationAppsSettingsPage() {
             },
           });
         }
-        setApps((prev) => (prev.includes(item.id) ? prev : [...prev, item.id]));
-        setSavedMsg(`${item.name} installed.`);
+        const nextApps = apps.includes(item.id) ? apps : [...apps, item.id];
+        setApps(nextApps);
+        setWorkspace((prev) =>
+          prev
+            ? { ...prev, org: { ...prev.org, installedApps: nextApps } }
+            : prev,
+        );
+        toast.add({ title: `${item.name} installed.`, type: "success" });
       } else {
         for (const row of existingRows) {
           await OrganizationAppModel.delete({ where: { id: row.id } });
         }
-        setApps((prev) => prev.filter((id) => id !== item.id));
-        setSavedMsg(`${item.name} uninstalled.`);
+        const nextApps = apps.filter((id) => id !== item.id);
+        setApps(nextApps);
+        setWorkspace((prev) =>
+          prev
+            ? { ...prev, org: { ...prev.org, installedApps: nextApps } }
+            : prev,
+        );
+        toast.add({ title: `${item.name} uninstalled.`, type: "success" });
       }
 
-      await reloadWorkspace();
       setPendingAction(null);
     } catch (err) {
       setError(
@@ -179,12 +188,6 @@ export default function OrganizationAppsSettingsPage() {
         <Alert variant="destructive">
           <AlertCircleIcon />
           <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      )}
-      {savedMsg && (
-        <Alert>
-          <CheckCircle2 />
-          <AlertDescription>{savedMsg}</AlertDescription>
         </Alert>
       )}
 
@@ -300,7 +303,6 @@ export default function OrganizationAppsSettingsPage() {
                           aria-label={`Uninstall ${item.name}`}
                           onClick={() => {
                             setError(null);
-                            setSavedMsg(null);
                             setPendingAction({ mode: "uninstall", item });
                           }}
                         >

@@ -71,6 +71,7 @@ import {
 } from "@/components/ui/table";
 import { CreateBranchDialog } from "@/partials/user/layout/CreateBranchDialog";
 import { BranchesTableSkeleton } from "@/skeleton/user/settings/BranchesSettingsSkeleton";
+import { toast } from "@/components/ui/toast";
 import { Auth } from "@/auth/session";
 import { useUserBranchWorkspace } from "@/hooks";
 import { orgBranchHref } from "@/lib/utils";
@@ -83,7 +84,7 @@ type BranchRow = {
   email: string | null;
   phone: string | null;
   address: string | null;
-  city: string | null;
+  state: string | null;
   country: string | null;
   timezone: string;
   isMain: boolean;
@@ -107,47 +108,67 @@ export default function OrganizationBranchesSettingsPage() {
   const [editEmail, setEditEmail] = useState("");
   const [editPhone, setEditPhone] = useState("");
   const [editAddress, setEditAddress] = useState("");
-  const [editCity, setEditCity] = useState("");
+  const [editState, setEditState] = useState("");
   const [editTimezone, setEditTimezone] = useState("UTC");
   const [editStatus, setEditStatus] = useState<"active" | "inactive">("active");
   const [searchQuery, setSearchQuery] = useState("");
 
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [savedMsg, setSavedMsg] = useState<string | null>(null);
 
   const orgId = workspace?.org.id ?? 0;
 
   const {
     data: branches,
+    setData: setBranches,
     isLoading: branchesLoading,
-    reload: reloadBranches,
-  } = useSync(
-    async (): Promise<BranchRow[]> => {
-      if (!orgId) return [];
-      const rows = await BranchModel.find({
-        where: { organization: orgId },
-        order: { isMain: "desc", id: "asc" },
-      });
-      return (rows as any[]).map((b) => ({
-        id: Number(b.id),
-        bid: String(b.bid),
-        name: String(b.name),
-        email: b.email ?? null,
-        phone: b.phone ?? null,
-        address: b.address ?? null,
-        city: b.city ?? null,
-        country: b.country ?? null,
-        timezone: String(b.timezone || "UTC"),
-        isMain: Boolean(b.isMain),
-        status: b.status === "inactive" ? "inactive" : "active",
-      }));
-    },
-    [orgId],
-  );
+  } = useSync(async (): Promise<BranchRow[]> => {
+    if (!orgId) return [];
+    return await BranchModel.find({
+      where: { organization: orgId },
+      order: { isMain: "desc", id: "asc" },
+    });
+  }, [orgId]);
 
   if (!workspace) return null;
-  const { org, branch: activeBranch, reloadWorkspace } = workspace;
+  const { org, branch: activeBranch, setWorkspace } = workspace;
+
+  const syncWorkspaceBranches = (nextRows: BranchRow[]) => {
+    const activeList = nextRows
+      .filter((b) => b.status === "active")
+      .sort((a, b) => Number(b.isMain) - Number(a.isMain) || a.id - b.id)
+      .map((b) => ({
+        id: b.id,
+        name: b.name,
+        bid: b.bid,
+        isMain: b.isMain,
+        address: b.address,
+        state: b.state,
+        phone: b.phone,
+        timezone: b.timezone,
+      }));
+
+    setWorkspace((prev) => {
+      if (!prev) return prev;
+      const updatedCurrent =
+        activeList.find((b) => b.id === prev.branch.id) ??
+        activeList.find((b) => b.isMain) ??
+        activeList[0] ??
+        prev.branch;
+      return {
+        ...prev,
+        branch: updatedCurrent,
+        branches: activeList,
+        org: {
+          ...prev.org,
+          branchId: updatedCurrent.id,
+          branchName: updatedCurrent.name,
+          branchBid: updatedCurrent.bid,
+          branchCount: activeList.length,
+        },
+      };
+    });
+  };
 
   if (!org.isOwner) {
     return (
@@ -166,7 +187,7 @@ export default function OrganizationBranchesSettingsPage() {
     setEditEmail(b.email ?? "");
     setEditPhone(b.phone ?? "");
     setEditAddress(b.address ?? "");
-    setEditCity(b.city ?? "");
+    setEditState(b.state ?? "");
     setEditTimezone(b.timezone);
     setEditStatus(b.status);
     setError(null);
@@ -177,7 +198,6 @@ export default function OrganizationBranchesSettingsPage() {
     if (!editing) return;
     setSaving(true);
     setError(null);
-    setSavedMsg(null);
     try {
       const parsed = editBranchSchema.parse({
         name: editName.trim(),
@@ -185,22 +205,44 @@ export default function OrganizationBranchesSettingsPage() {
         status: editStatus,
       })!;
 
+      const nextStatus = editing.isMain ? "active" : parsed.status;
+      const nextEmail = editEmail.trim() || null;
+      const nextPhone = editPhone.trim() || null;
+      const nextAddress = editAddress.trim() || null;
+      const nextState = editState.trim() || null;
+
       await BranchModel.update({
         where: { id: editing.id },
         data: {
           name: parsed.name,
-          email: editEmail.trim() || null,
-          phone: editPhone.trim() || null,
-          address: editAddress.trim() || null,
-          city: editCity.trim() || null,
+          email: nextEmail,
+          phone: nextPhone,
+          address: nextAddress,
+          state: nextState,
           timezone: parsed.timezone,
-          status: editing.isMain ? "active" : parsed.status,
+          status: nextStatus,
         },
       });
 
+      const targetId = editing.id;
+      const nextList = list.map((b) =>
+        b.id === targetId
+          ? {
+              ...b,
+              name: parsed.name,
+              email: nextEmail,
+              phone: nextPhone,
+              address: nextAddress,
+              state: nextState,
+              timezone: parsed.timezone,
+              status: nextStatus,
+            }
+          : b,
+      );
+      setBranches(nextList);
+      syncWorkspaceBranches(nextList);
       setEditing(null);
-      await Promise.all([reloadBranches(), reloadWorkspace()]);
-      setSavedMsg("Branch details updated.");
+      toast.add({ title: "Branch details updated.", type: "success" });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to update branch");
     } finally {
@@ -215,7 +257,6 @@ export default function OrganizationBranchesSettingsPage() {
       return;
     }
     setError(null);
-    setSavedMsg(null);
     try {
       await BranchModel.update({
         where: { organization: org.id, isMain: true },
@@ -225,8 +266,19 @@ export default function OrganizationBranchesSettingsPage() {
         where: { id: target.id },
         data: { isMain: true, status: "active" },
       });
-      await Promise.all([reloadBranches(), reloadWorkspace()]);
-      setSavedMsg(`${target.name} is now the main branch.`);
+      const nextList = list
+        .map((b) =>
+          b.id === target.id
+            ? { ...b, isMain: true, status: "active" as const }
+            : { ...b, isMain: false },
+        )
+        .sort((a, b) => Number(b.isMain) - Number(a.isMain) || a.id - b.id);
+      setBranches(nextList);
+      syncWorkspaceBranches(nextList);
+      toast.add({
+        title: `${target.name} is now the main branch.`,
+        type: "success",
+      });
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Failed to update main branch",
@@ -240,14 +292,18 @@ export default function OrganizationBranchesSettingsPage() {
       return;
     }
     setError(null);
-    setSavedMsg(null);
-    const nextStatus = target.status === "active" ? "inactive" : "active";
+    const nextStatus: "active" | "inactive" =
+      target.status === "active" ? "inactive" : "active";
     try {
       await BranchModel.update({
         where: { id: target.id },
         data: { status: nextStatus },
       });
-      await Promise.all([reloadBranches(), reloadWorkspace()]);
+      const nextList = list.map((b) =>
+        b.id === target.id ? { ...b, status: nextStatus } : b,
+      );
+      setBranches(nextList);
+      syncWorkspaceBranches(nextList);
       if (nextStatus === "inactive" && target.id === activeBranch.id) {
         const fallback =
           list.find((b) => b.isMain) ??
@@ -256,9 +312,10 @@ export default function OrganizationBranchesSettingsPage() {
           navigate(`${orgBranchHref(org.oid, fallback.bid)}/settings/branches`);
         }
       }
-      setSavedMsg(
-        `${target.name} is now ${nextStatus === "active" ? "active" : "inactive"}.`,
-      );
+      toast.add({
+        title: `${target.name} is now ${nextStatus === "active" ? "active" : "inactive"}.`,
+        type: "success",
+      });
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Failed to update branch status",
@@ -270,12 +327,13 @@ export default function OrganizationBranchesSettingsPage() {
     if (!deleting || deleting.isMain) return;
     setSaving(true);
     setError(null);
-    setSavedMsg(null);
     try {
       const target = deleting;
       await BranchModel.delete({ where: { id: target.id } });
+      const nextList = list.filter((b) => b.id !== target.id);
+      setBranches(nextList);
+      syncWorkspaceBranches(nextList);
       setDeleting(null);
-      await Promise.all([reloadBranches(), reloadWorkspace()]);
       if (target.id === activeBranch.id) {
         const fallback =
           list.find((b) => b.isMain) ??
@@ -284,7 +342,7 @@ export default function OrganizationBranchesSettingsPage() {
           navigate(`${orgBranchHref(org.oid, fallback.bid)}/settings/branches`);
         }
       }
-      setSavedMsg(`${target.name} deleted.`);
+      toast.add({ title: `${target.name} deleted.`, type: "success" });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to delete branch");
     } finally {
@@ -299,7 +357,7 @@ export default function OrganizationBranchesSettingsPage() {
     return (
       b.name.toLowerCase().includes(needle) ||
       b.bid.toLowerCase().includes(needle) ||
-      (b.city ?? "").toLowerCase().includes(needle) ||
+      (b.state ?? "").toLowerCase().includes(needle) ||
       (b.address ?? "").toLowerCase().includes(needle) ||
       (b.phone ?? "").toLowerCase().includes(needle)
     );
@@ -325,12 +383,6 @@ export default function OrganizationBranchesSettingsPage() {
         <Alert variant="destructive">
           <AlertCircleIcon />
           <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      )}
-      {savedMsg && (
-        <Alert>
-          <CheckCircle2 />
-          <AlertDescription>{savedMsg}</AlertDescription>
         </Alert>
       )}
 
@@ -382,7 +434,7 @@ export default function OrganizationBranchesSettingsPage() {
             <TableBody>
               {filteredBranches.map((b) => {
                 const isCurrent = b.id === activeBranch.id;
-                const locationText = [b.address, b.city]
+                const locationText = [b.address, b.state]
                   .filter(Boolean)
                   .join(", ");
 
@@ -390,14 +442,24 @@ export default function OrganizationBranchesSettingsPage() {
                   <TableRow key={b.id}>
                     <TableCell>
                       <div className="flex min-w-0 flex-col gap-0.5">
-                        <div className="flex flex-wrap items-center gap-1.5">
+                        <div className="flex items-center gap-2">
+                          {isCurrent && (
+                            <span
+                              className="size-1.5 shrink-0 rounded-full bg-emerald-500"
+                              title="Current branch"
+                            />
+                          )}
                           <span className="font-medium">{b.name}</span>
-                          {b.isMain && <Badge variant="secondary">Main</Badge>}
-                          {isCurrent && <Badge variant="default">Current</Badge>}
                         </div>
-                        <span className="font-mono text-xs text-muted-foreground">
-                          {b.bid}
-                        </span>
+                        <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                          <span className="font-mono">{b.bid}</span>
+                          {b.isMain && <span>· Main</span>}
+                          {isCurrent && (
+                            <span className="font-medium text-foreground/80">
+                              · Current
+                            </span>
+                          )}
+                        </div>
                       </div>
                     </TableCell>
                     <TableCell>
@@ -427,7 +489,7 @@ export default function OrganizationBranchesSettingsPage() {
                       {b.status === "inactive" ? (
                         <Badge variant="destructive">Inactive</Badge>
                       ) : (
-                        <Badge variant="secondary">Active</Badge>
+                        <Badge variant="success">Active</Badge>
                       )}
                     </TableCell>
                     <TableCell className="text-right">
@@ -483,7 +545,6 @@ export default function OrganizationBranchesSettingsPage() {
                             disabled={b.isMain}
                             onClick={() => {
                               setError(null);
-                              setSavedMsg(null);
                               setDeleting(b);
                             }}
                           >
@@ -507,9 +568,24 @@ export default function OrganizationBranchesSettingsPage() {
         organizationName={org.name}
         open={createOpen}
         onOpenChange={setCreateOpen}
-        onCreated={async () => {
-          await Promise.all([reloadBranches(), reloadWorkspace()]);
-          setSavedMsg("New branch created.");
+        onCreated={(created) => {
+          const newBranch: BranchRow = {
+            id: created.branchId,
+            bid: created.branchBid,
+            name: created.branchName,
+            email: null,
+            phone: null,
+            address: null,
+            state: null,
+            country: org.country,
+            timezone: org.timezone,
+            isMain: false,
+            status: "active",
+          };
+          const nextList = [...list, newBranch];
+          setBranches(nextList);
+          syncWorkspaceBranches(nextList);
+          toast.add({ title: "New branch created.", type: "success" });
         }}
       />
 
@@ -579,13 +655,13 @@ export default function OrganizationBranchesSettingsPage() {
                 </div>
 
                 <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="edit-branch-city">City</Label>
+                  <Label htmlFor="edit-branch-state">State</Label>
                   <Input
-                    id="edit-branch-city"
+                    id="edit-branch-state"
                     className="w-full"
                     placeholder="Dhaka"
-                    value={editCity}
-                    onChange={(e) => setEditCity(e.target.value)}
+                    value={editState}
+                    onChange={(e) => setEditState(e.target.value)}
                   />
                 </div>
 
@@ -653,7 +729,8 @@ export default function OrganizationBranchesSettingsPage() {
           <DialogHeader>
             <DialogTitle>Delete {deleting?.name}?</DialogTitle>
             <DialogDescription>
-              This action will permanently remove this branch and any branch-specific data. This cannot be undone.
+              This action will permanently remove this branch and any
+              branch-specific data. This cannot be undone.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

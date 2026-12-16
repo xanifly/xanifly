@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { navigate, pathname } from "xanix";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { toast } from "@/components/ui/toast";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -51,14 +52,12 @@ export default function ChannelDetailPage() {
   const [connectedMap, setConnectedMap] = useState<
     Record<string, ConnectedChannelConfig>
   >({});
-  const [savedMsg, setSavedMsg] = useState<string | null>(null);
 
   const orgId = workspace?.org.id ?? 0;
 
   useEffect(() => {
     setActiveTab("overview");
     setPlayingGuide(false);
-    setSavedMsg(null);
   }, [channelId]);
 
   useEffect(() => {
@@ -114,7 +113,10 @@ export default function ChannelDetailPage() {
     const next = { ...connectedMap, [entry.channelId]: entry };
     setConnectedMap(next);
     writeConnectedChannels(org.id, next);
-    setSavedMsg(`${entry.label} is now connected and active.`);
+    toast.add({
+      title: `${entry.label} is now connected and active.`,
+      type: "success",
+    });
   };
 
   const handleDisconnect = (targetId: string) => {
@@ -122,7 +124,7 @@ export default function ChannelDetailPage() {
     delete next[targetId];
     setConnectedMap(next);
     writeConnectedChannels(org.id, next);
-    setSavedMsg(`${channel.name} disconnected.`);
+    toast.add({ title: `${channel.name} disconnected.`, type: "success" });
   };
 
   return (
@@ -206,13 +208,6 @@ export default function ChannelDetailPage() {
           </div>
         </div>
       </div>
-
-      {savedMsg && (
-        <Alert>
-          <CheckCircle2 />
-          <AlertDescription>{savedMsg}</AlertDescription>
-        </Alert>
-      )}
 
       <Tabs
         value={activeTab}

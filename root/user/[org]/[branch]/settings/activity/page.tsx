@@ -3,11 +3,11 @@ import {
   Activity,
   AlertCircleIcon,
   Bell,
-  CheckCircle2,
   ShieldCheck,
 } from "lucide-react";
 import { useSync } from "xansync";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { toast } from "@/components/ui/toast";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -44,7 +44,6 @@ export default function OrganizationActivitySettingsPage() {
   const [notifyLowBalance, setNotifyLowBalance] = useState(true);
   const [notifyTeamJoin, setNotifyTeamJoin] = useState(true);
   const [weeklyDigest, setWeeklyDigest] = useState(false);
-  const [savedMsg, setSavedMsg] = useState<string | null>(null);
 
   const orgId = workspace?.org.id ?? 0;
 
@@ -85,13 +84,6 @@ export default function OrganizationActivitySettingsPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      {savedMsg && (
-        <Alert>
-          <CheckCircle2 />
-          <AlertDescription>{savedMsg}</AlertDescription>
-        </Alert>
-      )}
-
       {/* Alert Preferences */}
       <Card className="shadow-none">
         <CardHeader>
@@ -149,7 +141,12 @@ export default function OrganizationActivitySettingsPage() {
         <CardFooter className="justify-end border-t">
           <Button
             type="button"
-            onClick={() => setSavedMsg("Notification preferences saved.")}
+            onClick={() =>
+              toast.add({
+                title: "Notification preferences saved.",
+                type: "success",
+              })
+            }
           >
             Save Preferences
           </Button>

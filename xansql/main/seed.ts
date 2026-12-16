@@ -145,7 +145,7 @@ async function seed() {
         organization: org.id,
         bid: "mainbranch000001",
         name: "Main Branch",
-        city: "Dhaka",
+        state: "Dhaka",
         country: "Bangladesh",
         timezone: "Asia/Dhaka",
         isMain: true,

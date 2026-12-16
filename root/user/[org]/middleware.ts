@@ -2,7 +2,7 @@ import { context, pathname, redirect, states } from "xanix";
 import { Auth } from "@/auth/session";
 import { getRequiredAppIdsForBusinessType } from "@/config/businessApps";
 import { setActiveWorkspacePermissions } from "@/lib/permissions";
-import { extractOwnerId, orgBranchHref } from "@/lib/utils";
+import { extractOwnerId, extractRelationId, orgBranchHref } from "@/lib/utils";
 import {
   BranchModel,
   OrganizationAppModel,
@@ -34,14 +34,16 @@ export default async function middleware() {
   });
   if (!orgRow) return redirect("/");
 
-  const [membership, branches, orgApps] = await Promise.all([
-    UserOrganizationModel.findOne({
+  const [memberships, allBranches, orgApps] = await Promise.all([
+    UserOrganizationModel.find({
       where: { user: user.id, organization: orgRow.id, status: "active" },
       select: {
         id: true,
         permissions: true,
+        isDefault: true,
         branch: { id: true, bid: true },
       },
+      order: { isDefault: "desc", id: "asc" },
       cache: true,
     }),
     BranchModel.find({
@@ -55,29 +57,53 @@ export default async function middleware() {
     }),
   ]);
 
-  if (!membership || !(branches as any[]).length) {
+  const membershipList = memberships as any[];
+  const isOwner = extractOwnerId(orgRow.owner) === user.id;
+
+  const membershipByBranchId = new Map<number, any>();
+  for (const m of membershipList) {
+    const branchId = extractRelationId(m.branch);
+    if (branchId && !membershipByBranchId.has(branchId)) {
+      membershipByBranchId.set(branchId, m);
+    }
+  }
+
+  const branches = isOwner
+    ? (allBranches as any[])
+    : (allBranches as any[]).filter((b) =>
+        membershipByBranchId.has(Number(b.id)),
+      );
+
+  if (!membershipList.length || !branches.length) {
     return redirect("/");
   }
 
-  const memberBranchId =
-    typeof (membership as any).branch === "object" &&
-    (membership as any).branch !== null
-      ? Number((membership as any).branch.id)
-      : Number((membership as any).branch ?? 0);
+  const defaultMembership =
+    membershipList.find((m) => Boolean(m.isDefault)) ?? membershipList[0];
+  const memberBranchId = extractRelationId(defaultMembership?.branch);
 
   const fallbackBranch =
-    (branches as any[]).find((b) => Number(b.id) === memberBranchId) ??
-    (branches as any[]).find((b) => Boolean(b.isMain)) ??
-    (branches as any[])[0];
+    branches.find((b) => Number(b.id) === memberBranchId) ??
+    branches.find((b) => Boolean(b.isMain)) ??
+    branches[0];
 
-  if (pathname().segments.length === 1) {
+  const segments = pathname().segments;
+  if (segments.length === 1) {
     return redirect(orgBranchHref(orgRow.oid, String(fallbackBranch.bid)));
   }
 
-  const isOwner = extractOwnerId(orgRow.owner) === user.id;
+  const requestedBranchBid = (segments[1] ?? "").trim();
+  const activeBranch =
+    branches.find((b) => String(b.bid) === requestedBranchBid) ?? fallbackBranch;
+  const activeMembership = membershipByBranchId.get(Number(activeBranch.id));
+
   setActiveWorkspacePermissions({
     organizationId: orgRow.id,
-    permissions: isOwner ? ["*"] : ((membership as any).permissions ?? []),
+    permissions: isOwner
+      ? ["*"]
+      : Array.isArray(activeMembership?.permissions)
+        ? activeMembership.permissions
+        : [],
     isOwner,
     installedApps: Array.from(
       new Set([
@@ -89,7 +115,7 @@ export default async function middleware() {
 
   states().set(ORG_MIDDLEWARE_STATE_KEY, {
     orgOid: orgRow.oid,
-    branchBids: (branches as any[]).map((b) => String(b.bid)),
+    branchBids: branches.map((b) => String(b.bid)),
     fallbackBranchBid: String(fallbackBranch.bid),
   } satisfies OrgMiddlewareState);
 }

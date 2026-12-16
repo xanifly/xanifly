@@ -1,4 +1,4 @@
-import { createContext, useContext } from "react";
+import type { Dispatch, SetStateAction } from "react";
 
 export type WorkspaceBranch = {
   id: number;
@@ -6,8 +6,10 @@ export type WorkspaceBranch = {
   bid: string;
   isMain: boolean;
   address: string | null;
+  state: string | null;
   phone: string | null;
   timezone: string;
+  permissions?: string[];
 };
 
 export type WorkspaceOrg = {
@@ -60,34 +62,20 @@ export type BranchWorkspaceData = {
   wallet: WorkspaceWallet | null;
 };
 
-export type UserBranchWorkspaceContextValue = BranchWorkspaceData & {
+export type UseWorkspaceResult = {
+  data: BranchWorkspaceData | null;
+  org: WorkspaceOrg | null;
+  branch: WorkspaceBranch | null;
+  branches: WorkspaceBranch[];
+  wallet: WorkspaceWallet | null;
   isLoading: boolean;
-  reloadWorkspace: () => void | Promise<unknown>;
+  error: Error | null;
+  setWorkspace: Dispatch<SetStateAction<BranchWorkspaceData | null>>;
+  reloadWorkspace: () => Promise<BranchWorkspaceData | null>;
 };
 
-export const UserBranchWorkspaceContext =
-  createContext<UserBranchWorkspaceContextValue | null>(null);
-
-export function useUserBranchWorkspace(): UserBranchWorkspaceContextValue | null {
-  return useContext(UserBranchWorkspaceContext);
-}
-
-export function useWorkspace(): UserBranchWorkspaceContextValue | null {
-  return useContext(UserBranchWorkspaceContext);
-}
-
-export function useOrg(): WorkspaceOrg | null {
-  return useContext(UserBranchWorkspaceContext)?.org ?? null;
-}
-
-export function useBranch(): WorkspaceBranch | null {
-  return useContext(UserBranchWorkspaceContext)?.branch ?? null;
-}
-
-export function useBranches(): WorkspaceBranch[] {
-  return useContext(UserBranchWorkspaceContext)?.branches ?? [];
-}
-
-export function useWallet(): WorkspaceWallet | null {
-  return useContext(UserBranchWorkspaceContext)?.wallet ?? null;
-}
+export type UserBranchWorkspaceValue = BranchWorkspaceData & {
+  isLoading: boolean;
+  setWorkspace: Dispatch<SetStateAction<BranchWorkspaceData | null>>;
+  reloadWorkspace: () => Promise<BranchWorkspaceData | null>;
+};

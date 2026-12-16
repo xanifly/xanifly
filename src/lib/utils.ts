@@ -12,9 +12,13 @@ export function orgBranchHref(orgOid: string, branchBid: string): string {
   return `/${encodeURIComponent(orgOid)}/${encodeURIComponent(branchBid)}`;
 }
 
-export function extractOwnerId(rawOwner: unknown): number {
-  if (typeof rawOwner === "object" && rawOwner !== null && "id" in rawOwner) {
-    return Number((rawOwner as { id: unknown }).id ?? 0);
+export function extractRelationId(rawValue: unknown): number {
+  if (typeof rawValue === "object" && rawValue !== null && "id" in rawValue) {
+    return Number((rawValue as { id: unknown }).id ?? 0);
   }
-  return Number(rawOwner ?? 0);
+  return Number(rawValue ?? 0);
+}
+
+export function extractOwnerId(rawOwner: unknown): number {
+  return extractRelationId(rawOwner);
 }

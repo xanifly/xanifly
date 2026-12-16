@@ -1,14 +1,21 @@
 import { useState } from "react";
-import { AlertCircleIcon, Building2, Loader2, LogOut, MapPin, Shield } from "lucide-react";
+import {
+  AlertCircleIcon,
+  AlertTriangle,
+  Building2,
+  Loader2,
+  LogOut,
+  MapPin,
+} from "lucide-react";
 import { navigate } from "xanix";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Card,
   CardContent,
   CardDescription,
-  CardFooter,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
@@ -20,11 +27,15 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { ScrollArea } from "@/components/ui/scroll-area";
-import { Separator } from "@/components/ui/separator";
 import { BUSINESS_TYPES } from "@/config/businessApps";
-import type { WorkspaceOrg } from "@/hooks";
+import { setWorkspaceState, type WorkspaceOrg } from "@/hooks";
 import { UserOrganizationModel, UserSessionModel } from "../../../../xansql/main";
+
+function getInitials(name: string): string {
+  const parts = name.trim().split(/\s+/);
+  if (parts.length === 1) return parts[0]!.slice(0, 2).toUpperCase();
+  return `${parts[0]![0] ?? ""}${parts[1]![0] ?? ""}`.toUpperCase();
+}
 
 export function MemberOrgInfo({
   userId,
@@ -63,6 +74,7 @@ export function MemberOrgInfo({
       }
 
       setConfirmOpen(false);
+      setWorkspaceState(null);
       navigate("/");
     } catch (err) {
       setError(
@@ -74,14 +86,13 @@ export function MemberOrgInfo({
   };
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-0.5">
         <h2 className="text-lg font-semibold tracking-tight">
           Organization Information
         </h2>
         <p className="text-sm text-muted-foreground">
-          Viewing workspace details for {org.name}. Contact the owner to make
-          changes.
+          Workspace details and your assigned access in {org.name}.
         </p>
       </div>
 
@@ -95,15 +106,22 @@ export function MemberOrgInfo({
       <Card className="shadow-none">
         <CardHeader>
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-col gap-1">
-              <CardTitle className="flex items-center gap-2 text-base">
-                <Building2 className="size-4 text-muted-foreground" />
-                {org.name}
-              </CardTitle>
-              <CardDescription>
-                {typeInfo?.label ?? org.businessType} · {org.currency} ·{" "}
-                {org.timezone}
-              </CardDescription>
+            <div className="flex items-center gap-3">
+              <Avatar className="size-10 shrink-0 ring-1 ring-border/70">
+                {org.logo && <AvatarImage src={org.logo} alt={org.name} />}
+                <AvatarFallback className="bg-muted text-xs font-semibold">
+                  {getInitials(org.name)}
+                </AvatarFallback>
+              </Avatar>
+              <div className="flex flex-col gap-0.5">
+                <CardTitle className="flex items-center gap-2 text-base">
+                  {org.name}
+                </CardTitle>
+                <CardDescription>
+                  {typeInfo?.label ?? org.businessType} · {org.currency} ·{" "}
+                  {org.timezone}
+                </CardDescription>
+              </div>
             </div>
             <Badge variant="outline" className="gap-1">
               <MapPin className="size-3" />
@@ -112,62 +130,62 @@ export function MemberOrgInfo({
           </div>
         </CardHeader>
 
-        <CardContent className="flex flex-col gap-4">
+        <CardContent className="flex flex-col gap-5">
           <div className="grid gap-3 text-sm sm:grid-cols-3">
-            <div className="rounded-md border bg-muted/30 p-3">
-              <div className="text-xs text-muted-foreground">Email</div>
-              <div className="mt-0.5 font-medium">{org.email ?? "—"}</div>
-            </div>
-            <div className="rounded-md border bg-muted/30 p-3">
-              <div className="text-xs text-muted-foreground">Phone</div>
-              <div className="mt-0.5 font-medium">{org.phone ?? "—"}</div>
-            </div>
-            <div className="rounded-md border bg-muted/30 p-3">
-              <div className="text-xs text-muted-foreground">Address</div>
-              <div className="mt-0.5 font-medium">{org.address ?? "—"}</div>
-            </div>
-          </div>
-
-          <Separator />
-
-          <div className="flex flex-col gap-2">
-            <div className="flex items-center gap-1.5 text-sm font-medium">
-              <Shield className="size-4 text-muted-foreground" />
-              Your Assigned Permissions
-            </div>
-            <ScrollArea className="max-h-36">
-              <div className="flex flex-wrap gap-1.5">
-                {org.permissions.length === 0 ? (
-                  <span className="text-sm text-muted-foreground">
-                    No module permissions assigned yet.
-                  </span>
-                ) : (
-                  org.permissions.map((p) => (
-                    <Badge key={p} variant="secondary" className="font-mono">
-                      {p}
-                    </Badge>
-                  ))
-                )}
+            <div className="rounded-lg border bg-muted/25 p-3">
+              <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                <Building2 className="size-3" />
+                Email
               </div>
-            </ScrollArea>
+              <div className="mt-1 truncate font-medium">
+                {org.email ?? "—"}
+              </div>
+            </div>
+            <div className="rounded-lg border bg-muted/25 p-3">
+              <div className="text-xs text-muted-foreground">Phone</div>
+              <div className="mt-1 truncate font-medium">
+                {org.phone ?? "—"}
+              </div>
+            </div>
+            <div className="rounded-lg border bg-muted/25 p-3">
+              <div className="text-xs text-muted-foreground">Address</div>
+              <div className="mt-1 truncate font-medium">
+                {org.address ?? "—"}
+              </div>
+            </div>
           </div>
         </CardContent>
+      </Card>
 
-        <CardFooter className="justify-between border-t">
-          <span className="text-sm text-muted-foreground">
-            Need to leave this workspace?
-          </span>
+      {/* Danger Zone */}
+      <Card className="border-destructive/40 shadow-none">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-destructive">
+            <AlertTriangle className="size-4" />
+            Danger Zone
+          </CardTitle>
+          <CardDescription>
+            Irreversible actions affecting your membership in this organization.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex flex-col gap-0.5">
+            <span className="text-sm font-medium">Leave this organization</span>
+            <p className="text-xs text-muted-foreground">
+              Remove your access to {org.name} and all assigned branches. You
+              can only rejoin if invited again.
+            </p>
+          </div>
           <Button
             type="button"
             variant="destructive"
             size="sm"
             onClick={() => setConfirmOpen(true)}
-            className="gap-1.5"
           >
-            <LogOut className="size-3.5" />
+            <LogOut data-icon="inline-start" />
             Leave Organization
           </Button>
-        </CardFooter>
+        </CardContent>
       </Card>
 
       <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
@@ -193,7 +211,9 @@ export function MemberOrgInfo({
               disabled={leaving}
               onClick={handleLeave}
             >
-              {leaving && <Loader2 className="size-4 animate-spin" />}
+              {leaving && (
+                <Loader2 data-icon="inline-start" className="animate-spin" />
+              )}
               Confirm Leave
             </Button>
           </DialogFooter>

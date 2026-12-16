@@ -1,3 +1,3 @@
 export * from "./useAuth";
-export * from "./useOrg";
+export * from "./useWorkspace";
 export * from "./usePermissions";

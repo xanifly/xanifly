@@ -3,7 +3,6 @@ import {
   AlertCircleIcon,
   ArrowDownLeft,
   ArrowUpRight,
-  CheckCircle2,
   CreditCard,
   Loader2,
   Receipt,
@@ -13,6 +12,7 @@ import { navigate } from "xanix";
 import { useSync } from "xansync";
 import { xv } from "xanv";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { toast } from "@/components/ui/toast";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -89,7 +89,6 @@ export default function AccountWalletPage() {
   const [rechargeAmount, setRechargeAmount] = useState("25");
   const [thresholdInput, setThresholdInput] = useState("2");
   const [savingThreshold, setSavingThreshold] = useState(false);
-  const [savedMsg, setSavedMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -102,7 +101,6 @@ export default function AccountWalletPage() {
     e.preventDefault();
     setSavingThreshold(true);
     setError(null);
-    setSavedMsg(null);
     try {
       const parsed = thresholdSchema.parse({
         threshold: Number(thresholdInput),
@@ -112,7 +110,10 @@ export default function AccountWalletPage() {
         data: { lowBalanceThreshold: parsed.threshold },
       });
       await reload();
-      setSavedMsg("Low-balance alert threshold updated.");
+      toast.add({
+        title: "Low-balance alert threshold updated.",
+        type: "success",
+      });
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Failed to update threshold",
@@ -148,12 +149,6 @@ export default function AccountWalletPage() {
         <Alert variant="destructive">
           <AlertCircleIcon />
           <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      )}
-      {savedMsg && (
-        <Alert>
-          <CheckCircle2 />
-          <AlertDescription>{savedMsg}</AlertDescription>
         </Alert>
       )}
 
@@ -392,9 +387,11 @@ export default function AccountWalletPage() {
               type="button"
               onClick={() => {
                 setRechargeOpen(false);
-                setSavedMsg(
-                  `Checkout flow ready for $${rechargeAmount} top-up once payment gateway keys are connected.`,
-                );
+                toast.add({
+                  title: "Top-up ready",
+                  description: `Checkout flow ready for $${rechargeAmount} top-up once payment gateway keys are connected.`,
+                  type: "info",
+                });
               }}
             >
               Continue (${rechargeAmount})

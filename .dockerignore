@@ -1,0 +1,6 @@
+node_modules
+.xanix
+.env
+.git
+.DS_Store
+public/uploads

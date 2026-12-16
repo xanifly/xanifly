@@ -2,10 +2,10 @@
 nixPkgs = ["nodejs_22", "bun"]
 
 [phases.install]
-cmds = ["npm ci --include=dev"]
+cmds = ["bun install"]
 
 [phases.build]
-cmds = ["npm run build"]
+cmds = ["bun --bun ./node_modules/xanix/dist/bin/index.js build"]
 
 [start]
-cmd = "npx xql push main && npm run start"
+cmd = "bun --bun ./node_modules/.bin/xql push main && ./node_modules/.bin/xanix start"

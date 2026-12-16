@@ -6,6 +6,7 @@ import "./src/auth/actions";
 const port = Number(process.env.PORT) || 3000;
 
 Bun.serve({
+  hostname: "0.0.0.0",
   port,
   fetch: async (req: Request) => {
     const pathname = new URL(req.url).pathname;
@@ -42,4 +43,4 @@ Bun.serve({
   },
 });
 
-console.log(`Server is running on http://localhost:${port}`);
+console.log(`Server is running on http://0.0.0.0:${port}`);

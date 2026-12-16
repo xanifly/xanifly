@@ -8,4 +8,4 @@ cmds = ["bun install"]
 cmds = ["bun --bun ./node_modules/xanix/dist/bin/index.js build"]
 
 [start]
-cmd = "bun --bun ./node_modules/.bin/xql push main && ./node_modules/.bin/xanix start"
+cmd = "bun --bun ./node_modules/.bin/xql push main && bun .xanix/index.js"

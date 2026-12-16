@@ -16,4 +16,4 @@ RUN npm run build
 ENV NODE_ENV=production
 EXPOSE 3000
 
-CMD ["sh", "-c", "./node_modules/.bin/xql push main && ./node_modules/.bin/xanix start"]
+CMD ["sh", "-c", "bun --bun ./node_modules/.bin/xql push main && bun .xanix/index.js"]

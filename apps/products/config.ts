@@ -2,6 +2,7 @@ import { Package } from "lucide-react";
 import type { AppConfig } from "@/types/app";
 
 const config: AppConfig = {
+  type: "app",
   id: "products",
   name: "Products",
   description: "Manage your product catalog, SKUs, pricing, and variants.",
@@ -9,13 +10,15 @@ const config: AppConfig = {
   color: "#2563eb",
   audience: "organization",
   businessTypes: [
-    "retail_store",
-    "wholesale",
-    "ecommerce",
-    "restaurant",
-    "salon_spa",
-    "pharmacy",
-    "manufacturing",
+    "retail_ecommerce",
+    "fashion_lifestyle",
+    "electronics_tech",
+    "home_living",
+    "wholesale_distribution",
+    "food_beverage",
+    "health_beauty",
+    "manufacturing_production",
+    "agriculture_farming",
   ],
   order: 10,
   showInDock: true,

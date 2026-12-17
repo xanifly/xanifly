@@ -2,6 +2,7 @@ import { Boxes } from "lucide-react";
 import type { AppConfig } from "@/types/app";
 
 const config: AppConfig = {
+  type: "app",
   id: "inventory",
   name: "Inventory",
   description: "Track stock levels, warehouses, transfers, and low-stock alerts.",
@@ -9,13 +10,16 @@ const config: AppConfig = {
   color: "#10b981",
   audience: "organization",
   businessTypes: [
-    "retail_store",
-    "wholesale",
-    "ecommerce",
-    "restaurant",
-    "pharmacy",
-    "manufacturing",
-    "logistics",
+    "retail_ecommerce",
+    "fashion_lifestyle",
+    "electronics_tech",
+    "home_living",
+    "wholesale_distribution",
+    "food_beverage",
+    "health_beauty",
+    "manufacturing_production",
+    "transportation_logistics",
+    "agriculture_farming",
   ],
   order: 20,
   showInDock: true,

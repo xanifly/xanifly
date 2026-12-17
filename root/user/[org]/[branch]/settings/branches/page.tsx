@@ -573,10 +573,10 @@ export default function OrganizationBranchesSettingsPage() {
             id: created.branchId,
             bid: created.branchBid,
             name: created.branchName,
-            email: null,
-            phone: null,
-            address: null,
-            state: null,
+            email: created.email,
+            phone: created.phone,
+            address: created.address,
+            state: created.state,
             country: org.country,
             timezone: org.timezone,
             isMain: false,
@@ -625,7 +625,7 @@ export default function OrganizationBranchesSettingsPage() {
                   <Input
                     id="edit-branch-phone"
                     className="w-full"
-                    placeholder="+8801..."
+                    placeholder="+1 555 019 2834"
                     value={editPhone}
                     onChange={(e) => setEditPhone(e.target.value)}
                   />
@@ -659,7 +659,7 @@ export default function OrganizationBranchesSettingsPage() {
                   <Input
                     id="edit-branch-state"
                     className="w-full"
-                    placeholder="Dhaka"
+                    placeholder="California"
                     value={editState}
                     onChange={(e) => setEditState(e.target.value)}
                   />

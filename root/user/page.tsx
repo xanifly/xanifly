@@ -37,7 +37,10 @@ import {
 } from "@/components/ui/item";
 import { OrganizationsSkeleton } from "@/skeleton/user/OrganizationsSkeleton";
 import { Auth } from "@/auth/session";
-import { BUSINESS_TYPES, type BusinessTypeKey } from "@/config/businessApps";
+import {
+  DEFAULT_BUSINESS_TYPE,
+  getBusinessTypeDefinition,
+} from "@/config/businessApps";
 import type { WorkspacePendingInvitation } from "@/hooks";
 import { extractOwnerId, extractRelationId, orgBranchHref } from "@/lib/utils";
 import {
@@ -213,7 +216,7 @@ export default function UserOrganizationsPage() {
         name: String(org.name),
         oid: String(org.oid),
         logo: typeof org.logo === "string" ? org.logo : null,
-        businessType: String(org.businessType || "retail_store"),
+        businessType: String(org.businessType || DEFAULT_BUSINESS_TYPE),
         currency: String(org.currency || "USD"),
         branchBid: m.branch?.bid
           ? String(m.branch.bid)
@@ -558,7 +561,7 @@ export default function UserOrganizationsPage() {
 
               {filteredOrgs.map((org) => {
                 const typeLabel =
-                  BUSINESS_TYPES[org.businessType as BusinessTypeKey]?.label ??
+                  getBusinessTypeDefinition(org.businessType)?.label ??
                   org.businessType;
                 const branchWord =
                   org.branchCount === 1 ? "branch" : "branches";

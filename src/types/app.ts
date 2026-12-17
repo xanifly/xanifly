@@ -19,6 +19,7 @@ export type AppUninstallConfig =
     };
 
 export interface AppConfig {
+  type?: "app";
   id: string;
   name: string;
   description: string;

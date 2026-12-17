@@ -256,9 +256,9 @@ export default function UserLayout({
                   name: created.branchName,
                   bid: created.branchBid,
                   isMain: false,
-                  address: null,
-                  state: null,
-                  phone: null,
+                  address: created.address,
+                  state: created.state,
+                  phone: created.phone,
                   timezone: prev.org.timezone,
                 };
                 const nextBranches = [...prev.branches, newBranch];

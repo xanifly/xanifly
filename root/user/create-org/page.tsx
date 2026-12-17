@@ -4,17 +4,21 @@ import {
   ArrowLeft,
   Boxes,
   Briefcase,
+  Building2,
   Check,
+  Cpu,
   Factory,
   GraduationCap,
+  HeartPulse,
   Layers,
   Loader2,
-  Package,
-  Pill,
-  ShoppingBag,
-  Sparkles,
-  Stethoscope,
+  Plane,
+  Search,
+  Shirt,
+  Sofa,
+  Sprout,
   Store,
+  Truck,
   UtensilsCrossed,
   type LucideIcon,
 } from "lucide-react";
@@ -28,6 +32,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Auth } from "@/auth/session";
 import {
   BUSINESS_TYPES,
+  DEFAULT_BUSINESS_TYPE,
   getGroupedBusinessTypes,
   getRequiredAppIdsForBusinessType,
   isValidBusinessType,
@@ -49,17 +54,20 @@ const createOrgSchema = xv.object({
 });
 
 const BUSINESS_TYPE_ICONS: Record<BusinessTypeKey, LucideIcon> = {
-  retail_store: Store,
-  wholesale: Boxes,
-  ecommerce: ShoppingBag,
-  restaurant: UtensilsCrossed,
-  salon_spa: Sparkles,
-  agency: Briefcase,
-  pharmacy: Pill,
-  clinic: Stethoscope,
-  education: GraduationCap,
-  manufacturing: Factory,
-  logistics: Package,
+  retail_ecommerce: Store,
+  fashion_lifestyle: Shirt,
+  electronics_tech: Cpu,
+  home_living: Sofa,
+  wholesale_distribution: Boxes,
+  food_beverage: UtensilsCrossed,
+  health_beauty: HeartPulse,
+  travel_hospitality: Plane,
+  professional_services: Briefcase,
+  education_training: GraduationCap,
+  manufacturing_production: Factory,
+  construction_real_estate: Building2,
+  transportation_logistics: Truck,
+  agriculture_farming: Sprout,
   other: Layers,
 };
 
@@ -68,10 +76,27 @@ export default function NewOrganizationPage() {
   const groupedTypes = useMemo(() => getGroupedBusinessTypes(), []);
 
   const [name, setName] = useState("");
+  const [typeQuery, setTypeQuery] = useState("");
   const [businessType, setBusinessType] =
-    useState<BusinessTypeKey>("retail_store");
+    useState<BusinessTypeKey>(DEFAULT_BUSINESS_TYPE);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const filteredGroups = useMemo(() => {
+    const q = typeQuery.trim().toLowerCase();
+    if (!q) return groupedTypes;
+    return groupedTypes
+      .map((group) => ({
+        ...group,
+        types: group.types.filter(
+          (item) =>
+            item.label.toLowerCase().includes(q) ||
+            item.description.toLowerCase().includes(q) ||
+            item.keywords.some((kw) => kw.toLowerCase().includes(q)),
+        ),
+      }))
+      .filter((group) => group.types.length > 0);
+  }, [groupedTypes, typeQuery]);
 
   const timezone =
     typeof Intl !== "undefined"
@@ -224,61 +249,93 @@ export default function NewOrganizationPage() {
           </div>
 
           <div className="mt-2 flex flex-col gap-5">
-            {groupedTypes.map((group) => (
-              <div key={group.category} className="flex flex-col gap-2.5">
-                <div className="text-xs font-medium text-muted-foreground">
-                  {group.label}
-                </div>
-                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                  {group.types.map((item) => {
-                    const selected = businessType === item.key;
-                    const TypeIcon =
-                      BUSINESS_TYPE_ICONS[item.key as BusinessTypeKey] ?? Layers;
-                    return (
-                      <button
-                        key={item.key}
-                        type="button"
-                        onClick={() =>
-                          setBusinessType(item.key as BusinessTypeKey)
-                        }
-                        className={cn(
-                          "flex items-center justify-between gap-3 rounded-xl border bg-card px-3.5 py-3 text-left transition-[color,box-shadow] outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50",
-                          selected
-                            ? ACTIVE_CARD_RING_CLASS
-                            : "border-border hover:border-foreground/25",
-                        )}
-                      >
-                        <div className="flex min-w-0 items-center gap-3">
-                          <div
-                            className={cn(
-                              "flex size-8 shrink-0 items-center justify-center rounded-lg border",
-                              selected
-                                ? "border-primary/20 bg-primary/10 text-primary"
-                                : "bg-muted text-muted-foreground",
-                            )}
-                          >
-                            <TypeIcon className="size-4" />
-                          </div>
-                          <span className="truncate text-sm font-medium text-foreground">
-                            {item.label}
-                          </span>
-                        </div>
-                        <span
+            <div className="relative">
+              <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={typeQuery}
+                onChange={(e) => setTypeQuery(e.target.value)}
+                placeholder="Search business type (e.g. salon, pharmacy, restaurant, boutique, hotel, farm)..."
+                className="h-10 bg-card pl-10"
+              />
+            </div>
+
+            {filteredGroups.length === 0 ? (
+              <div className="rounded-xl border border-dashed bg-card/50 p-6 text-center text-sm text-muted-foreground">
+                No matching business type found for "{typeQuery}". You can clear the search or choose{" "}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTypeQuery("");
+                    setBusinessType("other");
+                  }}
+                  className="font-medium text-primary underline underline-offset-4"
+                >
+                  Other
+                </button>
+                .
+              </div>
+            ) : (
+              filteredGroups.map((group) => (
+                <div key={group.category} className="flex flex-col gap-2.5">
+                  <div className="text-xs font-medium text-muted-foreground">
+                    {group.label}
+                  </div>
+                  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                    {group.types.map((item) => {
+                      const selected = businessType === item.key;
+                      const TypeIcon =
+                        BUSINESS_TYPE_ICONS[item.key as BusinessTypeKey] ?? Layers;
+                      return (
+                        <button
+                          key={item.key}
+                          type="button"
+                          onClick={() =>
+                            setBusinessType(item.key as BusinessTypeKey)
+                          }
                           className={cn(
-                            "flex size-5 shrink-0 items-center justify-center rounded-full border transition-colors",
+                            "flex items-center justify-between gap-3 rounded-xl border bg-card px-3.5 py-3 text-left transition-[color,box-shadow] outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50",
                             selected
-                              ? "border-primary bg-primary text-primary-foreground"
-                              : "border-border bg-background text-transparent",
+                              ? ACTIVE_CARD_RING_CLASS
+                              : "border-border hover:border-foreground/25",
                           )}
                         >
-                          <Check className="size-3" />
-                        </span>
-                      </button>
-                    );
-                  })}
+                          <div className="flex min-w-0 items-center gap-3">
+                            <div
+                              className={cn(
+                                "flex size-8 shrink-0 items-center justify-center rounded-lg border",
+                                selected
+                                  ? "border-primary/20 bg-primary/10 text-primary"
+                                  : "bg-muted text-muted-foreground",
+                              )}
+                            >
+                              <TypeIcon className="size-4" />
+                            </div>
+                            <div className="min-w-0">
+                              <div className="truncate text-sm font-medium text-foreground">
+                                {item.label}
+                              </div>
+                              <div className="truncate text-xs text-muted-foreground">
+                                {item.description}
+                              </div>
+                            </div>
+                          </div>
+                          <span
+                            className={cn(
+                              "flex size-5 shrink-0 items-center justify-center rounded-full border transition-colors",
+                              selected
+                                ? "border-primary bg-primary text-primary-foreground"
+                                : "border-border bg-background text-transparent",
+                            )}
+                          >
+                            <Check className="size-3" />
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
-              </div>
-            ))}
+              ))
+            )}
           </div>
         </div>
       </ScrollArea>

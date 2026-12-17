@@ -257,7 +257,7 @@ export default function SignUpPage() {
               <Input
                 id="signup-phone"
                 type="tel"
-                placeholder="+8801..."
+                placeholder="+1 555 019 2834"
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
                 required

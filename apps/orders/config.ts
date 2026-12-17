@@ -2,6 +2,7 @@ import { ShoppingBag } from "lucide-react";
 import type { AppConfig } from "@/types/app";
 
 const config: AppConfig = {
+  type: "app",
   id: "orders",
   name: "Orders",
   description: "Manage customer sales orders, fulfillment, and returns.",
@@ -9,11 +10,14 @@ const config: AppConfig = {
   color: "#f97316",
   audience: "organization",
   businessTypes: [
-    "retail_store",
-    "wholesale",
-    "ecommerce",
-    "manufacturing",
-    "logistics",
+    "retail_ecommerce",
+    "fashion_lifestyle",
+    "electronics_tech",
+    "home_living",
+    "wholesale_distribution",
+    "food_beverage",
+    "manufacturing_production",
+    "transportation_logistics",
   ],
   order: 40,
   showInDock: true,

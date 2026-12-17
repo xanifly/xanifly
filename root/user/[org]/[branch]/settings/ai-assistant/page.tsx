@@ -53,7 +53,7 @@ type AiAssistantConfig = {
 const CHANNEL_OPTIONS = [
   { id: "pbx", label: "SIP / Cloud PBX (Voice)" },
   { id: "whatsapp", label: "WhatsApp Business" },
-  { id: "messenger", label: "Facebook Messenger" },
+  { id: "facebook", label: "Facebook Page & Messenger" },
   { id: "instagram", label: "Instagram DM" },
   { id: "telegram", label: "Telegram Bot" },
   { id: "live_chat", label: "Website Live Chat" },
@@ -96,7 +96,7 @@ function defaultConfig(orgName: string): AiAssistantConfig {
     useBranchInfo: true,
     knowledgeNotes: "",
     replyMode: "auto",
-    activeChannels: ["whatsapp", "messenger", "live_chat"],
+    activeChannels: ["whatsapp", "facebook", "live_chat"],
     handoffRule:
       "Transfer to a human staff member if the customer requests a refund, reports an issue, or asks for a supervisor.",
   };
@@ -445,7 +445,7 @@ export default function OrganizationAiAssistantSettingsPage() {
                       knowledgeNotes: e.target.value,
                     }))
                   }
-                  placeholder="e.g. Delivery takes 24–48 hours inside Dhaka (60 BDT), 3–5 days nationwide..."
+                  placeholder="e.g. Standard shipping takes 24–48 hours locally ($5), 3–5 business days nationwide..."
                 />
               </div>
             </CardContent>

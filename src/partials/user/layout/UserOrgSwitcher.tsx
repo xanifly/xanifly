@@ -13,9 +13,9 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
-  BUSINESS_TYPES,
+  DEFAULT_BUSINESS_TYPE,
+  getBusinessTypeDefinition,
   getRequiredAppIdsForBusinessType,
-  isValidBusinessType,
 } from "@/config/businessApps";
 import type { WorkspaceOrg } from "@/hooks";
 import { getRegisteredApps } from "@/lib/appRegistry";
@@ -86,7 +86,7 @@ export function UserOrgSwitcher({
         id: Number(org.id),
         name: String(org.name),
         oid: String(org.oid),
-        businessType: String(org.businessType || "retail_store"),
+        businessType: String(org.businessType || DEFAULT_BUSINESS_TYPE),
         logo: typeof org.logo === "string" ? org.logo : null,
         isOwner,
         permissions: isOwner
@@ -101,9 +101,9 @@ export function UserOrgSwitcher({
   }, [userId, activeOrg.id]);
 
   const otherOrgs = (orgs ?? []).filter((org) => org.id !== activeOrg.id);
-  const businessLabel = isValidBusinessType(activeOrg.businessType)
-    ? BUSINESS_TYPES[activeOrg.businessType].label
-    : activeOrg.businessType;
+  const businessLabel =
+    getBusinessTypeDefinition(activeOrg.businessType)?.label ??
+    activeOrg.businessType;
 
   const handleSelectOrg = async (org: QuickOrgEntry) => {
     if (!org.branchBid) {

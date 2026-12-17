@@ -32,6 +32,7 @@ export function getRegisteredApps(
 
   for (const [routePath, cfg] of Object.entries(configs)) {
     if (!cfg || typeof cfg !== "object") continue;
+    if ((cfg.type ?? "app") !== "app") continue;
     if (!cfg.id || !cfg.name || !cfg.audience) continue;
     if (
       audience &&

@@ -346,7 +346,7 @@ export default function AccountProfilePage() {
               <Input
                 id="acc-phone"
                 type="tel"
-                placeholder="+8801..."
+                placeholder="+1 555 019 2834"
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
               />

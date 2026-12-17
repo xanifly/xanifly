@@ -180,7 +180,7 @@ export function QuickStartInviteStep({
               <Label htmlFor="qs-invite-contact">Email or phone</Label>
               <Input
                 id="qs-invite-contact"
-                placeholder="teammate@company.com or +8801..."
+                placeholder="teammate@company.com or +1 555 019 2834"
                 value={contact}
                 onChange={(e) => setContact(e.target.value)}
                 onKeyDown={(e) => {

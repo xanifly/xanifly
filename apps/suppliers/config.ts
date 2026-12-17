@@ -2,6 +2,7 @@ import { Truck } from "lucide-react";
 import type { AppConfig } from "@/types/app";
 
 const config: AppConfig = {
+  type: "app",
   id: "suppliers",
   name: "Suppliers",
   description: "Vendor directory, purchase terms, and payable balances.",
@@ -9,11 +10,16 @@ const config: AppConfig = {
   color: "#14b8a6",
   audience: "organization",
   businessTypes: [
-    "retail_store",
-    "wholesale",
-    "restaurant",
-    "pharmacy",
-    "manufacturing",
+    "retail_ecommerce",
+    "fashion_lifestyle",
+    "electronics_tech",
+    "home_living",
+    "wholesale_distribution",
+    "food_beverage",
+    "health_beauty",
+    "manufacturing_production",
+    "construction_real_estate",
+    "agriculture_farming",
   ],
   order: 70,
   showInDock: true,

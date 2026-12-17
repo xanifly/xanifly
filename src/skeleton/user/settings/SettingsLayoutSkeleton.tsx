@@ -8,16 +8,15 @@ import {
 } from "./AppsSettingsSkeleton";
 import { BranchesSettingsSkeleton } from "./BranchesSettingsSkeleton";
 import {
-  ChannelDetailSettingsSkeleton,
-  ChannelsSettingsSkeleton,
-} from "./ChannelsSettingsSkeleton";
+  IntegrationDetailSettingsSkeleton,
+  IntegrationsSettingsSkeleton,
+} from "./IntegrationsSettingsSkeleton";
 import { GeneralSettingsSkeleton } from "./GeneralSettingsSkeleton";
-import { IntegrationsSettingsSkeleton } from "./IntegrationsSettingsSkeleton";
 import { TeamSettingsSkeleton } from "./TeamSettingsSkeleton";
 
 const SIDEBAR_GROUPS = [
   { labelWidth: "w-14", itemCount: 3 },
-  { labelWidth: "w-18", itemCount: 3 },
+  { labelWidth: "w-18", itemCount: 4 },
   { labelWidth: "w-24", itemCount: 1 },
   { labelWidth: "w-10", itemCount: 1 },
 ];
@@ -34,14 +33,12 @@ function renderSettingsPageSkeleton(section: string, hasSubRoute: boolean) {
       ) : (
         <AppsSettingsSkeleton />
       );
-    case "channels":
-      return hasSubRoute ? (
-        <ChannelDetailSettingsSkeleton />
-      ) : (
-        <ChannelsSettingsSkeleton />
-      );
     case "integrations":
-      return <IntegrationsSettingsSkeleton />;
+      return hasSubRoute ? (
+        <IntegrationDetailSettingsSkeleton />
+      ) : (
+        <IntegrationsSettingsSkeleton />
+      );
     case "ai-assistant":
       return <AiAssistantSettingsSkeleton />;
     case "activity":

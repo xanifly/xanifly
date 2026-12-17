@@ -2,13 +2,21 @@ import { ScanBarcode } from "lucide-react";
 import type { AppConfig } from "@/types/app";
 
 const config: AppConfig = {
+  type: "app",
   id: "pos",
   name: "Point of Sale",
   description: "Fast counter checkout, receipts, and cash register shifts.",
   icon: ScanBarcode,
   color: "#6366f1",
   audience: "organization",
-  businessTypes: ["retail_store", "restaurant", "salon_spa", "pharmacy"],
+  businessTypes: [
+    "retail_ecommerce",
+    "fashion_lifestyle",
+    "electronics_tech",
+    "home_living",
+    "food_beverage",
+    "health_beauty",
+  ],
   order: 30,
   showInDock: true,
   onUninstall: {

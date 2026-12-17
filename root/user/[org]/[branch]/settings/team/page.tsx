@@ -549,6 +549,12 @@ export default function OrganizationTeamSettingsPage() {
         );
       }
 
+      if (editPerms.length === 0) {
+        throw new Error(
+          "Please select at least one permission for this member.",
+        );
+      }
+
       await UserOrganizationModel.update({
         where: { id: editingMember.id },
         data: {
@@ -1197,7 +1203,7 @@ export default function OrganizationTeamSettingsPage() {
               >
                 Cancel
               </Button>
-              <Button type="submit" disabled={busy}>
+              <Button type="submit" disabled={busy || editPerms.length === 0}>
                 {busy && (
                   <Loader2 data-icon="inline-start" className="animate-spin" />
                 )}

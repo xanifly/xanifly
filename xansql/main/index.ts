@@ -8,6 +8,7 @@ import UserSessionSchema from "./schemas/auth/UserSessionSchema";
 import OrganizationSchema from "./schemas/organization/OrganizationSchema";
 import OrganizationAppSchema from "./schemas/organization/OrganizationAppSchema";
 import BranchSchema from "./schemas/organization/BranchSchema";
+import OrganizationIntegrationSchema from "./schemas/organization/OrganizationIntegrationSchema";
 import UserOrganizationSchema from "./schemas/organization/UserOrganizationSchema";
 import OrganizationInvitationSchema from "./schemas/organization/OrganizationInvitationSchema";
 import WalletSchema from "./schemas/billing/WalletSchema";
@@ -27,6 +28,9 @@ export const UserSessionModel = db.model(UserSessionSchema);
 export const OrganizationModel = db.model(OrganizationSchema);
 export const OrganizationAppModel = db.model(OrganizationAppSchema);
 export const BranchModel = db.model(BranchSchema);
+export const OrganizationIntegrationModel = db.model(
+  OrganizationIntegrationSchema,
+);
 export const UserOrganizationModel = db.model(UserOrganizationSchema);
 export const OrganizationInvitationModel = db.model(OrganizationInvitationSchema);
 export const WalletModel = db.model(WalletSchema);

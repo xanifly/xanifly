@@ -914,6 +914,152 @@
       "onUpdate": true
     }
   },
+  "organization_integrations": {
+    "id": {
+      "kind": "id",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "primary": true
+    },
+    "organization": {
+      "kind": "one",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "references": {
+        "table": "organizations",
+        "column": "id",
+        "onDelete": "CASCADE",
+        "onUpdate": "CASCADE"
+      }
+    },
+    "branch": {
+      "kind": "one",
+      "nullable": true,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "references": {
+        "table": "branches",
+        "column": "id",
+        "onDelete": "CASCADE",
+        "onUpdate": "CASCADE"
+      }
+    },
+    "integration": {
+      "kind": "string",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "length": 60
+    },
+    "category": {
+      "kind": "enum",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "enumValues": [
+        "channel",
+        "payment-gateway",
+        "courier"
+      ]
+    },
+    "label": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 150
+    },
+    "identifier": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "length": 255
+    },
+    "config": {
+      "kind": "json",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true
+    },
+    "sandbox": {
+      "kind": "boolean",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultValue": false
+    },
+    "aiEnabled": {
+      "kind": "boolean",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultValue": false
+    },
+    "status": {
+      "kind": "enum",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": true,
+      "defaultValue": "active",
+      "enumValues": [
+        "active",
+        "inactive",
+        "error"
+      ]
+    },
+    "connectedBy": {
+      "kind": "one",
+      "nullable": true,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "references": {
+        "table": "users",
+        "column": "id",
+        "onDelete": "SET NULL",
+        "onUpdate": "CASCADE"
+      }
+    },
+    "connectedAt": {
+      "kind": "date",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultNow": true
+    },
+    "createdAt": {
+      "kind": "date",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultNow": true
+    },
+    "updatedAt": {
+      "kind": "date",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultNow": true,
+      "onUpdate": true
+    }
+  },
   "user_organizations": {
     "id": {
       "kind": "id",

@@ -56,8 +56,15 @@ function createMemoryCache(
 }
 
 const isServer = typeof window === "undefined";
-const env = isServer && typeof process !== "undefined" ? process.env : {};
-console.log(env.DB_HOST);
+if (
+  isServer &&
+  typeof process !== "undefined" &&
+  typeof process.loadEnvFile === "function"
+) {
+  try {
+    process.loadEnvFile();
+  } catch {}
+}
 
 const config: XansqlConfig = {
   dialect: XansqlBridge({
@@ -66,11 +73,11 @@ const config: XansqlConfig = {
     ...(isServer
       ? {
           dialect: MysqlDialect({
-            host: env.DB_HOST ?? "187.52.125.35",
-            port: env.DB_PORT ? Number(env.DB_PORT) : 3306,
-            user: env.DB_USER ?? "root",
-            password: env.DB_PASSWORD ?? "root",
-            database: env.DB_NAME ?? "xanifly",
+            host: process.env.DB_HOST,
+            port: Number(process.env.DB_PORT),
+            user: process.env.DB_USER,
+            password: process.env.DB_PASSWORD,
+            database: process.env.DB_NAME,
             timezone: "Z",
           }),
           authorized: bridgeAuthorized,

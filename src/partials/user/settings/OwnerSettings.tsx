@@ -42,7 +42,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { BUSINESS_TYPES, type BusinessTypeKey } from "@/config/businessApps";
+import { getBusinessTypeDefinition } from "@/config/businessApps";
 import type { WorkspaceOrg } from "@/hooks";
 import { OrganizationModel } from "../../../../xansql/main";
 
@@ -284,7 +284,7 @@ export function OwnerSettings({
               <Input
                 id="settings-org-business-type"
                 value={
-                  BUSINESS_TYPES[org.businessType as BusinessTypeKey]?.label ??
+                  getBusinessTypeDefinition(org.businessType)?.label ??
                   org.businessType
                 }
                 readOnly
@@ -347,7 +347,7 @@ export function OwnerSettings({
                 id="settings-org-phone"
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
-                placeholder="+8801..."
+                placeholder="+1 555 019 2834"
               />
             </div>
           </div>
@@ -369,7 +369,7 @@ export function OwnerSettings({
               id="settings-org-address"
               value={address}
               onChange={(e) => setAddress(e.target.value)}
-              placeholder="House 12, Road 4, Dhanmondi"
+              placeholder="123 Market Street, Suite 400"
             />
           </div>
 
@@ -380,7 +380,7 @@ export function OwnerSettings({
                 id="settings-org-city"
                 value={city}
                 onChange={(e) => setCity(e.target.value)}
-                placeholder="Dhaka"
+                placeholder="New York"
               />
             </div>
             <div className="flex flex-col gap-1.5">
@@ -389,7 +389,7 @@ export function OwnerSettings({
                 id="settings-org-postal"
                 value={postalCode}
                 onChange={(e) => setPostalCode(e.target.value)}
-                placeholder="1209"
+                placeholder="10001"
               />
             </div>
             <div className="flex flex-col gap-1.5">
@@ -398,7 +398,7 @@ export function OwnerSettings({
                 id="settings-org-country"
                 value={country}
                 onChange={(e) => setCountry(e.target.value)}
-                placeholder="Bangladesh"
+                placeholder="United States"
               />
             </div>
           </div>
@@ -443,7 +443,7 @@ export function OwnerSettings({
                 id="settings-org-tz"
                 value={timezone}
                 onChange={(e) => setTimezone(e.target.value)}
-                placeholder="Asia/Dhaka"
+                placeholder="UTC"
               />
             </div>
 

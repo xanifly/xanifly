@@ -9,9 +9,14 @@ const config: XanixConfig = {
     // Admin apps
     { name: "admin", dir: "root/admin" },
     { name: "admin", dir: "apps" },
-    // User apps
+    // User apps & integrations
     { name: "user", dir: "root/user" },
     { name: "user", dir: "apps", basePath: "/[org]/[branch]" },
+    {
+      name: "user",
+      dir: "integrations",
+      basePath: "/[org]/[branch]/settings/integrations",
+    },
   ],
   cache: {
     storage: { name: "memory" },

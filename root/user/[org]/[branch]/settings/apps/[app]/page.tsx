@@ -30,7 +30,7 @@ import {
 } from "@/components/ui/empty";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Auth } from "@/auth/session";
-import { BUSINESS_TYPES } from "@/config/businessApps";
+import { getBusinessTypeDefinition } from "@/config/businessApps";
 import { useUserBranchWorkspace } from "@/hooks";
 import { getRegisteredApps } from "@/lib/appRegistry";
 import { orgBranchHref } from "@/lib/utils";
@@ -338,7 +338,7 @@ export default function AppDetailPage() {
                 {item.businessTypes && item.businessTypes.length > 0 ? (
                   item.businessTypes.map((bt) => (
                     <Badge key={bt} variant="outline">
-                      {BUSINESS_TYPES[bt]?.label ?? bt}
+                      {getBusinessTypeDefinition(bt)?.label ?? bt}
                     </Badge>
                   ))
                 ) : (

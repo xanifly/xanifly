@@ -1,5 +1,6 @@
 import type { SVGProps } from "react";
 import {
+  Banknote,
   Globe,
   Mail,
   MessageSquareText,
@@ -224,17 +225,123 @@ export function SslCommerzLogo({ className }: LogoProps) {
 
 export function CourierBrandLogo({
   colorClass,
+  label,
   className,
 }: {
   colorClass: string;
+  label?: string;
   className?: string;
 }) {
   return (
     <div
-      className={`flex items-center justify-center rounded-xl text-white ${colorClass} ${className ?? "size-10 shrink-0"}`}
+      className={`flex items-center justify-center rounded-xl font-bold tracking-tight text-white ${colorClass} ${className ?? "size-10 shrink-0"}`}
     >
-      <Truck className="size-5" />
+      {label ? (
+        <span className="text-xs">{label}</span>
+      ) : (
+        <Truck className="size-5" />
+      )}
     </div>
+  );
+}
+
+export function createCourierLogo(colorClass: string, label?: string) {
+  return function CourierLogo({ className }: LogoProps) {
+    return (
+      <CourierBrandLogo
+        colorClass={colorClass}
+        label={label}
+        className={className}
+      />
+    );
+  };
+}
+
+export function NagadLogo({ className }: LogoProps) {
+  return (
+    <SvgIcon className={className}>
+      <rect x="3" y="3" width="34" height="34" rx="9" fill="#F25C19" />
+      <circle cx="20" cy="20" r="8.5" stroke="#FFFFFF" strokeWidth="2.6" />
+      <path d="M16.5 23.5L23.5 16.5" stroke="#FFFFFF" strokeWidth="2.6" strokeLinecap="round" />
+    </SvgIcon>
+  );
+}
+
+export function AamarPayLogo({ className }: LogoProps) {
+  return (
+    <SvgIcon className={className}>
+      <rect x="3" y="3" width="34" height="34" rx="9" fill="#16A34A" />
+      <path
+        d="M20 11L27 28H23.6L22.2 24.4H17.8L16.4 28H13L20 11ZM18.8 21.6H21.2L20 18.2L18.8 21.6Z"
+        fill="#FFFFFF"
+      />
+    </SvgIcon>
+  );
+}
+
+export function CodLogo({ className }: LogoProps) {
+  return (
+    <div
+      className={`flex items-center justify-center rounded-xl bg-emerald-600 text-white ${className ?? "size-10 shrink-0"}`}
+    >
+      <Banknote className="size-5" />
+    </div>
+  );
+}
+
+export function PaypalLogo({ className }: LogoProps) {
+  return (
+    <SvgIcon className={className}>
+      <rect x="3" y="3" width="34" height="34" rx="9" fill="#003087" />
+      <path
+        d="M16.2 11.5H22.4C25.3 11.5 27.1 13.1 26.6 15.9C26.1 19.1 23.8 20.8 20.5 20.8H18.2L17.1 27.5H13.6L16.2 11.5Z"
+        fill="#FFFFFF"
+      />
+      <path
+        d="M19.2 15.2H24.2C26.4 15.2 27.9 16.5 27.5 18.8C27 21.4 25.1 22.8 22.4 22.8H20.3L19.4 28.5H16.5L19.2 15.2Z"
+        fill="#0079C1"
+      />
+    </SvgIcon>
+  );
+}
+
+export function RazorpayLogo({ className }: LogoProps) {
+  return (
+    <SvgIcon className={className}>
+      <rect x="3" y="3" width="34" height="34" rx="9" fill="#072654" />
+      <path d="M21.8 10L16.5 29H12.8L16.7 15.2L21.8 10Z" fill="#3395FF" />
+      <path d="M25.8 14.5L21.2 29H17.8L21.3 17.5L25.8 14.5Z" fill="#FFFFFF" />
+    </SvgIcon>
+  );
+}
+
+export function PaddleLogo({ className }: LogoProps) {
+  return (
+    <SvgIcon className={className}>
+      <rect x="3" y="3" width="34" height="34" rx="9" fill="#18181B" />
+      <path
+        d="M14.5 11H21.2C24.7 11 27 13.1 27 16.2C27 19.4 24.7 21.5 21.2 21.5H18.1V28.5H14.5V11ZM18.1 14.2V18.3H20.9C22.4 18.3 23.4 17.5 23.4 16.25C23.4 15 22.4 14.2 20.9 14.2H18.1Z"
+        fill="#FACC15"
+      />
+    </SvgIcon>
+  );
+}
+
+export function SquareLogo({ className }: LogoProps) {
+  return (
+    <SvgIcon className={className}>
+      <rect x="3" y="3" width="34" height="34" rx="9" fill="#111827" />
+      <rect
+        x="11"
+        y="11"
+        width="18"
+        height="18"
+        rx="4"
+        stroke="#FFFFFF"
+        strokeWidth="2.6"
+      />
+      <rect x="16.5" y="16.5" width="7" height="7" rx="1.5" fill="#FFFFFF" />
+    </SvgIcon>
   );
 }
 

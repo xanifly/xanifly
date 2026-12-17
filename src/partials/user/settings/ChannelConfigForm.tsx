@@ -22,18 +22,16 @@ import {
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import type { WorkspaceBranch } from "@/hooks";
-import type {
-  ChannelDefinition,
-  ConnectedChannelConfig,
-} from "./channelsCatalog";
+import type { ConnectedChannelConfig } from "@/lib/integrationRegistry";
+import type { IntegrationConfig } from "@/types/integration";
 
 type ChannelConfigFormProps = {
-  channel: ChannelDefinition;
+  channel: IntegrationConfig;
   existing: ConnectedChannelConfig | null;
   branches: WorkspaceBranch[];
   defaultBranchId: string;
-  onSave: (entry: ConnectedChannelConfig) => void;
-  onDisconnect: (channelId: string) => void;
+  onSave: (entry: ConnectedChannelConfig) => void | Promise<void>;
+  onDisconnect: (channelId: string) => void | Promise<void>;
 };
 
 const pbxSchema = xv.object({
@@ -91,12 +89,10 @@ export function ChannelConfigForm({
     branches.find((b) => String(b.id) === branchId)?.name ?? "Main Branch";
 
   const identifierLabel =
-    channel.id === "whatsapp" || channel.id === "whatsapp_calling"
+    channel.id === "whatsapp"
       ? "Phone Number / WhatsApp ID"
-      : channel.id === "messenger"
-        ? "Facebook Page ID or Messenger Link"
-        : channel.id === "facebook"
-          ? "Facebook Page ID or URL"
+      : channel.id === "facebook"
+        ? "Facebook Page ID or URL"
           : channel.id === "instagram"
             ? "Instagram Handle (@username)"
             : channel.id === "tiktok"
@@ -118,7 +114,7 @@ export function ChannelConfigForm({
           ? "Widget Title (optional)"
           : "Access Token / Secret";
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
     setBusy(true);
@@ -132,7 +128,7 @@ export function ChannelConfigForm({
           password: sipPassword.trim(),
         })!;
 
-        onSave({
+        await onSave({
           channelId: channel.id,
           label: parsed.label,
           identifier: callerId.trim()
@@ -156,7 +152,7 @@ export function ChannelConfigForm({
           identifier: identifier.trim(),
         })!;
 
-        onSave({
+        await onSave({
           channelId: channel.id,
           label: parsed.label,
           identifier: parsed.identifier,
@@ -299,7 +295,7 @@ export function ChannelConfigForm({
                     id="pbx-did"
                     value={callerId}
                     onChange={(e) => setCallerId(e.target.value)}
-                    placeholder="+8809612345678"
+                    placeholder="+1 555 010 0199"
                   />
                 </div>
               </div>
@@ -367,8 +363,23 @@ export function ChannelConfigForm({
               type="button"
               variant="ghost"
               size="sm"
+              disabled={busy}
               className="text-destructive hover:text-destructive"
-              onClick={() => onDisconnect(channel.id)}
+              onClick={async () => {
+                setError(null);
+                setBusy(true);
+                try {
+                  await onDisconnect(channel.id);
+                } catch (err) {
+                  setError(
+                    err instanceof Error
+                      ? err.message
+                      : "Could not disconnect channel",
+                  );
+                } finally {
+                  setBusy(false);
+                }
+              }}
             >
               <Trash2 data-icon="inline-start" />
               Disconnect

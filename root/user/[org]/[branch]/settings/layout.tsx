@@ -3,19 +3,26 @@ import {
   Activity,
   Bot,
   Building2,
+  CreditCard,
   GitBranch,
   LayoutGrid,
-  Plug,
   Radio,
+  Truck,
   Users,
 } from "lucide-react";
 import { cn } from "cn";
-import { navigate, pathname } from "xanix";
+import { navigate, pathname, searchParams } from "xanix";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useUserBranchWorkspace } from "@/hooks";
+import {
+  findIntegration,
+  integrationsCatalogHref,
+  normalizeIntegrationType,
+} from "@/lib/integrationRegistry";
 import { orgBranchHref } from "@/lib/utils";
 import { SettingsLayoutSkeleton } from "@/skeleton/user/settings/SettingsLayoutSkeleton";
+import type { IntegrationCategory } from "@/types/integration";
 
 export default function OrganizationSettingsLayout({
   children,
@@ -24,6 +31,7 @@ export default function OrganizationSettingsLayout({
 }) {
   const workspace = useUserBranchWorkspace();
   const currentPath = pathname();
+  const queryParams = searchParams();
 
   const baseHref = workspace
     ? `${orgBranchHref(workspace.org.oid, workspace.branch.bid)}/settings`
@@ -32,6 +40,19 @@ export default function OrganizationSettingsLayout({
   const isExactSettingsRoot = baseHref
     ? currentPath.is(baseHref, { exact: true })
     : true;
+  const isIntegrationsRoot =
+    currentPath.segments[2] === "settings" &&
+    currentPath.segments[3] === "integrations" &&
+    !currentPath.segments[4];
+  const activeIntegrationType = isIntegrationsRoot
+    ? (normalizeIntegrationType(queryParams.get("type")) ?? "channel")
+    : null;
+  const activeIntegration =
+    currentPath.segments[2] === "settings" &&
+    currentPath.segments[3] === "integrations" &&
+    currentPath.segments[4]
+      ? findIntegration(currentPath.segments[4])
+      : undefined;
 
   useEffect(() => {
     if (workspace && !isOwner && !isExactSettingsRoot && baseHref) {
@@ -43,9 +64,19 @@ export default function OrganizationSettingsLayout({
     return <SettingsLayoutSkeleton segments={currentPath.segments} />;
   }
 
-  const { org } = workspace;
+  const { org, branch } = workspace;
 
-  const navGroups = [
+  const rawNavGroups: Array<{
+    label: string;
+    items: Array<{
+      label: string;
+      href: string;
+      icon: typeof Building2;
+      exact: boolean;
+      ownerOnly: boolean;
+      integrationCategory?: IntegrationCategory;
+    }>;
+  }> = [
     {
       label: "General",
       items: [
@@ -73,7 +104,7 @@ export default function OrganizationSettingsLayout({
       ],
     },
     {
-      label: "Extensions",
+      label: "Integrations",
       items: [
         {
           label: "Apps",
@@ -84,17 +115,31 @@ export default function OrganizationSettingsLayout({
         },
         {
           label: "Channels",
-          href: `${baseHref}/channels`,
+          href: integrationsCatalogHref(org.oid, branch.bid, "channel"),
           icon: Radio,
           exact: false,
           ownerOnly: true,
+          integrationCategory: "channel",
         },
         {
-          label: "Integrations",
-          href: `${baseHref}/integrations`,
-          icon: Plug,
+          label: "Payment Gateways",
+          href: integrationsCatalogHref(
+            org.oid,
+            branch.bid,
+            "payment-gateway",
+          ),
+          icon: CreditCard,
           exact: false,
           ownerOnly: true,
+          integrationCategory: "payment-gateway",
+        },
+        {
+          label: "Couriers",
+          href: integrationsCatalogHref(org.oid, branch.bid, "courier"),
+          icon: Truck,
+          exact: false,
+          ownerOnly: true,
+          integrationCategory: "courier",
         },
       ],
     },
@@ -122,7 +167,9 @@ export default function OrganizationSettingsLayout({
         },
       ],
     },
-  ]
+  ];
+
+  const navGroups = rawNavGroups
     .map((group) => ({
       ...group,
       items: group.items.filter((item) => !item.ownerOnly || org.isOwner),
@@ -143,9 +190,13 @@ export default function OrganizationSettingsLayout({
                   <nav className="flex flex-row gap-1 overflow-x-auto no-scrollbar md:flex-col md:overflow-visible">
                     {group.items.map((item) => {
                       const Icon = item.icon;
-                      const active = currentPath.is(item.href, {
-                        exact: item.exact,
-                      });
+                      const active = item.integrationCategory
+                        ? activeIntegrationType === item.integrationCategory ||
+                          activeIntegration?.category ===
+                            item.integrationCategory
+                        : currentPath.is(item.href, {
+                            exact: item.exact,
+                          });
                       return (
                         <Button
                           key={item.href}

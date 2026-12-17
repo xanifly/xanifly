@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import {
   getRequiredAppIdsForBusinessType,
+  resolveBusinessTypeKey,
   type BusinessTypeKey,
 } from "@/config/businessApps";
 import type { RegisteredAppEntry } from "@/lib/appRegistry";
@@ -40,7 +41,16 @@ const EXTRA_APP_CATALOG: Array<Omit<CatalogAppItem, "live">> = [
     description: "Customer directory, leads, and follow-up pipelines.",
     icon: Contact,
     color: "#ec4899",
-    businessTypes: ["wholesale", "ecommerce", "agency"],
+    businessTypes: [
+      "retail_ecommerce",
+      "fashion_lifestyle",
+      "electronics_tech",
+      "home_living",
+      "wholesale_distribution",
+      "professional_services",
+      "travel_hospitality",
+      "construction_real_estate",
+    ],
     onUninstall: {
       message:
         "Uninstalling CRM will permanently delete all leads, pipelines, and follow-up notes.",
@@ -61,11 +71,16 @@ const EXTRA_APP_CATALOG: Array<Omit<CatalogAppItem, "live">> = [
     icon: ClipboardList,
     color: "#f59e0b",
     businessTypes: [
-      "retail_store",
-      "wholesale",
-      "restaurant",
-      "pharmacy",
-      "manufacturing",
+      "retail_ecommerce",
+      "fashion_lifestyle",
+      "electronics_tech",
+      "home_living",
+      "wholesale_distribution",
+      "food_beverage",
+      "health_beauty",
+      "manufacturing_production",
+      "construction_real_estate",
+      "agriculture_farming",
     ],
     onUninstall: {
       message:
@@ -86,7 +101,16 @@ const EXTRA_APP_CATALOG: Array<Omit<CatalogAppItem, "live">> = [
     description: "General ledger, journals, P&L, and balance sheets.",
     icon: Landmark,
     color: "#8b5cf6",
-    businessTypes: ["wholesale", "agency", "manufacturing"],
+    businessTypes: [
+      "retail_ecommerce",
+      "wholesale_distribution",
+      "manufacturing_production",
+      "professional_services",
+      "construction_real_estate",
+      "transportation_logistics",
+      "travel_hospitality",
+      "other",
+    ],
     onUninstall: {
       message:
         "Uninstalling Accounting will permanently remove chart of accounts, journal entries, and ledger balances.",
@@ -106,7 +130,17 @@ const EXTRA_APP_CATALOG: Array<Omit<CatalogAppItem, "live">> = [
     description: "Staff attendance, shifts, leave, and payroll.",
     icon: UserCheck,
     color: "#d946ef",
-    businessTypes: ["salon_spa", "clinic", "education"],
+    businessTypes: [
+      "retail_ecommerce",
+      "food_beverage",
+      "health_beauty",
+      "manufacturing_production",
+      "professional_services",
+      "education_training",
+      "travel_hospitality",
+      "construction_real_estate",
+      "transportation_logistics",
+    ],
     onUninstall: {
       message:
         "Uninstalling HRM & Payroll will permanently remove staff attendance logs, leave balances, and payroll runs.",
@@ -126,7 +160,13 @@ const EXTRA_APP_CATALOG: Array<Omit<CatalogAppItem, "live">> = [
     description: "Appointments, reservations, and calendar scheduling.",
     icon: CalendarClock,
     color: "#3b82f6",
-    businessTypes: ["salon_spa", "clinic", "education"],
+    businessTypes: [
+      "health_beauty",
+      "travel_hospitality",
+      "professional_services",
+      "education_training",
+      "food_beverage",
+    ],
     onUninstall: {
       message:
         "Uninstalling Bookings will permanently delete all scheduled appointments and reservation history.",
@@ -146,7 +186,14 @@ const EXTRA_APP_CATALOG: Array<Omit<CatalogAppItem, "live">> = [
     description: "Service catalog, durations, and assigned specialists.",
     icon: Briefcase,
     color: "#9333ea",
-    businessTypes: ["salon_spa", "agency", "clinic", "education"],
+    businessTypes: [
+      "health_beauty",
+      "professional_services",
+      "education_training",
+      "travel_hospitality",
+      "electronics_tech",
+      "construction_real_estate",
+    ],
     onUninstall: {
       message:
         "Uninstalling Services will permanently delete your service menu, rates, and specialist assignments.",
@@ -166,7 +213,12 @@ const EXTRA_APP_CATALOG: Array<Omit<CatalogAppItem, "live">> = [
     description: "Client projects, milestones, tasks, and time tracking.",
     icon: FolderKanban,
     color: "#84cc16",
-    businessTypes: ["agency"],
+    businessTypes: [
+      "professional_services",
+      "construction_real_estate",
+      "manufacturing_production",
+      "electronics_tech",
+    ],
     onUninstall: {
       message:
         "Uninstalling Projects will permanently delete project boards, milestones, tasks, and time logs.",
@@ -186,12 +238,13 @@ export function getRequiredAppSet(
   businessType: string,
   registeredApps: readonly RegisteredAppEntry[],
 ): Set<string> {
+  const resolvedType = resolveBusinessTypeKey(businessType);
   const ids = new Set<string>(getRequiredAppIdsForBusinessType(businessType));
   for (const app of registeredApps) {
     if (
       app.required &&
       (!app.businessTypes ||
-        app.businessTypes.includes(businessType as BusinessTypeKey))
+        (resolvedType !== undefined && app.businessTypes.includes(resolvedType)))
     ) {
       ids.add(app.id);
     }
@@ -250,13 +303,14 @@ export function buildOrgAppCatalog({
     }
   }
 
+  const resolvedType = resolveBusinessTypeKey(businessType);
+
   return Array.from(byId.values())
     .filter((item) => {
       const isRequired = requiredSet.has(item.id);
       const isEnabled = isRequired || installedApps.includes(item.id);
       const isRelated = Boolean(
-        businessType &&
-          item.businessTypes?.includes(businessType as BusinessTypeKey),
+        resolvedType && item.businessTypes?.includes(resolvedType),
       );
       return isRequired || isRelated || isEnabled;
     })

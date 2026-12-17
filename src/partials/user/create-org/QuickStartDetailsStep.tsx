@@ -159,7 +159,7 @@ export function QuickStartDetailsStep({
                 <Label htmlFor="qs-org-phone">Business phone</Label>
                 <Input
                   id="qs-org-phone"
-                  placeholder="+8801..."
+                  placeholder="+1 555 019 2834"
                   value={values.phone}
                   onChange={(e) => onChange("phone", e.target.value)}
                 />
@@ -170,7 +170,7 @@ export function QuickStartDetailsStep({
               <Label htmlFor="qs-org-address">Street address</Label>
               <Input
                 id="qs-org-address"
-                placeholder="House 12, Road 4, Dhanmondi"
+                placeholder="123 Market Street, Suite 400"
                 value={values.address}
                 onChange={(e) => onChange("address", e.target.value)}
               />
@@ -181,7 +181,7 @@ export function QuickStartDetailsStep({
                 <Label htmlFor="qs-org-state">State</Label>
                 <Input
                   id="qs-org-state"
-                  placeholder="Dhaka"
+                  placeholder="California"
                   value={values.state}
                   onChange={(e) => onChange("state", e.target.value)}
                 />
@@ -191,7 +191,7 @@ export function QuickStartDetailsStep({
                 <Label htmlFor="qs-org-country">Country</Label>
                 <Input
                   id="qs-org-country"
-                  placeholder="Bangladesh"
+                  placeholder="United States"
                   value={values.country}
                   onChange={(e) => onChange("country", e.target.value)}
                 />

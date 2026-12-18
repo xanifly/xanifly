@@ -46,6 +46,7 @@ export type SectionSidebarLayoutProps = {
     label: string;
     onClick: () => void;
   };
+  disableScroll?: boolean;
   scrollContainerClassName?: string;
   contentClassName?: string;
   children: ReactNode;
@@ -121,6 +122,7 @@ export function SectionSidebarLayout({
   defaultTitle = "Overview",
   defaultDescription,
   backAction,
+  disableScroll = false,
   scrollContainerClassName = "p-4 md:p-6",
   contentClassName = "flex w-full flex-col gap-6",
   children,
@@ -262,11 +264,17 @@ export function SectionSidebarLayout({
       )}
 
       <SectionActionsContext.Provider value={mobileActionsHost}>
-        <ScrollArea className="min-h-0 min-w-0 flex-1">
-          <div className={cn("min-w-0", scrollContainerClassName)}>
-            <div className={cn("min-w-0", contentClassName)}>{children}</div>
+        {disableScroll ? (
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+            {children}
           </div>
-        </ScrollArea>
+        ) : (
+          <ScrollArea className="min-h-0 min-w-0 flex-1">
+            <div className={cn("min-w-0", scrollContainerClassName)}>
+              <div className={cn("min-w-0", contentClassName)}>{children}</div>
+            </div>
+          </ScrollArea>
+        )}
       </SectionActionsContext.Provider>
     </div>
   );

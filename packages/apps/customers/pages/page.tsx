@@ -1,15 +1,16 @@
 import { useMemo, useRef, useState } from "react";
 import {
-  AlertTriangle,
   ArrowRight,
+  Award,
   CheckCircle2,
-  Clock,
+  CreditCard,
   MapPin,
   MessageCircle,
   Phone,
   Plus,
-  ShieldAlert,
+  TrendingUp,
   Users,
+  Wallet,
 } from "lucide-react";
 import { navigate } from "xanix";
 import { useSync } from "xansync";
@@ -24,6 +25,7 @@ import {
   CardContent,
   CardDescription,
   CardHeader,
+  CardSparkline,
   CardTitle,
   CartesianGrid,
   ChartContainer,
@@ -87,6 +89,21 @@ const SEGMENT_VALUE_CONFIG = {
 } satisfies ChartConfig;
 
 type DirectoryTab = "spenders" | "credit_alerts" | "inactive" | "recent";
+
+function buildBuckets(values: number[], size = 8): number[] {
+  if (values.length === 0) return [0, 0, 0, 0, 0, 0, 0, 0];
+  if (values.length <= size) return values;
+  const out: number[] = [];
+  const step = values.length / size;
+  for (let i = 0; i < size; i++) {
+    const start = Math.floor(i * step);
+    const end = Math.max(start + 1, Math.floor((i + 1) * step));
+    const slice = values.slice(start, end);
+    const sum = slice.reduce((acc, v) => acc + v, 0);
+    out.push(Number(sum.toFixed(2)));
+  }
+  return out;
+}
 
 function getInitials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -237,6 +254,21 @@ export default function CustomersOverviewPage() {
     };
   }, [scopedCustomers]);
 
+  const sparklines = useMemo(() => {
+    const ordered = [...scopedCustomers].sort((a, b) => a.id - b.id);
+    let runningCount = 0;
+    const growthSeries = ordered.map(() => ++runningCount);
+    return {
+      growth: buildBuckets(growthSeries),
+      dues: buildBuckets(ordered.map((c) => Math.max(0, c.dueBalance))),
+      credit: buildBuckets(
+        ordered.map((c) => (c.dueBalance < 0 ? Math.abs(c.dueBalance) : 0)),
+      ),
+      spent: buildBuckets(ordered.map((c) => c.totalSpent)),
+      points: buildBuckets(ordered.map((c) => c.loyaltyPoints)),
+    };
+  }, [scopedCustomers]);
+
   const segmentBarData = useMemo(() => {
     const map = new Map<
       "retail" | "wholesale" | "vip",
@@ -375,148 +407,162 @@ export default function CustomersOverviewPage() {
         </Empty>
       ) : (
         <>
-          {/* Band 1: Unified Metrics Strip (2/3) + Attention Queue (1/3) */}
-          <div className="grid gap-4 lg:grid-cols-3">
-            <Card className="lg:col-span-2">
-              <CardHeader className="flex flex-row items-center justify-between pb-3">
-                <div>
-                  <CardTitle className="text-sm font-medium">
-                    Account Summary
-                  </CardTitle>
-                  <CardDescription>
-                    {stats.collectionRatio.toFixed(0)}% of lifetime sales collected
-                    {stats.totalStoreCredit > 0
-                      ? ` · ${formatMoney(stats.totalStoreCredit, currency)} store credit held`
-                      : ""}
-                  </CardDescription>
-                </div>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  className="h-7 gap-1 px-2 text-xs text-muted-foreground"
-                  onClick={() => navigate(ledgerHref)}
-                >
-                  Ledger
-                  <ArrowRight className="size-3" />
-                </Button>
+          {/* Band 1: 5 Inventory-style KPI Cards with Sparklines */}
+          <div className="grid grid-cols-2 gap-3 sm:gap-3.5 lg:grid-cols-5">
+            <Card className="relative gap-1.5 pb-6 [--card-spacing:--spacing(3.5)] sm:gap-2 sm:pb-7 sm:[--card-spacing:--spacing(5)]">
+              <CardHeader className="relative z-10 flex flex-row items-center justify-between gap-2 pb-1">
+                <CardTitle className="text-xs font-medium text-muted-foreground">
+                  Total Customers
+                </CardTitle>
+                <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-sky-500/12 text-sky-600 dark:text-sky-400 sm:size-8">
+                  <Users className="size-3.5 sm:size-4" />
+                </span>
               </CardHeader>
-              <CardContent className="grid grid-cols-2 gap-4 sm:grid-cols-4 sm:divide-x">
-                <div className="flex flex-col gap-1 sm:pr-3">
-                  <span className="text-xs text-muted-foreground">
-                    Customers
-                  </span>
-                  {isLoading ? (
-                    <Skeleton className="h-7 w-14" />
-                  ) : (
-                    <span className="font-mono text-2xl font-semibold tracking-tight">
-                      {stats.totalCustomers}
-                    </span>
-                  )}
-                  <span className="text-[11px] text-muted-foreground">
-                    {stats.activeCount} active
-                  </span>
-                </div>
-
-                <div className="flex flex-col gap-1 sm:px-4">
-                  <span className="text-xs text-muted-foreground">
-                    Receivable Due
-                  </span>
-                  {isLoading ? (
-                    <Skeleton className="h-7 w-24" />
-                  ) : (
-                    <span className="font-mono text-xl font-semibold tracking-tight text-destructive sm:text-2xl">
-                      {formatMoney(stats.totalDue, currency)}
-                    </span>
-                  )}
-                  <span className="text-[11px] text-muted-foreground">
-                    {stats.debtors.length} debtor
-                    {stats.debtors.length === 1 ? "" : "s"}
-                  </span>
-                </div>
-
-                <div className="flex flex-col gap-1 sm:px-4">
-                  <span className="text-xs text-muted-foreground">
-                    Lifetime Sales
-                  </span>
-                  {isLoading ? (
-                    <Skeleton className="h-7 w-24" />
-                  ) : (
-                    <span className="font-mono text-xl font-semibold tracking-tight sm:text-2xl">
-                      {formatMoney(stats.totalSpent, currency)}
-                    </span>
-                  )}
-                  <span className="text-[11px] text-muted-foreground">
-                    {stats.totalOrders} orders
-                  </span>
-                </div>
-
-                <div className="flex flex-col gap-1 sm:pl-4">
-                  <span className="text-xs text-muted-foreground">
-                    Loyalty Points
-                  </span>
-                  {isLoading ? (
-                    <Skeleton className="h-7 w-16" />
-                  ) : (
-                    <span className="font-mono text-2xl font-semibold tracking-tight">
-                      {stats.totalPoints}
-                    </span>
-                  )}
-                  <span className="text-[11px] text-muted-foreground">
-                    Reward pts
-                  </span>
-                </div>
+              <CardContent className="relative z-10">
+                {isLoading ? (
+                  <Skeleton className="h-6 w-14 sm:h-7 sm:w-16" />
+                ) : (
+                  <div className="font-mono text-base font-semibold tracking-tight sm:text-xl">
+                    {stats.totalCustomers}
+                  </div>
+                )}
+                <p className="mt-1 text-[11px] leading-snug text-muted-foreground sm:text-xs">
+                  {stats.activeCount} active · {stats.blockedCount} blocked
+                </p>
               </CardContent>
+              {!isLoading && (
+                <CardSparkline values={sparklines.growth} color="var(--chart-1)" />
+              )}
             </Card>
 
-            <Card className="gap-0 pb-2">
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-medium">
-                  Needs Action
+            <Card
+              role="button"
+              tabIndex={0}
+              onClick={() => jumpToTab("credit_alerts")}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  jumpToTab("credit_alerts");
+                }
+              }}
+              className="relative cursor-pointer gap-1.5 pb-6 [--card-spacing:--spacing(3.5)] transition-colors hover:ring-foreground/15 sm:gap-2 sm:pb-7 sm:[--card-spacing:--spacing(5)]"
+            >
+              <CardHeader className="relative z-10 flex flex-row items-center justify-between gap-2 pb-1">
+                <CardTitle className="text-xs font-medium text-muted-foreground">
+                  Receivable Due
                 </CardTitle>
-                <CardDescription>Quick owner checklist</CardDescription>
+                <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-rose-500/12 text-rose-600 dark:text-rose-400 sm:size-8">
+                  <Wallet className="size-3.5 sm:size-4" />
+                </span>
               </CardHeader>
-              <CardContent className="divide-y px-5">
-                <button
-                  type="button"
-                  onClick={() => jumpToTab("credit_alerts")}
-                  className="flex w-full items-center justify-between py-2.5 text-left transition-colors hover:text-foreground"
-                >
-                  <span className="flex items-center gap-2 text-xs text-muted-foreground">
-                    <ShieldAlert className="size-3.5 text-rose-500" />
-                    Credit limit alerts
-                  </span>
-                  <span className="font-mono text-sm font-semibold">
-                    {stats.creditAlerts.length}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => navigate(listHref)}
-                  className="flex w-full items-center justify-between py-2.5 text-left transition-colors hover:text-foreground"
-                >
-                  <span className="flex items-center gap-2 text-xs text-muted-foreground">
-                    <AlertTriangle className="size-3.5 text-amber-500" />
-                    Blocked accounts
-                  </span>
-                  <span className="font-mono text-sm font-semibold">
-                    {stats.blockedCount}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => jumpToTab("inactive")}
-                  className="flex w-full items-center justify-between py-2.5 text-left transition-colors hover:text-foreground"
-                >
-                  <span className="flex items-center gap-2 text-xs text-muted-foreground">
-                    <Clock className="size-3.5 text-sky-500" />
-                    30d+ follow-up
-                  </span>
-                  <span className="font-mono text-sm font-semibold">
-                    {stats.inactiveList.length}
-                  </span>
-                </button>
+              <CardContent className="relative z-10">
+                {isLoading ? (
+                  <Skeleton className="h-6 w-20 sm:h-7 sm:w-24" />
+                ) : (
+                  <div className="font-mono text-base font-semibold tracking-tight sm:text-xl">
+                    {formatMoney(stats.totalDue, currency)}
+                  </div>
+                )}
+                <p className="mt-1 text-[11px] leading-snug text-muted-foreground sm:text-xs">
+                  {stats.debtors.length} debtor
+                  {stats.debtors.length === 1 ? "" : "s"} ·{" "}
+                  {stats.creditAlerts.length} alert
+                  {stats.creditAlerts.length === 1 ? "" : "s"}
+                </p>
               </CardContent>
+              {!isLoading && (
+                <CardSparkline values={sparklines.dues} color="var(--chart-5)" />
+              )}
+            </Card>
+
+            <Card className="relative gap-1.5 pb-6 [--card-spacing:--spacing(3.5)] sm:gap-2 sm:pb-7 sm:[--card-spacing:--spacing(5)]">
+              <CardHeader className="relative z-10 flex flex-row items-center justify-between gap-2 pb-1">
+                <CardTitle className="text-xs font-medium text-muted-foreground">
+                  Store Credit
+                </CardTitle>
+                <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 sm:size-8">
+                  <CreditCard className="size-3.5 sm:size-4" />
+                </span>
+              </CardHeader>
+              <CardContent className="relative z-10">
+                {isLoading ? (
+                  <Skeleton className="h-6 w-20 sm:h-7 sm:w-24" />
+                ) : (
+                  <div className="font-mono text-base font-semibold tracking-tight sm:text-xl">
+                    {formatMoney(stats.totalStoreCredit, currency)}
+                  </div>
+                )}
+                <p className="mt-1 text-[11px] leading-snug text-muted-foreground sm:text-xs">
+                  Advance deposits held
+                </p>
+              </CardContent>
+              {!isLoading && (
+                <CardSparkline values={sparklines.credit} color="var(--chart-2)" />
+              )}
+            </Card>
+
+            <Card className="relative gap-1.5 pb-6 [--card-spacing:--spacing(3.5)] sm:gap-2 sm:pb-7 sm:[--card-spacing:--spacing(5)]">
+              <CardHeader className="relative z-10 flex flex-row items-center justify-between gap-2 pb-1">
+                <CardTitle className="text-xs font-medium text-muted-foreground">
+                  Lifetime Sales
+                </CardTitle>
+                <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-violet-500/12 text-violet-600 dark:text-violet-400 sm:size-8">
+                  <TrendingUp className="size-3.5 sm:size-4" />
+                </span>
+              </CardHeader>
+              <CardContent className="relative z-10">
+                {isLoading ? (
+                  <Skeleton className="h-6 w-20 sm:h-7 sm:w-24" />
+                ) : (
+                  <div className="font-mono text-base font-semibold tracking-tight sm:text-xl">
+                    {formatMoney(stats.totalSpent, currency)}
+                  </div>
+                )}
+                <p className="mt-1 text-[11px] leading-snug text-muted-foreground sm:text-xs">
+                  {stats.collectionRatio.toFixed(0)}% collected ·{" "}
+                  {stats.totalOrders} orders
+                </p>
+              </CardContent>
+              {!isLoading && (
+                <CardSparkline values={sparklines.spent} color="var(--chart-4)" />
+              )}
+            </Card>
+
+            <Card
+              role="button"
+              tabIndex={0}
+              onClick={() => navigate(ledgerHref)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  navigate(ledgerHref);
+                }
+              }}
+              className="relative col-span-2 cursor-pointer gap-1.5 pb-6 [--card-spacing:--spacing(3.5)] transition-colors hover:ring-foreground/15 sm:gap-2 sm:pb-7 sm:[--card-spacing:--spacing(5)] lg:col-span-1"
+            >
+              <CardHeader className="relative z-10 flex flex-row items-center justify-between gap-2 pb-1">
+                <CardTitle className="text-xs font-medium text-muted-foreground">
+                  Loyalty Points
+                </CardTitle>
+                <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-amber-500/12 text-amber-600 dark:text-amber-400 sm:size-8">
+                  <Award className="size-3.5 sm:size-4" />
+                </span>
+              </CardHeader>
+              <CardContent className="relative z-10">
+                {isLoading ? (
+                  <Skeleton className="h-6 w-16 sm:h-7 sm:w-20" />
+                ) : (
+                  <div className="font-mono text-base font-semibold tracking-tight sm:text-xl">
+                    {stats.totalPoints}
+                  </div>
+                )}
+                <p className="mt-1 text-[11px] leading-snug text-muted-foreground sm:text-xs">
+                  {stats.inactiveList.length} follow-up needed
+                </p>
+              </CardContent>
+              {!isLoading && (
+                <CardSparkline values={sparklines.points} color="var(--chart-3)" />
+              )}
             </Card>
           </div>
 

@@ -1,0 +1,746 @@
+import { extractRelationId } from "xanos";
+import { BranchModel } from "xanos/db";
+import { CustomerLedgerModel, CustomerModel } from "@xanos/customers/db";
+import {
+  InventoryMovementModel,
+  InventoryStockModel,
+} from "@xanos/inventory/db";
+import {
+  ProductCategoryModel,
+  ProductModel,
+  ProductUnitModel,
+  ProductVariantModel,
+} from "@xanos/products/db";
+import {
+  OrderItemModel,
+  OrderModel,
+  type OrderPaymentMethod,
+  type OrderSource,
+  type OrderStatus,
+} from "../db";
+import {
+  computePaymentStatus,
+  generateOrderNumber,
+  mapOrderItemRow,
+  mapOrderRow,
+  unwrapMutationRow,
+  type OrderCatalogItem,
+  type OrderCustomerOption,
+  type OrderItemRow,
+  type OrderRow,
+} from "./orderUtils";
+
+export type OrderMetaBundle = {
+  branches: { id: number; name: string }[];
+  items: OrderCatalogItem[];
+  customers: OrderCustomerOption[];
+};
+
+export const EMPTY_ORDER_META: OrderMetaBundle = {
+  branches: [],
+  items: [],
+  customers: [],
+};
+
+export async function fetchOrderMeta(
+  orgId: number,
+  branchId?: number,
+): Promise<OrderMetaBundle> {
+  if (!orgId) return EMPTY_ORDER_META;
+
+  const [branchesRaw, productsRaw, variantsRaw, catsRaw, unitsRaw, stocksRaw, customersRaw] =
+    await Promise.all([
+      BranchModel.find({
+        where: { organization: orgId },
+        order: { id: "asc" },
+      }),
+      ProductModel.find({
+        where: { organization: orgId, status: "active" },
+        order: { name: "asc" },
+      }),
+      ProductVariantModel.find({
+        where: { organization: orgId, status: "active" },
+        order: { sortOrder: "asc", id: "asc" },
+      }),
+      ProductCategoryModel.find({
+        where: { organization: orgId },
+      }),
+      ProductUnitModel.find({
+        where: { organization: orgId },
+      }),
+      InventoryStockModel.find({
+        where: branchId
+          ? { organization: orgId, branch: branchId }
+          : { organization: orgId },
+      }),
+      CustomerModel.find({
+        where: { organization: orgId },
+        order: { name: "asc" },
+      }),
+    ]);
+
+  const catMap = new Map<number, string>();
+  for (const c of catsRaw) catMap.set(Number(c.id), String(c.name ?? ""));
+
+  const unitMap = new Map<number, string>();
+  for (const u of unitsRaw) unitMap.set(Number(u.id), String(u.shortName ?? "pcs"));
+
+  const stockMap = new Map<number, number>();
+  for (const s of stocksRaw) {
+    const vId = extractRelationId(s.variant);
+    if (!vId) continue;
+    const avail = Math.max(0, Number(s.quantity ?? 0) - Number(s.reserved ?? 0));
+    stockMap.set(vId, Number(((stockMap.get(vId) ?? 0) + avail).toFixed(3)));
+  }
+
+  const prodMap = new Map<
+    number,
+    {
+      name: string;
+      hasVariants: boolean;
+      trackInventory: boolean;
+      categoryName: string | null;
+      unitShortName: string;
+      taxRate: number;
+    }
+  >();
+  for (const p of productsRaw) {
+    const cId = p.category ? extractRelationId(p.category) : 0;
+    const uId = p.unit ? extractRelationId(p.unit) : 0;
+    prodMap.set(Number(p.id), {
+      name: String(p.name ?? ""),
+      hasVariants: Boolean(p.hasVariants),
+      trackInventory:
+        p.trackInventory === undefined
+          ? p.productType !== "service"
+          : Boolean(p.trackInventory) && p.productType !== "service",
+      categoryName: cId ? (catMap.get(cId) ?? null) : null,
+      unitShortName: uId ? (unitMap.get(uId) ?? "pcs") : "pcs",
+      taxRate: Number(p.taxRate ?? 0),
+    });
+  }
+
+  const items: OrderCatalogItem[] = [];
+  for (const v of variantsRaw) {
+    const pId = extractRelationId(v.product);
+    const prod = prodMap.get(pId);
+    if (!prod) continue;
+    items.push({
+      productId: pId,
+      variantId: Number(v.id),
+      productName: prod.name,
+      variantTitle: String(v.title ?? "Default"),
+      hasVariants: prod.hasVariants,
+      trackInventory: prod.trackInventory,
+      categoryName: prod.categoryName,
+      unitShortName: prod.unitShortName,
+      sku: v.sku ? String(v.sku) : null,
+      barcode: v.barcode ? String(v.barcode) : null,
+      sellingPrice: Number(v.sellingPrice ?? 0),
+      costPrice: Number(v.costPrice ?? 0),
+      taxRate: prod.taxRate,
+      availableStock: stockMap.get(Number(v.id)) ?? 0,
+    });
+  }
+
+  return {
+    branches: branchesRaw.map((b) => ({
+      id: Number(b.id),
+      name: String(b.name ?? "Branch"),
+    })),
+    items,
+    customers: customersRaw.map((c) => ({
+      id: Number(c.id),
+      name: String(c.name ?? ""),
+      phone: c.phone ? String(c.phone) : null,
+      address: c.address ? String(c.address) : null,
+      city: c.city ? String(c.city) : null,
+      customerType:
+        c.customerType === "wholesale" || c.customerType === "vip"
+          ? c.customerType
+          : "retail",
+      dueBalance: Number(c.dueBalance ?? 0),
+      creditLimit: Number(c.creditLimit ?? 0),
+    })),
+  };
+}
+
+export async function fetchAllOrdersSummary(
+  orgId: number,
+  branchId?: number,
+): Promise<OrderRow[]> {
+  if (!orgId) return [];
+  const where: Record<string, any> = { organization: orgId };
+  if (branchId) where.branch = branchId;
+  const rows = await OrderModel.find({
+    where,
+    order: { id: "desc" },
+    limit: 500,
+  });
+  return rows.map(mapOrderRow);
+}
+
+export type PaginatedOrdersResult = {
+  orders: OrderRow[];
+  total: number;
+  page: number;
+  pages: number;
+};
+
+export const EMPTY_PAGINATED_ORDERS: PaginatedOrdersResult = {
+  orders: [],
+  total: 0,
+  page: 1,
+  pages: 1,
+};
+
+export async function fetchPaginatedOrders({
+  orgId,
+  branchId,
+  page,
+  pageSize,
+  statusTab,
+  sourceFilter,
+  searchQuery,
+}: {
+  orgId: number;
+  branchId?: number;
+  page: number;
+  pageSize: number;
+  statusTab: string;
+  sourceFilter: string;
+  searchQuery: string;
+}): Promise<PaginatedOrdersResult> {
+  if (!orgId) return EMPTY_PAGINATED_ORDERS;
+  const where: Record<string, any> = { organization: orgId };
+  if (branchId) where.branch = branchId;
+  if (statusTab !== "all") where.status = statusTab;
+  if (sourceFilter !== "all") where.source = sourceFilter;
+  const needle = searchQuery.trim();
+  if (needle) {
+    where.OR = [
+      { orderNumber: { contains: needle } },
+      { customerName: { contains: needle } },
+      { customerPhone: { contains: needle } },
+      { trackingCode: { contains: needle } },
+    ];
+  }
+  const paged = await OrderModel.paginate({
+    where,
+    order: { id: "desc" },
+    page,
+    perpage: pageSize,
+  });
+  return {
+    orders: paged.results.map(mapOrderRow),
+    total: paged.total,
+    page: paged.page,
+    pages: paged.pages,
+  };
+}
+
+export async function fetchOrderItems(
+  orgId: number,
+  orderId: number,
+): Promise<OrderItemRow[]> {
+  if (!orgId || !orderId) return [];
+  const rows = await OrderItemModel.find({
+    where: { organization: orgId, order: orderId },
+    order: { id: "asc" },
+  });
+  return rows.map(mapOrderItemRow);
+}
+
+async function applyStockReserve(
+  orgId: number,
+  branchId: number,
+  items: readonly { productId: number | null; variantId: number | null; quantity: number }[],
+  deltaSign: 1 | -1,
+) {
+  for (const it of items) {
+    if (!it.variantId) continue;
+    const stock = await InventoryStockModel.findOne({
+      where: { organization: orgId, branch: branchId, variant: it.variantId },
+    });
+    if (!stock) continue;
+    const nextReserved = Math.max(
+      0,
+      Number((Number(stock.reserved ?? 0) + deltaSign * it.quantity).toFixed(3)),
+    );
+    await InventoryStockModel.update({
+      where: { id: Number(stock.id) },
+      data: { reserved: nextReserved },
+    });
+  }
+}
+
+async function applyStockDeduct(
+  orgId: number,
+  branchId: number,
+  orderId: number,
+  orderNumber: string,
+  items: readonly {
+    productId: number | null;
+    variantId: number | null;
+    quantity: number;
+    unitCost: number;
+  }[],
+  releaseReserved: boolean,
+  userId: number,
+) {
+  for (const it of items) {
+    if (!it.productId || !it.variantId) continue;
+    const stock = await InventoryStockModel.findOne({
+      where: { organization: orgId, branch: branchId, variant: it.variantId },
+    });
+    const before = stock ? Number(stock.quantity ?? 0) : 0;
+    const after = Math.max(0, Number((before - it.quantity).toFixed(3)));
+    const change = Number((after - before).toFixed(3));
+    if (stock) {
+      const nextReserved = releaseReserved
+        ? Math.max(0, Number((Number(stock.reserved ?? 0) - it.quantity).toFixed(3)))
+        : Number(stock.reserved ?? 0);
+      await InventoryStockModel.update({
+        where: { id: Number(stock.id) },
+        data: { quantity: after, reserved: nextReserved },
+      });
+    } else {
+      await InventoryStockModel.create({
+        data: {
+          organization: orgId,
+          branch: branchId,
+          product: it.productId,
+          variant: it.variantId,
+          quantity: 0,
+          reserved: 0,
+          reorderPoint: 5,
+          binLocation: null,
+        },
+      });
+    }
+    if (change !== 0) {
+      await InventoryMovementModel.create({
+        data: {
+          organization: orgId,
+          branch: branchId,
+          product: it.productId,
+          variant: it.variantId,
+          type: "sale",
+          quantityChange: change,
+          quantityBefore: before,
+          quantityAfter: after,
+          unitCost: it.unitCost,
+          reason: `Order ${orderNumber}`,
+          referenceType: "order",
+          referenceId: orderId,
+          createdBy: userId || null,
+        },
+      });
+    }
+  }
+}
+
+async function applyStockRestore(
+  orgId: number,
+  branchId: number,
+  orderId: number,
+  orderNumber: string,
+  items: readonly {
+    productId: number | null;
+    variantId: number | null;
+    quantity: number;
+    unitCost: number;
+  }[],
+  userId: number,
+) {
+  for (const it of items) {
+    if (!it.productId || !it.variantId) continue;
+    const stock = await InventoryStockModel.findOne({
+      where: { organization: orgId, branch: branchId, variant: it.variantId },
+    });
+    if (!stock) continue;
+    const before = Number(stock.quantity ?? 0);
+    const after = Number((before + it.quantity).toFixed(3));
+    await InventoryStockModel.update({
+      where: { id: Number(stock.id) },
+      data: { quantity: after },
+    });
+    await InventoryMovementModel.create({
+      data: {
+        organization: orgId,
+        branch: branchId,
+        product: it.productId,
+        variant: it.variantId,
+        type: "return",
+        quantityChange: it.quantity,
+        quantityBefore: before,
+        quantityAfter: after,
+        unitCost: it.unitCost,
+        reason: `Order Return ${orderNumber}`,
+        referenceType: "order",
+        referenceId: orderId,
+        createdBy: userId || null,
+      },
+    });
+  }
+}
+
+export type CreateOrderLineInput = {
+  item: OrderCatalogItem;
+  quantity: number;
+  unitPrice: number;
+};
+
+export async function createOrder({
+  orgId,
+  branchId,
+  userId,
+  customerId,
+  customerName,
+  customerPhone,
+  shippingAddress,
+  shippingCity,
+  source,
+  status,
+  paymentMethod,
+  paidAmount,
+  discountAmount,
+  shippingFee,
+  courierName,
+  trackingCode,
+  note,
+  lines,
+}: {
+  orgId: number;
+  branchId: number;
+  userId: number;
+  customerId: number | null;
+  customerName: string;
+  customerPhone?: string;
+  shippingAddress?: string;
+  shippingCity?: string;
+  source: OrderSource;
+  status: OrderStatus;
+  paymentMethod: OrderPaymentMethod;
+  paidAmount: number;
+  discountAmount: number;
+  shippingFee: number;
+  courierName?: string;
+  trackingCode?: string;
+  note?: string;
+  lines: readonly CreateOrderLineInput[];
+}): Promise<OrderRow> {
+  if (lines.length === 0) {
+    throw new Error("Add at least one item to create an order.");
+  }
+
+  const orderNumber = generateOrderNumber();
+  const subtotal = Number(
+    lines.reduce((sum, l) => sum + l.unitPrice * l.quantity, 0).toFixed(2),
+  );
+  const safeDiscount = Math.max(0, Math.min(subtotal, Number(discountAmount.toFixed(2))));
+  const safeShipping = Math.max(0, Number(shippingFee.toFixed(2)));
+  const taxAmount = Number(
+    lines
+      .reduce(
+        (sum, l) => sum + ((l.unitPrice * l.quantity) * (l.item.taxRate || 0)) / 100,
+        0,
+      )
+      .toFixed(2),
+  );
+  const grandTotal = Math.max(
+    0,
+    Number((subtotal - safeDiscount + safeShipping + taxAmount).toFixed(2)),
+  );
+  const safePaid = Math.max(0, Math.min(grandTotal, Number(paidAmount.toFixed(2))));
+  const dueAmount = Math.max(0, Number((grandTotal - safePaid).toFixed(2)));
+  const paymentStatus = computePaymentStatus(grandTotal, safePaid);
+  const itemsCount = Math.max(
+    1,
+    Math.round(lines.reduce((sum, l) => sum + l.quantity, 0)),
+  );
+
+  const shouldReserve = status === "confirmed" || status === "processing";
+  const shouldDeduct = status === "shipped" || status === "delivered";
+
+  const created = await OrderModel.create({
+    data: {
+      organization: orgId,
+      branch: branchId,
+      customer: customerId || null,
+      orderNumber,
+      source,
+      customerName: customerName.trim() || "Walk-in Customer",
+      customerPhone: customerPhone?.trim() || null,
+      shippingAddress: shippingAddress?.trim() || null,
+      shippingCity: shippingCity?.trim() || null,
+      subtotal,
+      discountAmount: safeDiscount,
+      shippingFee: safeShipping,
+      taxAmount,
+      grandTotal,
+      paidAmount: safePaid,
+      dueAmount,
+      paymentStatus,
+      paymentMethod,
+      status,
+      courierName: courierName?.trim() || null,
+      trackingCode: trackingCode?.trim() || null,
+      stockReserved: shouldReserve,
+      stockDeducted: shouldDeduct,
+      posSaleId: null,
+      itemsCount,
+      note: note?.trim() || null,
+      createdBy: userId || null,
+    },
+  });
+
+  const orderId = Number(unwrapMutationRow(created)?.id ?? 0);
+  if (!orderId) {
+    throw new Error("Failed to save order.");
+  }
+
+  const itemRefs: {
+    productId: number | null;
+    variantId: number | null;
+    quantity: number;
+    unitCost: number;
+  }[] = [];
+
+  for (const l of lines) {
+    const lineTotal = Number((l.unitPrice * l.quantity).toFixed(2));
+    await OrderItemModel.create({
+      data: {
+        organization: orgId,
+        order: orderId,
+        product: l.item.productId,
+        variant: l.item.variantId,
+        productName: l.item.productName,
+        variantTitle: l.item.hasVariants ? l.item.variantTitle : "Default",
+        sku: l.item.sku,
+        unitShortName: l.item.unitShortName,
+        quantity: Number(l.quantity.toFixed(3)),
+        unitPrice: Number(l.unitPrice.toFixed(2)),
+        unitCost: Number(l.item.costPrice.toFixed(2)),
+        taxRate: Number(l.item.taxRate.toFixed(2)),
+        lineTotal,
+      },
+    });
+    if (l.item.trackInventory) {
+      itemRefs.push({
+        productId: l.item.productId,
+        variantId: l.item.variantId,
+        quantity: l.quantity,
+        unitCost: l.item.costPrice,
+      });
+    }
+  }
+
+  if (shouldReserve && itemRefs.length > 0) {
+    await applyStockReserve(orgId, branchId, itemRefs, 1);
+  } else if (shouldDeduct && itemRefs.length > 0) {
+    await applyStockDeduct(
+      orgId,
+      branchId,
+      orderId,
+      orderNumber,
+      itemRefs,
+      false,
+      userId,
+    );
+  }
+
+  if (customerId) {
+    const cust = await CustomerModel.findById(customerId);
+    if (cust) {
+      const prevDue = Number(cust.dueBalance ?? 0);
+      const nextDue =
+        shouldDeduct && dueAmount > 0
+          ? Number((prevDue + dueAmount).toFixed(2))
+          : prevDue;
+      await CustomerModel.update({
+        where: { id: customerId },
+        data: {
+          dueBalance: nextDue,
+          totalSpent: Number((Number(cust.totalSpent ?? 0) + (shouldDeduct ? grandTotal : 0)).toFixed(2)),
+          ordersCount: Number(cust.ordersCount ?? 0) + 1,
+          lastOrderAt: new Date(),
+        },
+      });
+      if (shouldDeduct && dueAmount > 0) {
+        await CustomerLedgerModel.create({
+          data: {
+            organization: orgId,
+            branch: branchId,
+            customer: customerId,
+            type: "sale_due",
+            amount: dueAmount,
+            dueBefore: prevDue,
+            dueAfter: nextDue,
+            pointsBefore: Number(cust.loyaltyPoints ?? 0),
+            pointsAfter: Number(cust.loyaltyPoints ?? 0),
+            paymentMethod: "adjustment",
+            referenceType: "order",
+            referenceId: orderId,
+            referenceCode: orderNumber,
+            note: `Order due balance`,
+            createdBy: userId || null,
+          },
+        });
+      }
+    }
+  }
+
+  const fresh = await OrderModel.findById(orderId);
+  return mapOrderRow(fresh ?? created);
+}
+
+export async function updateOrderStatus({
+  orgId,
+  order,
+  nextStatus,
+  courierName,
+  trackingCode,
+  paidAmount,
+  note,
+  userId,
+}: {
+  orgId: number;
+  order: OrderRow;
+  nextStatus: OrderStatus;
+  courierName?: string | null;
+  trackingCode?: string | null;
+  paidAmount?: number;
+  note?: string | null;
+  userId: number;
+}): Promise<OrderRow> {
+  const items = await fetchOrderItems(orgId, order.id);
+  let stockReserved = order.stockReserved;
+  let stockDeducted = order.stockDeducted;
+
+  if (nextStatus === "confirmed" || nextStatus === "processing") {
+    if (!stockReserved && !stockDeducted) {
+      await applyStockReserve(orgId, order.branchId, items, 1);
+      stockReserved = true;
+    }
+  } else if (nextStatus === "shipped" || nextStatus === "delivered") {
+    if (!stockDeducted) {
+      await applyStockDeduct(
+        orgId,
+        order.branchId,
+        order.id,
+        order.orderNumber,
+        items,
+        stockReserved,
+        userId,
+      );
+      stockReserved = false;
+      stockDeducted = true;
+    }
+  } else if (nextStatus === "cancelled" || nextStatus === "returned") {
+    if (stockReserved && !stockDeducted) {
+      await applyStockReserve(orgId, order.branchId, items, -1);
+      stockReserved = false;
+    } else if (stockDeducted) {
+      await applyStockRestore(
+        orgId,
+        order.branchId,
+        order.id,
+        order.orderNumber,
+        items,
+        userId,
+      );
+      stockDeducted = false;
+    }
+  }
+
+  const nextPaid =
+    paidAmount !== undefined
+      ? Math.max(0, Math.min(order.grandTotal, Number(paidAmount.toFixed(2))))
+      : order.paidAmount;
+  const nextDue = Math.max(0, Number((order.grandTotal - nextPaid).toFixed(2)));
+  const nextPaymentStatus =
+    nextStatus === "returned"
+      ? "refunded"
+      : computePaymentStatus(order.grandTotal, nextPaid);
+
+  await OrderModel.update({
+    where: { id: order.id },
+    data: {
+      status: nextStatus,
+      stockReserved,
+      stockDeducted,
+      paidAmount: nextPaid,
+      dueAmount: nextDue,
+      paymentStatus: nextPaymentStatus,
+      courierName: courierName !== undefined ? courierName || null : order.courierName,
+      trackingCode: trackingCode !== undefined ? trackingCode || null : order.trackingCode,
+      note: note !== undefined ? note || null : order.note,
+    },
+  });
+
+  // Update customer due & spent when order newly gets deducted or reversed
+  if (order.customerId && !order.stockDeducted && stockDeducted) {
+    const cust = await CustomerModel.findById(order.customerId);
+    if (cust) {
+      const prevDue = Number(cust.dueBalance ?? 0);
+      const nextCustDue =
+        nextDue > 0 ? Number((prevDue + nextDue).toFixed(2)) : prevDue;
+      await CustomerModel.update({
+        where: { id: order.customerId },
+        data: {
+          dueBalance: nextCustDue,
+          totalSpent: Number((Number(cust.totalSpent ?? 0) + order.grandTotal).toFixed(2)),
+          lastOrderAt: new Date(),
+        },
+      });
+      if (nextDue > 0) {
+        await CustomerLedgerModel.create({
+          data: {
+            organization: orgId,
+            branch: order.branchId,
+            customer: order.customerId,
+            type: "sale_due",
+            amount: nextDue,
+            dueBefore: prevDue,
+            dueAfter: nextCustDue,
+            pointsBefore: Number(cust.loyaltyPoints ?? 0),
+            pointsAfter: Number(cust.loyaltyPoints ?? 0),
+            paymentMethod: "adjustment",
+            referenceType: "order",
+            referenceId: order.id,
+            referenceCode: order.orderNumber,
+            note: `Order dispatched due balance`,
+            createdBy: userId || null,
+          },
+        });
+      }
+    }
+  } else if (order.customerId && order.stockDeducted && !stockDeducted) {
+    const cust = await CustomerModel.findById(order.customerId);
+    if (cust) {
+      const prevDue = Number(cust.dueBalance ?? 0);
+      const nextCustDue =
+        order.dueAmount > 0
+          ? Math.max(0, Number((prevDue - order.dueAmount).toFixed(2)))
+          : prevDue;
+      await CustomerModel.update({
+        where: { id: order.customerId },
+        data: {
+          dueBalance: nextCustDue,
+          totalSpent: Math.max(
+            0,
+            Number((Number(cust.totalSpent ?? 0) - order.grandTotal).toFixed(2)),
+          ),
+        },
+      });
+    }
+  }
+
+  const fresh = await OrderModel.findById(order.id);
+  return mapOrderRow(fresh ?? { ...order, status: nextStatus });
+}
+
+export async function deleteOrder(orderId: number): Promise<void> {
+  await OrderModel.delete({ where: { id: orderId } });
+}

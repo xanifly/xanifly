@@ -12,7 +12,23 @@ export const ordersPermission = new Permission({
     {
       key: "create",
       label: "Create orders",
-      description: "Create new sales orders and update order status.",
+      description: "Create new online, phone, or manual sales orders.",
+    },
+    {
+      key: "manage",
+      label: "Manage fulfillment",
+      description:
+        "Confirm, pack, ship orders, and update courier tracking info.",
+    },
+    {
+      key: "cancel",
+      label: "Cancel & return orders",
+      description: "Cancel pending orders or mark shipped orders as returned.",
+    },
+    {
+      key: "delete",
+      label: "Delete orders",
+      description: "Permanently delete order records.",
     },
   ] as const,
 });

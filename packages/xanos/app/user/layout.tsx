@@ -89,8 +89,16 @@ export default function UserLayout({
     inBranch && currentPath.is(`${branchBaseHref}/settings`, { exact: false });
   const hasSidebarAppActive =
     inBranch &&
-    ["settings", "products", "inventory", "customers", "suppliers"].some(
-      (slug) => currentPath.is(`${branchBaseHref}/${slug}`, { exact: false }),
+    [
+      "settings",
+      "products",
+      "inventory",
+      "customers",
+      "suppliers",
+      "pos",
+      "orders",
+    ].some((slug) =>
+      currentPath.is(`${branchBaseHref}/${slug}`, { exact: false }),
     );
   const isAccountActive = currentPath.is("/account", { exact: false });
   const isCreateOrgActive = currentPath.is("/create-org", { exact: false });

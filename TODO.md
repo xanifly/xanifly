@@ -28,19 +28,22 @@
 - [x] **Customers**: Schemas (`customers`, `customer_ledger`), directory with segments (`retail`, `wholesale`, `vip`), due/credit & loyalty ledger, bulk actions, and multi-format export
 - [x] **Suppliers**: Schemas (`suppliers`, `supplier_ledger`), vendor directory, payment terms & lead times, purchase bill & payable settlement ledger, and multi-format export
 
-### 4. Point of Sale (`packages/apps/pos`) — Next
-- [ ] Shared barcode scanner hook (`useBarcodeScanner`) + camera scan (`BarcodeDetector` / fallback)
-- [ ] Fast counter checkout & cart (variant selection, quantity, discounts, tax/VAT)
-- [ ] Walk-in or customer checkout, split/multi-payment methods, receipt printing
-- [ ] Cash register shifts (open/close register, cash drawer summary)
-- [ ] Automatic branch stock deduction via `Inventory`
+### 4. Point of Sale (`packages/apps/pos`)
+- [x] Schemas & models: `pos_shifts`, `pos_sales`, `pos_sale_items`
+- [x] Fast counter checkout terminal (`/pos`): barcode/SKU `Enter` scan-to-add, category filter, live branch stock badges, mobile cart sheet
+- [x] Customer selector (`Walk-in` or registered), flat/`%` discount, automatic Tax/VAT, quick payment buttons (`Cash`, `Card`, `Mobile Banking`, `Due`, `Split`), change calculator & 80mm thermal printable receipt
+- [x] Sales History (`/pos/sales`) with receipt reprint & stock/customer refund reversal
+- [x] Cash Register Shifts (`/pos/shifts`) with open/close drawer reconciliation and variance tracking
+- [x] Automatic branch stock deduction (`InventoryMovementModel` `sale` / `return`) & customer due ledger integration
 
 ### 5. Orders (`packages/apps/orders`)
-- [ ] Online & phone sales order management (create, confirm, pack, ship, deliver, cancel, return)
-- [ ] Courier dispatch integration (Steadfast, Pathao, RedX, eCourier) & tracking sync
-- [ ] Stock reservation on order confirmation & deduction on dispatch
+- [x] Schemas & models: `orders`, `order_items` (`source`, `status`, `paymentStatus`, `paymentMethod`, `courierName`, `trackingCode`, `stockReserved`, `stockDeducted`, `posSaleId`)
+- [x] Orders Overview (`/orders`): 5 KPI sparkline cards, Revenue by Channel bar chart, Status Mix bars & actionable Fulfillment Queue
+- [x] All Orders (`/orders/list`): status tabs, channel filter, search by order # / customer / phone / tracking, pagination, `OrderDrawer` & `OrderDetailDrawer`
+- [x] Automatic stock reservation on confirmation, stock deduction on dispatch, stock restoration on cancel/return, printable invoice & WhatsApp updates
+- [x] Automatic POS → Orders sync (completed POS sales appear as `delivered` `pos` orders; refunds mark linked order `returned`/`refunded`)
 
-### 6. Invoices (`packages/apps/invoices`)
+### 6. Invoices (`packages/apps/invoices`) — Next
 - [ ] Tax/VAT invoice & quotation generation linked to Orders / POS / Customers
 - [ ] Payment tracking (paid, partial, due) & printable/shareable invoice view
 

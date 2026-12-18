@@ -6,9 +6,12 @@
   "exports": {
     ".": "./config.ts",
     "./config": "./config.ts",
-    "./db": "./db.ts"
+    "./db": "./db.ts",
+    "./permission": "./permission.ts"
   },
   "dependencies": {
+    "@xanos/customers": "*",
+    "@xanos/inventory": "*",
     "@xanos/products": "*"
   },
   "peerDependencies": {

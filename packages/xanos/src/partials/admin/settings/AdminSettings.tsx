@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { AuthUser } from "@/auth/session";
-import { ADMIN_PERMISSIONS, perm } from "@/lib/permissions";
+import { ADMIN_PERMISSIONS, permission } from "@/lib/permissions";
 
 export function AdminSettings({ user }: { user: AuthUser }) {
   return (
@@ -63,7 +63,7 @@ export function AdminSettings({ user }: { user: AuthUser }) {
             </CardHeader>
             <CardContent className="grid gap-3 sm:grid-cols-2">
               {ADMIN_PERMISSIONS.map((item) => {
-                const granted = perm.has(item.key);
+                const granted = permission.has(item.key);
                 return (
                   <div
                     key={item.key}

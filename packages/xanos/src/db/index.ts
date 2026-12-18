@@ -26,6 +26,7 @@ type GlobalWithDb = typeof globalThis & {
 const g = globalThis as GlobalWithDb;
 export const db: Xansql = g[GLOBAL_DB_KEY] ?? (g[GLOBAL_DB_KEY] = new Xansql(config));
 
+export { UserSchema, OrganizationSchema, BranchSchema };
 export const UserModel = db.model(UserSchema);
 export const UserProfileModel = db.model(UserProfileSchema);
 export const SocialAccountModel = db.model(SocialAccountSchema);

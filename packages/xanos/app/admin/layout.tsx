@@ -25,7 +25,7 @@ import {
 } from "@/components/ui/tooltip";
 import { Auth } from "@/auth/session";
 import { getRegisteredApps } from "@/lib/appRegistry";
-import { perm } from "@/lib/permissions";
+import { permission } from "@/lib/permissions";
 
 function dockButtonClass(active: boolean, extra?: string) {
   return cn(
@@ -49,7 +49,7 @@ export default function AdminLayout({
 
   const visibleApps = useMemo(
     () =>
-      getRegisteredApps("admin").filter((app) => perm.has(`${app.id}:view`)),
+      getRegisteredApps("admin").filter((app) => permission.has(`${app.id}:view`)),
     [user],
   );
 

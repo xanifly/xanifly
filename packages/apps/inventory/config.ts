@@ -1,6 +1,7 @@
 import { Boxes } from "lucide-react";
 import type { AppConfig } from "xanos";
 import { InventoryDocs } from "./docs";
+import { inventoryPermission } from "./permission";
 
 const config: AppConfig = {
   type: "app",
@@ -30,18 +31,7 @@ const config: AppConfig = {
       "Uninstalling Inventory will permanently delete stock levels, warehouse balances, and adjustment logs.",
     callback() {},
   },
-  permissions: [
-    {
-      key: "inventory:view",
-      label: "View inventory",
-      description: "Check stock counts, warehouse levels, and movement logs.",
-    },
-    {
-      key: "inventory:adjust",
-      label: "Adjust stock",
-      description: "Update stock quantities and log manual stock adjustments.",
-    },
-  ],
+  permissions: inventoryPermission,
 };
 
 export default config;

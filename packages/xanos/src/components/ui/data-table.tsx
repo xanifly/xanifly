@@ -1,0 +1,570 @@
+"use client";
+
+import * as React from "react";
+import {
+  flexRender,
+  getCoreRowModel,
+  getSortedRowModel,
+  useReactTable,
+  type Column,
+  type ColumnDef,
+  type OnChangeFn,
+  type RowSelectionState,
+  type SortingState,
+  type VisibilityState,
+} from "@tanstack/react-table";
+import { cn } from "cn";
+import {
+  ArrowDown,
+  ArrowUp,
+  ChevronLeft,
+  ChevronRight,
+  ChevronsUpDown,
+  SlidersHorizontal,
+  X,
+} from "lucide-react";
+import { Button } from "./button";
+import { Checkbox } from "./checkbox";
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "./dropdown-menu";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "./select";
+import { Skeleton } from "./skeleton";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "./table";
+
+export type {
+  ColumnDef,
+  RowSelectionState,
+  SortingState,
+  VisibilityState,
+} from "@tanstack/react-table";
+
+export type DataTableColumnMeta = {
+  label?: string;
+  headerClassName?: string;
+  cellClassName?: string;
+  skeleton?: () => React.ReactNode;
+};
+
+export type DataTablePaginationConfig = {
+  page: number;
+  pageSize: number;
+  totalItems: number;
+  onPageChange: (page: number) => void;
+  onPageSizeChange: (pageSize: number) => void;
+  pageSizeOptions?: readonly number[];
+};
+
+function getVisiblePages(current: number, total: number): (number | "dots")[] {
+  if (total <= 5) {
+    return Array.from({ length: total }, (_, i) => i + 1);
+  }
+  const pages: (number | "dots")[] = [1];
+  const start = Math.max(2, current - 1);
+  const end = Math.min(total - 1, current + 1);
+
+  if (start > 2) pages.push("dots");
+  for (let p = start; p <= end; p++) pages.push(p);
+  if (end < total - 1) pages.push("dots");
+  pages.push(total);
+  return pages;
+}
+
+export function DataTablePagination({
+  page,
+  pageSize,
+  totalItems,
+  onPageChange,
+  onPageSizeChange,
+  pageSizeOptions = [10, 15, 25, 50],
+}: DataTablePaginationConfig) {
+  if (totalItems === 0) return null;
+
+  const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
+  const safePage = Math.min(Math.max(1, page), totalPages);
+  const startItem = (safePage - 1) * pageSize + 1;
+  const endItem = Math.min(totalItems, safePage * pageSize);
+  const visiblePages = getVisiblePages(safePage, totalPages);
+
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 border-t px-4 py-2.5 text-xs text-muted-foreground">
+      <div className="flex items-center gap-3">
+        <span>
+          Showing{" "}
+          <span className="font-medium text-foreground">
+            {startItem}–{endItem}
+          </span>{" "}
+          of <span className="font-medium text-foreground">{totalItems}</span>
+        </span>
+
+        <div className="flex items-center gap-1.5">
+          <span className="hidden sm:inline">Rows</span>
+          <Select
+            value={String(pageSize)}
+            onValueChange={(val) => {
+              const num = Number(val);
+              if (Number.isFinite(num) && num > 0) onPageSizeChange(num);
+            }}
+          >
+            <SelectTrigger className="h-7 w-[68px] text-xs">
+              <SelectValue>{pageSize}</SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              {pageSizeOptions.map((opt) => (
+                <SelectItem key={opt} value={String(opt)}>
+                  {opt}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      </div>
+
+      {totalPages > 1 && (
+        <div className="flex items-center gap-1">
+          <Button
+            type="button"
+            variant="outline"
+            size="icon-xs"
+            disabled={safePage <= 1}
+            onClick={() => onPageChange(safePage - 1)}
+            aria-label="Previous page"
+          >
+            <ChevronLeft />
+          </Button>
+
+          {visiblePages.map((p, idx) =>
+            p === "dots" ? (
+              <span key={`dots-${idx}`} className="px-1.5">
+                …
+              </span>
+            ) : (
+              <Button
+                key={p}
+                type="button"
+                variant={p === safePage ? "secondary" : "ghost"}
+                size="icon-xs"
+                onClick={() => onPageChange(p)}
+                className={
+                  p === safePage
+                    ? "font-semibold text-foreground"
+                    : "text-muted-foreground"
+                }
+              >
+                {p}
+              </Button>
+            ),
+          )}
+
+          <Button
+            type="button"
+            variant="outline"
+            size="icon-xs"
+            disabled={safePage >= totalPages}
+            onClick={() => onPageChange(safePage + 1)}
+            aria-label="Next page"
+          >
+            <ChevronRight />
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function DataTableColumnHeader<TData, TValue>({
+  column,
+  title,
+  className,
+}: {
+  column: Column<TData, TValue>;
+  title: string;
+  className?: string;
+}) {
+  if (!column.getCanSort()) {
+    return <span className={className}>{title}</span>;
+  }
+
+  const sorted = column.getIsSorted();
+
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="sm"
+      className={cn("-ml-2.5 h-7 gap-1 px-2 text-xs font-medium", className)}
+      onClick={() => column.toggleSorting(sorted === "asc")}
+    >
+      <span>{title}</span>
+      {sorted === "asc" ? (
+        <ArrowUp data-icon="inline-end" />
+      ) : sorted === "desc" ? (
+        <ArrowDown data-icon="inline-end" />
+      ) : (
+        <ChevronsUpDown
+          data-icon="inline-end"
+          className="text-muted-foreground/60"
+        />
+      )}
+    </Button>
+  );
+}
+
+export function DataTable<TData, TValue = unknown>({
+  columns,
+  data,
+  getRowId,
+  isLoading = false,
+  skeletonRows,
+  emptyState,
+  onRowClick,
+  pagination,
+  sorting: controlledSorting,
+  onSortingChange,
+  manualSorting,
+  enableRowSelection = false,
+  enableColumnVisibility = false,
+  toolbar,
+  renderBulkActions,
+  className,
+}: {
+  columns: ColumnDef<TData, TValue>[];
+  data: TData[];
+  getRowId?: (row: TData, index: number) => string;
+  isLoading?: boolean;
+  skeletonRows?: number;
+  emptyState?: React.ReactNode;
+  onRowClick?: (row: TData) => void;
+  pagination?: DataTablePaginationConfig;
+  sorting?: SortingState;
+  onSortingChange?: (sorting: SortingState) => void;
+  manualSorting?: boolean;
+  enableRowSelection?: boolean;
+  enableColumnVisibility?: boolean;
+  toolbar?: React.ReactNode;
+  renderBulkActions?: (
+    selectedRows: TData[],
+    clearSelection: () => void,
+  ) => React.ReactNode;
+  className?: string;
+}) {
+  const [internalSorting, setInternalSorting] = React.useState<SortingState>(
+    [],
+  );
+  const [columnVisibility, setColumnVisibility] =
+    React.useState<VisibilityState>({});
+  const [rowSelection, setRowSelection] = React.useState<RowSelectionState>({});
+
+  const effectiveSkeletonRows =
+    skeletonRows ??
+    (pagination ? Math.min(Math.max(pagination.pageSize, 8), 12) : 10);
+  const activeSorting = controlledSorting ?? internalSorting;
+  const isManualSorting = manualSorting ?? Boolean(onSortingChange);
+
+  const handleSortingChange: OnChangeFn<SortingState> = (updater) => {
+    const next =
+      typeof updater === "function" ? updater(activeSorting) : updater;
+    if (onSortingChange) {
+      onSortingChange(next);
+    } else {
+      setInternalSorting(next);
+    }
+  };
+
+  // Clear row selection when moving across pages so off-page rows are never acted upon silently.
+  React.useEffect(() => {
+    setRowSelection({});
+  }, [pagination?.page, pagination?.pageSize]);
+
+  const tableColumns = React.useMemo<ColumnDef<TData, TValue>[]>(() => {
+    if (!enableRowSelection) return columns;
+
+    const selectColumn: ColumnDef<TData, TValue> = {
+      id: "_select",
+      enableSorting: false,
+      enableHiding: false,
+      meta: {
+        headerClassName: "w-10",
+        cellClassName: "w-10",
+      } satisfies DataTableColumnMeta,
+      header: ({ table }) => (
+        <div
+          className="flex items-center"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <Checkbox
+            checked={table.getIsAllPageRowsSelected()}
+            indeterminate={
+              table.getIsSomePageRowsSelected() &&
+              !table.getIsAllPageRowsSelected()
+            }
+            onCheckedChange={(checked) =>
+              table.toggleAllPageRowsSelected(Boolean(checked))
+            }
+            aria-label="Select all rows on page"
+          />
+        </div>
+      ),
+      cell: ({ row }) => (
+        <div
+          className="flex items-center"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <Checkbox
+            checked={row.getIsSelected()}
+            disabled={!row.getCanSelect()}
+            onCheckedChange={(checked) => row.toggleSelected(Boolean(checked))}
+            aria-label="Select row"
+          />
+        </div>
+      ),
+    };
+
+    return [selectColumn, ...columns];
+  }, [columns, enableRowSelection]);
+
+  const table = useReactTable({
+    data,
+    columns: tableColumns,
+    getRowId,
+    manualPagination: Boolean(pagination),
+    manualSorting: isManualSorting,
+    pageCount: pagination
+      ? Math.max(1, Math.ceil(pagination.totalItems / pagination.pageSize))
+      : undefined,
+    state: {
+      sorting: activeSorting,
+      columnVisibility,
+      rowSelection,
+    },
+    onSortingChange: handleSortingChange,
+    onColumnVisibilityChange: setColumnVisibility,
+    onRowSelectionChange: setRowSelection,
+    getCoreRowModel: getCoreRowModel(),
+    ...(isManualSorting ? {} : { getSortedRowModel: getSortedRowModel() }),
+  });
+
+  const selectedRows = React.useMemo(
+    () => table.getSelectedRowModel().rows.map((r) => r.original),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [rowSelection, data],
+  );
+
+  const clearSelection = React.useCallback(() => {
+    setRowSelection({});
+  }, []);
+
+  const hideableColumns = table
+    .getAllColumns()
+    .filter((col) => col.getCanHide());
+
+  return (
+    <div className={cn("flex flex-col gap-3", className)}>
+      {(toolbar || (enableColumnVisibility && hideableColumns.length > 0)) && (
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
+          <div className="min-w-0 flex-1">{toolbar}</div>
+
+          {enableColumnVisibility && hideableColumns.length > 0 && (
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="shrink-0 self-end"
+                  />
+                }
+              >
+                <SlidersHorizontal data-icon="inline-start" />
+                Columns
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-44">
+                <DropdownMenuGroup>
+                  <DropdownMenuLabel>Toggle columns</DropdownMenuLabel>
+                  <DropdownMenuSeparator />
+                  {hideableColumns.map((col) => {
+                    const meta = col.columnDef.meta as
+                      | DataTableColumnMeta
+                      | undefined;
+                    const label =
+                      meta?.label ??
+                      (typeof col.columnDef.header === "string"
+                        ? col.columnDef.header
+                        : col.id);
+                    return (
+                      <DropdownMenuCheckboxItem
+                        key={col.id}
+                        checked={col.getIsVisible()}
+                        onCheckedChange={(checked) =>
+                          col.toggleVisibility(Boolean(checked))
+                        }
+                      >
+                        <span className="capitalize">{label}</span>
+                      </DropdownMenuCheckboxItem>
+                    );
+                  })}
+                </DropdownMenuGroup>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
+        </div>
+      )}
+
+      {enableRowSelection && selectedRows.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/25 bg-card px-4 py-2.5 shadow-xs">
+          <div className="flex items-center gap-2.5">
+            <span className="inline-flex h-6 min-w-6 items-center justify-center rounded-md bg-primary/10 px-1.5 font-mono text-xs font-semibold text-primary tabular-nums">
+              {selectedRows.length}
+            </span>
+            <span className="text-sm font-medium text-foreground">
+              {selectedRows.length === 1 ? "item selected" : "items selected"}
+            </span>
+            <span className="h-4 w-px bg-border" aria-hidden="true" />
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              onClick={clearSelection}
+              className="gap-1.5 px-2.5 text-muted-foreground hover:text-foreground"
+            >
+              <X data-icon="inline-start" />
+              Clear
+            </Button>
+          </div>
+
+          {renderBulkActions && (
+            <div className="flex flex-wrap items-center gap-2">
+              {renderBulkActions(selectedRows, clearSelection)}
+            </div>
+          )}
+        </div>
+      )}
+
+      {!isLoading && data.length === 0 ? (
+        emptyState ?? (
+          <div className="rounded-xl border bg-card p-8 text-center text-sm text-muted-foreground">
+            No records found.
+          </div>
+        )
+      ) : (
+        <div className="overflow-hidden rounded-xl border bg-card">
+          <Table className="[&_th:first-child]:pl-4 [&_td:first-child]:pl-4 [&_th:last-child]:pr-4 [&_td:last-child]:pr-4">
+            <TableHeader>
+              {table.getHeaderGroups().map((headerGroup) => (
+                <TableRow key={headerGroup.id}>
+                  {headerGroup.headers.map((header) => {
+                    const meta = header.column.columnDef.meta as
+                      | DataTableColumnMeta
+                      | undefined;
+                    return (
+                      <TableHead
+                        key={header.id}
+                        className={meta?.headerClassName}
+                      >
+                        {header.isPlaceholder
+                          ? null
+                          : flexRender(
+                              header.column.columnDef.header,
+                              header.getContext(),
+                            )}
+                      </TableHead>
+                    );
+                  })}
+                </TableRow>
+              ))}
+            </TableHeader>
+            <TableBody>
+              {isLoading
+                ? Array.from({ length: effectiveSkeletonRows }, (_, rowIdx) => {
+                    const visibleCols = table.getVisibleLeafColumns();
+                    return (
+                      <TableRow key={`skeleton-${rowIdx}`}>
+                        {visibleCols.map((col, colIdx) => {
+                          const meta = col.columnDef.meta as
+                            | DataTableColumnMeta
+                            | undefined;
+                          return (
+                            <TableCell
+                              key={col.id}
+                              className={meta?.cellClassName}
+                            >
+                              {col.id === "_select" ? (
+                                <Skeleton className="size-4 rounded-[5px]" />
+                              ) : col.id === "actions" ? (
+                                <Skeleton className="ml-auto size-8 rounded-md" />
+                              ) : meta?.skeleton ? (
+                                meta.skeleton()
+                              ) : (
+                                <Skeleton
+                                  className={cn(
+                                    "h-4 w-full",
+                                    colIdx <= 1
+                                      ? "max-w-[200px]"
+                                      : "max-w-[120px]",
+                                  )}
+                                />
+                              )}
+                            </TableCell>
+                          );
+                        })}
+                      </TableRow>
+                    );
+                  })
+                : table.getRowModel().rows.map((row) => (
+                    <TableRow
+                      key={row.id}
+                      data-state={row.getIsSelected() ? "selected" : undefined}
+                      className={onRowClick ? "cursor-pointer" : undefined}
+                      onClick={
+                        onRowClick
+                          ? () => onRowClick(row.original)
+                          : undefined
+                      }
+                    >
+                      {row.getVisibleCells().map((cell) => {
+                        const meta = cell.column.columnDef.meta as
+                          | DataTableColumnMeta
+                          | undefined;
+                        return (
+                          <TableCell
+                            key={cell.id}
+                            className={meta?.cellClassName}
+                          >
+                            {flexRender(
+                              cell.column.columnDef.cell,
+                              cell.getContext(),
+                            )}
+                          </TableCell>
+                        );
+                      })}
+                    </TableRow>
+                  ))}
+            </TableBody>
+          </Table>
+
+          {!isLoading && pagination && <DataTablePagination {...pagination} />}
+        </div>
+      )}
+    </div>
+  );
+}

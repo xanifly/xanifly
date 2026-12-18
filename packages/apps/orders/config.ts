@@ -1,6 +1,7 @@
 import { ShoppingBag } from "lucide-react";
 import type { AppConfig } from "xanos";
 import { OrdersDocs } from "./docs";
+import { ordersPermission } from "./permission";
 
 const config: AppConfig = {
   type: "app",
@@ -28,18 +29,7 @@ const config: AppConfig = {
       "Uninstalling Orders will permanently delete all sales orders, fulfillment records, and return logs.",
     callback() {},
   },
-  permissions: [
-    {
-      key: "orders:view",
-      label: "View orders",
-      description: "Browse customer sales orders and fulfillment status.",
-    },
-    {
-      key: "orders:create",
-      label: "Create orders",
-      description: "Create new sales orders and update order status.",
-    },
-  ],
+  permissions: ordersPermission,
 };
 
 export default config;

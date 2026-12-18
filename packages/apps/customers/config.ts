@@ -1,6 +1,7 @@
 import { Users } from "lucide-react";
 import type { AppConfig } from "xanos";
 import { CustomersDocs } from "./docs";
+import { customersPermission } from "./permission";
 
 const config: AppConfig = {
   type: "app",
@@ -34,18 +35,7 @@ const config: AppConfig = {
       "Uninstalling Customers will permanently delete customer profiles, contact notes, and loyalty balances.",
     callback() {},
   },
-  permissions: [
-    {
-      key: "customers:view",
-      label: "View customers",
-      description: "Browse customer directory and order history.",
-    },
-    {
-      key: "customers:create",
-      label: "Manage customers",
-      description: "Add or edit customer records and contact details.",
-    },
-  ],
+  permissions: customersPermission,
 };
 
 export default config;

@@ -1,12 +1,14 @@
 import xanosConfigs from "virtual:xanos-configs";
 import { Layers } from "lucide-react";
 import { getRequiredAppIdsForBusinessType } from "@/config/businessApps";
+import { Permission } from "@/lib/permissions";
 import { collectCategoryTabs, formatCategoryLabel } from "@/lib/utils";
 import type {
   AppAudience,
   AppCategory,
   AppConfig,
   AppIconComponent,
+  AppPermission,
 } from "@/types/app";
 
 export const APP_CATEGORY_LABELS: Record<string, string> = {
@@ -41,7 +43,8 @@ export function getAppCategoryTabs(
   return collectCategoryTabs(items, APP_CATEGORY_LABELS, APP_CATEGORY_ORDER);
 }
 
-export type RegisteredAppEntry = AppConfig & {
+export type RegisteredAppEntry = Omit<AppConfig, "permissions"> & {
+  permissions: readonly AppPermission[];
   order: number;
   href: string;
 };
@@ -91,7 +94,10 @@ export function getRegisteredApps(
       badge: cfg.badge,
       onUninstall: cfg.onUninstall,
       appdocs: cfg.appdocs,
-      permissions: cfg.permissions ?? [],
+      permissions:
+        cfg.permissions instanceof Permission
+          ? cfg.permissions.definitions()
+          : (cfg.permissions ?? []),
       href: `/${entry.slug || cfg.id}`,
     });
   }

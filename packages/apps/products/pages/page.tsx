@@ -1,59 +1,974 @@
-import { Package, Plus } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import {
+  Download,
+  FileCode2,
+  FileJson,
+  FileSpreadsheet,
+  FileText,
+  Loader2,
+  Package,
+  Plus,
+  Search,
+  Trash2,
+} from "lucide-react";
+import { useSync } from "xansync";
+import { extractRelationId } from "xanos";
+import { Auth } from "xanos";
+import { InventoryStockModel } from "@xanos/inventory/db";
+import { useUserBranchWorkspace } from "xanos/hooks";
 import {
   Badge,
   Button,
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
+  DataTable,
+  DataTableColumnHeader,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+  Input,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+  Skeleton,
+  Tabs,
+  TabsList,
+  TabsTrigger,
+  toast,
+  type ColumnDef,
+  type SortingState,
 } from "xanos/ui";
-import { perm } from "xanos";
+import { ProductModel } from "../db";
+import {
+  EMPTY_PAGINATED_PRODUCTS,
+  EMPTY_PRODUCT_META,
+  exportProducts,
+  fetchPaginatedProducts,
+  fetchProductPageMeta,
+  type PaginatedProductsResult,
+  type ProductExportFormat,
+  type ProductPageMeta,
+  type ProductSortField,
+} from "../lib/catalogData";
+import {
+  formatMoney,
+  type ProductRow,
+  type ProductVariantRow,
+} from "../lib/productUtils";
+import { DeleteConfirmDialog } from "../partials/DeleteConfirmDialog";
+import { ProductDrawer } from "../partials/ProductDrawer";
+import { RowActionsMenu } from "../partials/RowActionsMenu";
+import { useDebouncedValue } from "../lib/useDebouncedValue";
+import { productsPermission } from "../permission";
+
+const STATUS_BADGE_VARIANT: Record<
+  ProductRow["status"],
+  "success" | "warning" | "secondary"
+> = {
+  active: "success",
+  draft: "warning",
+  archived: "secondary",
+};
+
+const EXPORT_FORMATS: ReadonlyArray<{
+  format: ProductExportFormat;
+  label: string;
+  hint: string;
+  icon: typeof FileSpreadsheet;
+}> = [
+  {
+    format: "csv",
+    label: "CSV",
+    hint: "Excel & Sheets",
+    icon: FileSpreadsheet,
+  },
+  {
+    format: "tsv",
+    label: "TSV",
+    hint: "Tab-separated",
+    icon: FileText,
+  },
+  {
+    format: "json",
+    label: "JSON",
+    hint: "Structured data",
+    icon: FileJson,
+  },
+  {
+    format: "ndjson",
+    label: "NDJSON",
+    hint: "Line-delimited",
+    icon: FileJson,
+  },
+  {
+    format: "sql",
+    label: "SQL",
+    hint: "INSERT script",
+    icon: FileCode2,
+  },
+];
 
 export default function ProductsPage() {
-  const canCreate = perm.has("products:create");
-  const canEdit = perm.has("products:edit");
-  const canDelete = perm.has("products:delete");
+  const user = Auth.data()!;
+  const workspace = useUserBranchWorkspace();
+  const orgId = workspace?.org.id ?? 0;
+  const branchId = workspace?.branch.id ?? 0;
+
+  const canCreate = productsPermission.has("create");
+  const canEdit = productsPermission.has("edit");
+  const canDelete = productsPermission.has("delete");
+
+  const [statusTab, setStatusTab] = useState<string>("all");
+  const [categoryFilter, setCategoryFilter] = useState<string>("all");
+  const [brandFilter, setBrandFilter] = useState<string>("all");
+  const [query, setQuery] = useState("");
+  const debouncedQuery = useDebouncedValue(query, 250);
+
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(15);
+  const [sorting, setSorting] = useState<SortingState>([]);
+
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [drawerMode, setDrawerMode] = useState<"create" | "edit" | "duplicate">(
+    "create",
+  );
+  const [editingProduct, setEditingProduct] = useState<ProductRow | null>(null);
+  const [deletingProduct, setDeletingProduct] = useState<ProductRow | null>(
+    null,
+  );
+  const [bulkDeletingRows, setBulkDeletingRows] = useState<ProductRow[]>([]);
+  const [clearBulkRef, setClearBulkRef] = useState<(() => void) | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [exporting, setExporting] = useState(false);
+
+  const sortField: ProductSortField = (() => {
+    const first = sorting[0];
+    if (!first) return "id";
+    if (
+      first.id === "name" ||
+      first.id === "status" ||
+      first.id === "productType"
+    ) {
+      return first.id;
+    }
+    return "id";
+  })();
+  const sortDirection: "asc" | "desc" = sorting[0]
+    ? sorting[0].desc
+      ? "desc"
+      : "asc"
+    : "desc";
+
+  const { data: metaRaw, reload: reloadMeta } = useSync(
+    async (): Promise<ProductPageMeta> => {
+      return fetchProductPageMeta(orgId);
+    },
+    [orgId],
+  );
+
+  const meta = metaRaw ?? EMPTY_PRODUCT_META;
+
+  const {
+    data: pagedRaw,
+    setData: setPaged,
+    isLoading: isPageLoading,
+    reload: reloadProducts,
+  } = useSync(async (): Promise<PaginatedProductsResult> => {
+    return fetchPaginatedProducts({
+      orgId,
+      page,
+      pageSize,
+      statusTab,
+      categoryFilter,
+      brandFilter,
+      searchQuery: debouncedQuery,
+      sortField,
+      sortDirection,
+    });
+  }, [
+    orgId,
+    page,
+    pageSize,
+    statusTab,
+    categoryFilter,
+    brandFilter,
+    debouncedQuery,
+    sortField,
+    sortDirection,
+  ]);
+
+  const paged = pagedRaw ?? EMPTY_PAGINATED_PRODUCTS;
+  const pageProductIds = useMemo(
+    () => paged.products.map((p) => p.id),
+    [paged.products],
+  );
+
+  const { data: branchStockRaw } = useSync(async () => {
+    if (!orgId || !branchId || pageProductIds.length === 0) return [];
+    try {
+      return await InventoryStockModel.find({
+        where: {
+          organization: orgId,
+          branch: branchId,
+          product: { in: pageProductIds },
+        },
+      });
+    } catch {
+      return [];
+    }
+  }, [orgId, branchId, pageProductIds]);
+
+  const stockByProduct = useMemo(() => {
+    const map = new Map<
+      number,
+      { available: number; hasLow: boolean; hasRecords: boolean }
+    >();
+    for (const raw of branchStockRaw ?? []) {
+      const pId = extractRelationId(raw.product);
+      if (!pId) continue;
+      const qty = Number(raw.quantity ?? 0);
+      const res = Number(raw.reserved ?? 0);
+      const avail = Math.max(0, qty - res);
+      const reorder = Number(raw.reorderPoint ?? 5);
+      const prev = map.get(pId) ?? {
+        available: 0,
+        hasLow: false,
+        hasRecords: false,
+      };
+      map.set(pId, {
+        available: Number((prev.available + avail).toFixed(3)),
+        hasLow: prev.hasLow || (avail > 0 && avail <= reorder),
+        hasRecords: true,
+      });
+    }
+    return map;
+  }, [branchStockRaw]);
+
+  const unitMap = useMemo(
+    () => new Map(meta.units.map((u) => [u.id, u])),
+    [meta.units],
+  );
+
+  useEffect(() => {
+    if (pagedRaw && page > pagedRaw.pages) {
+      setPage(Math.max(1, pagedRaw.pages));
+    }
+  }, [pagedRaw, page]);
+
+  const variantsByProduct = useMemo(() => {
+    const map = new Map<number, ProductVariantRow[]>();
+    for (const v of paged.variants) {
+      const list = map.get(v.productId) ?? [];
+      list.push(v);
+      map.set(v.productId, list);
+    }
+    return map;
+  }, [paged.variants]);
+
+  const categoryMap = useMemo(
+    () => new Map(meta.categories.map((c) => [c.id, c])),
+    [meta.categories],
+  );
+  const brandMap = useMemo(
+    () => new Map(meta.brands.map((b) => [b.id, b])),
+    [meta.brands],
+  );
+
+  const currency = workspace?.org.currency ?? "USD";
+
+  const openCreate = () => {
+    setEditingProduct(null);
+    setDrawerMode("create");
+    setDrawerOpen(true);
+  };
+
+  const openProduct = (row: ProductRow) => {
+    setEditingProduct(row);
+    setDrawerMode("edit");
+    setDrawerOpen(true);
+  };
+
+  const openDuplicate = (row: ProductRow) => {
+    setEditingProduct(row);
+    setDrawerMode("duplicate");
+    setDrawerOpen(true);
+  };
+
+  const columns = useMemo<ColumnDef<ProductRow>[]>(() => {
+    const cols: ColumnDef<ProductRow>[] = [
+      {
+        accessorKey: "name",
+        meta: {
+          label: "Product",
+          skeleton: () => (
+            <div className="flex items-center gap-3">
+              <Skeleton className="size-10 shrink-0 rounded-md" />
+              <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                <Skeleton className="h-3.5 w-48" />
+                <Skeleton className="h-3 w-28" />
+              </div>
+            </div>
+          ),
+        },
+        header: ({ column }) => (
+          <DataTableColumnHeader column={column} title="Product" />
+        ),
+        cell: ({ row }) => {
+          const product = row.original;
+          return (
+            <div className="flex items-center gap-3">
+              <div className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-md border bg-muted/40">
+                {product.thumbnail ? (
+                  <img
+                    src={product.thumbnail}
+                    alt={product.name}
+                    className="size-full object-cover"
+                  />
+                ) : (
+                  <Package className="size-4 text-muted-foreground" />
+                )}
+              </div>
+              <div className="flex min-w-0 flex-col">
+                <span className="truncate font-medium">{product.name}</span>
+                <span className="truncate text-xs text-muted-foreground capitalize">
+                  {product.productType}
+                  {product.tags.length > 0
+                    ? ` · ${product.tags.slice(0, 2).join(", ")}`
+                    : ""}
+                </span>
+              </div>
+            </div>
+          );
+        },
+      },
+      {
+        id: "category",
+        enableSorting: false,
+        meta: { label: "Category / Brand" },
+        header: "Category / Brand",
+        cell: ({ row }) => {
+          const product = row.original;
+          const categoryName = product.categoryId
+            ? categoryMap.get(product.categoryId)?.name
+            : null;
+          const brandName = product.brandId
+            ? brandMap.get(product.brandId)?.name
+            : null;
+          return (
+            <div className="flex flex-col text-xs">
+              <span className="font-medium text-foreground">
+                {categoryName ?? "Uncategorized"}
+              </span>
+              {brandName && (
+                <span className="text-muted-foreground">{brandName}</span>
+              )}
+            </div>
+          );
+        },
+      },
+      {
+        id: "variants",
+        enableSorting: false,
+        meta: { label: "SKU / Variants" },
+        header: "SKU / Variants",
+        cell: ({ row }) => {
+          const product = row.original;
+          const vars = variantsByProduct.get(product.id) ?? [];
+          return product.hasVariants ? (
+            <Badge variant="outline" className="text-xs font-normal">
+              {vars.length} {vars.length === 1 ? "variant" : "variants"}
+            </Badge>
+          ) : (
+            <span className="font-mono text-xs text-muted-foreground">
+              {vars[0]?.sku || vars[0]?.barcode || "Single"}
+            </span>
+          );
+        },
+      },
+      {
+        id: "price",
+        enableSorting: false,
+        meta: {
+          label: "Price",
+          cellClassName: "font-mono text-xs font-medium",
+        },
+        header: `Price (${currency})`,
+        cell: ({ row }) => {
+          const vars = variantsByProduct.get(row.original.id) ?? [];
+          const prices = vars.map((v) => v.sellingPrice);
+          const minPrice = prices.length > 0 ? Math.min(...prices) : 0;
+          const maxPrice = prices.length > 0 ? Math.max(...prices) : 0;
+          return minPrice === maxPrice
+            ? formatMoney(minPrice, currency)
+            : `${formatMoney(minPrice, currency)} – ${formatMoney(maxPrice, currency)}`;
+        },
+      },
+      {
+        id: "stock",
+        enableSorting: false,
+        meta: {
+          label: "Stock",
+          skeleton: () => <Skeleton className="h-5 w-16 rounded-full" />,
+        },
+        header: "Stock",
+        cell: ({ row }) => {
+          const product = row.original;
+          if (!product.trackInventory || product.productType === "service") {
+            return (
+              <span className="text-xs text-muted-foreground">Untracked</span>
+            );
+          }
+          const summary = stockByProduct.get(product.id);
+          const available = summary?.available ?? 0;
+          const unitShort = product.unitId
+            ? (unitMap.get(product.unitId)?.shortName ?? "pcs")
+            : "pcs";
+          if (available <= 0) {
+            return (
+              <Badge variant="destructive" className="font-mono text-[11px]">
+                0 {unitShort}
+              </Badge>
+            );
+          }
+          if (summary?.hasLow) {
+            return (
+              <Badge variant="warning" className="font-mono text-[11px]">
+                {available} {unitShort}
+              </Badge>
+            );
+          }
+          return (
+            <Badge variant="success" className="font-mono text-[11px]">
+              {available} {unitShort}
+            </Badge>
+          );
+        },
+      },
+      {
+        accessorKey: "status",
+        meta: {
+          label: "Status",
+          skeleton: () => <Skeleton className="h-5 w-14 rounded-full" />,
+        },
+        header: ({ column }) => (
+          <DataTableColumnHeader column={column} title="Status" />
+        ),
+        cell: ({ row }) => (
+          <Badge
+            variant={STATUS_BADGE_VARIANT[row.original.status]}
+            className="capitalize"
+          >
+            {row.original.status}
+          </Badge>
+        ),
+      },
+    ];
+
+    if (canEdit || canCreate || canDelete) {
+      cols.push({
+        id: "actions",
+        enableSorting: false,
+        enableHiding: false,
+        meta: {
+          headerClassName: "w-12 text-right",
+          cellClassName: "text-right",
+        },
+        header: () => null,
+        cell: ({ row }) => {
+          const product = row.original;
+          return (
+            <RowActionsMenu
+              label={product.name}
+              editLabel="Edit product"
+              duplicateLabel="Duplicate"
+              onEdit={canEdit ? () => openProduct(product) : undefined}
+              onDuplicate={canCreate ? () => openDuplicate(product) : undefined}
+              onDelete={
+                canDelete ? () => setDeletingProduct(product) : undefined
+              }
+            />
+          );
+        },
+      });
+    }
+
+    return cols;
+  }, [
+    categoryMap,
+    brandMap,
+    unitMap,
+    variantsByProduct,
+    stockByProduct,
+    currency,
+    canCreate,
+    canEdit,
+    canDelete,
+  ]);
+
+  if (!workspace) return null;
+  const { org } = workspace;
+
+  const hasActiveFilters =
+    statusTab !== "all" ||
+    categoryFilter !== "all" ||
+    brandFilter !== "all" ||
+    query.trim().length > 0;
+
+  const handleSaved = (
+    saved: ProductRow,
+    savedVariants: ProductVariantRow[],
+    isNew: boolean,
+  ) => {
+    setPaged((prev) => {
+      if (!prev) return prev;
+      const otherVariants = prev.variants.filter(
+        (v) => v.productId !== saved.id,
+      );
+      if (isNew && page === 1 && !hasActiveFilters) {
+        return {
+          ...prev,
+          total: prev.total + 1,
+          products: [saved, ...prev.products].slice(0, pageSize),
+          variants: [...otherVariants, ...savedVariants],
+        };
+      }
+      return {
+        ...prev,
+        products: prev.products.map((p) => (p.id === saved.id ? saved : p)),
+        variants: [...otherVariants, ...savedVariants],
+      };
+    });
+    reloadMeta();
+    reloadProducts();
+  };
+
+  const handleExport = async (format: ProductExportFormat) => {
+    setExporting(true);
+    try {
+      await exportProducts({
+        orgId,
+        orgName: org.name,
+        format,
+        statusTab,
+        categoryFilter,
+        brandFilter,
+        searchQuery: debouncedQuery,
+      });
+      toast.add({
+        title: `Exported products as ${format.toUpperCase()}.`,
+        type: "success",
+      });
+    } catch (err) {
+      toast.add({
+        title:
+          err instanceof Error ? err.message : "Failed to export products.",
+        type: "error",
+      });
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const handleBulkStatus = async (
+    rows: ProductRow[],
+    nextStatus: "active" | "draft" | "archived",
+    clearSelection: () => void,
+  ) => {
+    const ids = rows.map((r) => r.id);
+    if (ids.length === 0) return;
+    setBulkBusy(true);
+    try {
+      await ProductModel.update({
+        where: { id: { in: ids } },
+        data: { status: nextStatus },
+      });
+      toast.add({
+        title: `Updated ${ids.length} products to ${nextStatus}.`,
+        type: "success",
+      });
+      clearSelection();
+      reloadMeta();
+      reloadProducts();
+    } catch (err) {
+      toast.add({
+        title:
+          err instanceof Error ? err.message : "Failed to update products.",
+        type: "error",
+      });
+    } finally {
+      setBulkBusy(false);
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (deletingProduct) {
+      setDeleting(true);
+      try {
+        await ProductModel.delete({ where: { id: deletingProduct.id } });
+        toast.add({
+          title: `${deletingProduct.name} deleted.`,
+          type: "success",
+        });
+        setDeletingProduct(null);
+        reloadMeta();
+        reloadProducts();
+      } catch (err) {
+        toast.add({
+          title:
+            err instanceof Error ? err.message : "Failed to delete product.",
+          type: "error",
+        });
+      } finally {
+        setDeleting(false);
+      }
+      return;
+    }
+
+    if (bulkDeletingRows.length > 0) {
+      const ids = bulkDeletingRows.map((r) => r.id);
+      setDeleting(true);
+      try {
+        await ProductModel.delete({ where: { id: { in: ids } } });
+        toast.add({
+          title: `Deleted ${ids.length} products.`,
+          type: "success",
+        });
+        clearBulkRef?.();
+        setBulkDeletingRows([]);
+        setClearBulkRef(null);
+        reloadMeta();
+        reloadProducts();
+      } catch (err) {
+        toast.add({
+          title:
+            err instanceof Error ? err.message : "Failed to delete products.",
+          type: "error",
+        });
+      } finally {
+        setDeleting(false);
+      }
+    }
+  };
 
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Products</h1>
+        <div className="flex flex-col gap-0.5">
+          <h1 className="text-lg font-semibold tracking-tight">Products</h1>
           <p className="text-sm text-muted-foreground">
-            Manage products for your active organization and branch.
+            Manage product catalog, variants, SKUs, and pricing for {org.name}.
           </p>
         </div>
-        {canCreate && (
-          <Button type="button" className="gap-1.5">
-            <Plus className="size-4" />
-            Add Product
-          </Button>
-        )}
+        <div className="flex items-center gap-2">
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={exporting || paged.total === 0}
+                />
+              }
+            >
+              {exporting ? (
+                <Loader2 data-icon="inline-start" className="animate-spin" />
+              ) : (
+                <Download data-icon="inline-start" />
+              )}
+              Export
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-56">
+              <DropdownMenuGroup>
+                <DropdownMenuLabel>Export products as</DropdownMenuLabel>
+                <DropdownMenuSeparator />
+                {EXPORT_FORMATS.map((opt) => {
+                  const Icon = opt.icon;
+                  return (
+                    <DropdownMenuItem
+                      key={opt.format}
+                      onClick={() => void handleExport(opt.format)}
+                    >
+                      <Icon className="size-3.5 text-muted-foreground" />
+                      <span className="font-medium">{opt.label}</span>
+                      <span className="ml-auto text-[11px] whitespace-nowrap text-muted-foreground">
+                        {opt.hint}
+                      </span>
+                    </DropdownMenuItem>
+                  );
+                })}
+              </DropdownMenuGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
+
+          {canCreate && (
+            <Button type="button" size="sm" onClick={openCreate}>
+              <Plus data-icon="inline-start" />
+              Add Product
+            </Button>
+          )}
+        </div>
       </div>
 
-      <Card className="shadow-none">
-        <CardHeader>
-          <div className="flex items-center gap-2.5">
-            <div className="flex size-8 items-center justify-center rounded-md border bg-muted text-foreground">
-              <Package className="size-4" />
-            </div>
-            <div>
-              <CardTitle>Product Catalog</CardTitle>
-              <CardDescription>
-                Protected by <code>@xanos/products/pages/middleware.ts</code> using{" "}
-                <code>perm.guard()</code>.
-              </CardDescription>
+      <DataTable
+        columns={columns}
+        data={paged.products}
+        getRowId={(row) => String(row.id)}
+        isLoading={isPageLoading}
+        enableRowSelection={canEdit || canDelete}
+        enableColumnVisibility
+        sorting={sorting}
+        onSortingChange={(next) => {
+          setSorting(next);
+          setPage(1);
+        }}
+        pagination={{
+          page,
+          pageSize,
+          totalItems: paged.total,
+          onPageChange: setPage,
+          onPageSizeChange: (nextSize) => {
+            setPageSize(nextSize);
+            setPage(1);
+          },
+        }}
+        toolbar={
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+            <Tabs
+              value={statusTab}
+              onValueChange={(next) => {
+                setStatusTab(next);
+                setPage(1);
+              }}
+            >
+              <TabsList variant="line">
+                <TabsTrigger value="all" className="px-3">
+                  All ({meta.totalProducts})
+                </TabsTrigger>
+                <TabsTrigger value="active" className="px-3">
+                  Active
+                </TabsTrigger>
+                <TabsTrigger value="draft" className="px-3">
+                  Draft
+                </TabsTrigger>
+                <TabsTrigger value="archived" className="px-3">
+                  Archived
+                </TabsTrigger>
+              </TabsList>
+            </Tabs>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative w-full sm:w-56">
+                <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  placeholder="Search name, SKU, barcode..."
+                  value={query}
+                  onChange={(e) => {
+                    setQuery(e.target.value);
+                    setPage(1);
+                  }}
+                  className="h-8 bg-card pl-8 text-sm"
+                />
+              </div>
+
+              {meta.categories.length > 0 && (
+                <Select
+                  value={categoryFilter}
+                  onValueChange={(v) => {
+                    setCategoryFilter(v ?? "all");
+                    setPage(1);
+                  }}
+                >
+                  <SelectTrigger size="sm" className="w-40 bg-card">
+                    <SelectValue>
+                      {categoryFilter === "all"
+                        ? "All Categories"
+                        : (meta.categories.find(
+                            (c) => String(c.id) === categoryFilter,
+                          )?.name ?? "All Categories")}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All Categories</SelectItem>
+                    {meta.categories.map((c) => (
+                      <SelectItem key={c.id} value={String(c.id)}>
+                        {c.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+
+              {meta.brands.length > 0 && (
+                <Select
+                  value={brandFilter}
+                  onValueChange={(v) => {
+                    setBrandFilter(v ?? "all");
+                    setPage(1);
+                  }}
+                >
+                  <SelectTrigger size="sm" className="w-36 bg-card">
+                    <SelectValue>
+                      {brandFilter === "all"
+                        ? "All Brands"
+                        : (meta.brands.find((b) => String(b.id) === brandFilter)
+                            ?.name ?? "All Brands")}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All Brands</SelectItem>
+                    {meta.brands.map((b) => (
+                      <SelectItem key={b.id} value={String(b.id)}>
+                        {b.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
             </div>
           </div>
-        </CardHeader>
-        <CardContent className="flex flex-wrap items-center gap-2">
-          <Badge variant="secondary">products:view</Badge>
-          {canCreate && <Badge variant="outline">products:create</Badge>}
-          {canEdit && <Badge variant="outline">products:edit</Badge>}
-          {canDelete && <Badge variant="outline">products:delete</Badge>}
-        </CardContent>
-      </Card>
+        }
+        renderBulkActions={(selectedRows, clearSelection) => (
+          <>
+            {canEdit && (
+              <>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={bulkBusy}
+                  onClick={() =>
+                    void handleBulkStatus(selectedRows, "active", clearSelection)
+                  }
+                >
+                  Set Active
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={bulkBusy}
+                  onClick={() =>
+                    void handleBulkStatus(selectedRows, "draft", clearSelection)
+                  }
+                >
+                  Set Draft
+                </Button>
+              </>
+            )}
+            {canDelete && (
+              <Button
+                type="button"
+                size="sm"
+                variant="destructive"
+                disabled={bulkBusy}
+                onClick={() => {
+                  setBulkDeletingRows(selectedRows);
+                  setClearBulkRef(() => clearSelection);
+                }}
+              >
+                <Trash2 data-icon="inline-start" />
+                Delete ({selectedRows.length})
+              </Button>
+            )}
+          </>
+        )}
+        emptyState={
+          <Empty className="border bg-card py-12">
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <Package />
+              </EmptyMedia>
+              <EmptyTitle>
+                {meta.totalProducts === 0
+                  ? "No products yet"
+                  : "No matching products"}
+              </EmptyTitle>
+              <EmptyDescription>
+                {meta.totalProducts === 0
+                  ? "Add your first product with single pricing or multiple variants."
+                  : "Try clearing your search or category/status filters."}
+              </EmptyDescription>
+            </EmptyHeader>
+            <EmptyContent>
+              {meta.totalProducts === 0 ? (
+                canCreate && (
+                  <Button type="button" size="sm" onClick={openCreate}>
+                    <Plus data-icon="inline-start" />
+                    Add Product
+                  </Button>
+                )
+              ) : (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    setStatusTab("all");
+                    setCategoryFilter("all");
+                    setBrandFilter("all");
+                    setQuery("");
+                    setPage(1);
+                  }}
+                >
+                  Reset filters
+                </Button>
+              )}
+            </EmptyContent>
+          </Empty>
+        }
+      />
+
+      <ProductDrawer
+        open={drawerOpen}
+        mode={drawerMode}
+        orgId={org.id}
+        userId={user.id}
+        currency={org.currency}
+        product={editingProduct}
+        variants={
+          editingProduct ? (variantsByProduct.get(editingProduct.id) ?? []) : []
+        }
+        categories={meta.categories}
+        brands={meta.brands}
+        units={meta.units}
+        attributes={meta.attributes}
+        readOnly={drawerMode === "edit" && Boolean(editingProduct && !canEdit)}
+        onOpenChange={setDrawerOpen}
+        onSaved={handleSaved}
+        onAttributeCreated={() => reloadMeta()}
+        onMetaCreated={() => reloadMeta()}
+      />
+
+      <DeleteConfirmDialog
+        open={Boolean(deletingProduct) || bulkDeletingRows.length > 0}
+        title={
+          deletingProduct
+            ? `Delete ${deletingProduct.name}?`
+            : `Delete ${bulkDeletingRows.length} selected products?`
+        }
+        description="This will permanently delete the selected product(s) and all of their variants."
+        busy={deleting}
+        onOpenChange={(open) => {
+          if (!open) {
+            setDeletingProduct(null);
+            setBulkDeletingRows([]);
+            setClearBulkRef(null);
+          }
+        }}
+        onConfirm={handleConfirmDelete}
+      />
     </div>
   );
 }

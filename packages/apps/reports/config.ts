@@ -1,6 +1,7 @@
 import { BarChart3 } from "lucide-react";
 import type { AppConfig } from "xanos";
 import { ReportsDocs } from "./docs";
+import { reportsPermission } from "./permission";
 
 const config: AppConfig = {
   type: "app",
@@ -35,18 +36,7 @@ const config: AppConfig = {
       "Uninstalling Reports will permanently delete saved custom report views and scheduled exports.",
     callback() {},
   },
-  permissions: [
-    {
-      key: "reports:view",
-      label: "View reports",
-      description: "Access sales, expense, and inventory analytics.",
-    },
-    {
-      key: "reports:export",
-      label: "Export reports",
-      description: "Download CSV or PDF summaries across branches.",
-    },
-  ],
+  permissions: reportsPermission,
 };
 
 export default config;

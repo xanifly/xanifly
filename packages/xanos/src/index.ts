@@ -4,13 +4,17 @@ export { default } from "./db";
 export { Auth, type AuthUser, type LoginCredentials } from "./auth";
 export {
   ADMIN_PERMISSIONS,
+  Permission,
   WORKSPACE_PERM_STATE_KEY,
   createPermissionChecker,
-  perm,
+  permission,
   setActiveWorkspacePermissions,
   type ActiveWorkspacePermissionState,
+  type AppPermissionInput,
   type PermissionChecker,
   type PermissionDefinition,
+  type PermissionKey,
+  type PermissionOptions,
 } from "./permissions";
 export * from "./hooks";
 export * from "./utils";

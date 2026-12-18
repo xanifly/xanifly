@@ -1,6 +1,7 @@
 import { Truck } from "lucide-react";
 import type { AppConfig } from "xanos";
 import { SuppliersDocs } from "./docs";
+import { suppliersPermission } from "./permission";
 
 const config: AppConfig = {
   type: "app",
@@ -30,18 +31,7 @@ const config: AppConfig = {
       "Uninstalling Suppliers will permanently delete vendor profiles, contacts, and payable records.",
     callback() {},
   },
-  permissions: [
-    {
-      key: "suppliers:view",
-      label: "View suppliers",
-      description: "Browse vendor profiles, contacts, and supply terms.",
-    },
-    {
-      key: "suppliers:create",
-      label: "Manage suppliers",
-      description: "Add or update supplier records and payable details.",
-    },
-  ],
+  permissions: suppliersPermission,
 };
 
 export default config;

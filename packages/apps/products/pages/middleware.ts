@@ -1,9 +1,5 @@
-import { perm } from "xanos";
+import { productsPermission } from "../permission";
 
 export default async function middleware() {
-  return perm.guard({
-    app: "products",
-    audience: "organization",
-    permission: "products:view",
-  });
+  return productsPermission.guard("view");
 }

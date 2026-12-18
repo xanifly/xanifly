@@ -11,14 +11,14 @@ import {
 } from "@/components/ui/card";
 import { Auth } from "@/auth/session";
 import { getRegisteredApps } from "@/lib/appRegistry";
-import { perm } from "@/lib/permissions";
+import { permission } from "@/lib/permissions";
 
 export default function AdminDashboardPage() {
   const user = Auth.data();
   if (!user) return null;
 
   const apps = getRegisteredApps("admin").filter((a) =>
-    perm.has(`${a.id}:view`),
+    permission.has(`${a.id}:view`),
   );
 
   return (
@@ -61,12 +61,12 @@ export default function AdminDashboardPage() {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-semibold tracking-tight">
-              {perm.has("*")
+              {permission.has("*")
                 ? "Root (*)"
                 : `${user.permissions.length} permissions`}
             </div>
             <p className="mt-1 text-[13px] text-muted-foreground">
-              Admin permissions verified via perm.has()
+              Admin permissions verified via permission.has()
             </p>
           </CardContent>
         </Card>

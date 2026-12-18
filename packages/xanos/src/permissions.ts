@@ -1,12 +1,16 @@
 export {
   ADMIN_PERMISSIONS,
+  Permission,
   WORKSPACE_PERM_STATE_KEY,
   createPermissionChecker,
-  perm,
+  permission,
   setActiveWorkspacePermissions,
   type ActiveWorkspacePermissionState,
   type AppAudience,
   type AppConfig,
+  type AppPermissionInput,
   type PermissionChecker,
   type PermissionDefinition,
+  type PermissionKey,
+  type PermissionOptions,
 } from "./lib/permissions";

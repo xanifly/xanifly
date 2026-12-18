@@ -1,6 +1,7 @@
 import { Package } from "lucide-react";
 import type { AppConfig } from "xanos";
 import { ProductsDocs } from "./docs";
+import { productsPermission } from "./permission";
 
 const config: AppConfig = {
   type: "app",
@@ -29,28 +30,7 @@ const config: AppConfig = {
       "Uninstalling Products will permanently remove your product catalog, variants, SKUs, and pricing tiers.",
     callback() {},
   },
-  permissions: [
-    {
-      key: "products:view",
-      label: "View products",
-      description: "Browse product catalog, variants, prices, and barcodes.",
-    },
-    {
-      key: "products:create",
-      label: "Create products",
-      description: "Add new products, SKUs, and pricing tiers to the catalog.",
-    },
-    {
-      key: "products:edit",
-      label: "Edit products",
-      description: "Update product details, prices, and availability.",
-    },
-    {
-      key: "products:delete",
-      label: "Delete products",
-      description: "Archive or permanently delete products from the catalog.",
-    },
-  ],
+  permissions: productsPermission,
 };
 
 export default config;

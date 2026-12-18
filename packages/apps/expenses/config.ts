@@ -1,6 +1,7 @@
 import { Receipt } from "lucide-react";
 import type { AppConfig } from "xanos";
 import { ExpensesDocs } from "./docs";
+import { expensesPermission } from "./permission";
 
 const config: AppConfig = {
   type: "app",
@@ -35,18 +36,7 @@ const config: AppConfig = {
       "Uninstalling Expenses will permanently delete all recorded branch expenses, categories, and receipt attachments.",
     callback() {},
   },
-  permissions: [
-    {
-      key: "expenses:view",
-      label: "View expenses",
-      description: "Browse recorded branch expenses and receipts.",
-    },
-    {
-      key: "expenses:create",
-      label: "Record expenses",
-      description: "Log new operating expenses and attach receipts.",
-    },
-  ],
+  permissions: expensesPermission,
 };
 
 export default config;

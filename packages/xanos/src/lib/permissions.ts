@@ -176,6 +176,23 @@ function getCurrentChecker(): PermissionChecker {
   });
 }
 
+export type AppPermissionInput = {
+  readonly key: string;
+  readonly label: string;
+  readonly description: string;
+};
+
+export type PermissionOptions<
+  TDefs extends readonly AppPermissionInput[] = readonly AppPermissionInput[],
+> = {
+  app: string;
+  audience?: AppAudience;
+  permissions: TDefs;
+};
+
+export type PermissionKey<TDefs extends readonly AppPermissionInput[]> =
+  TDefs[number]["key"];
+
 export type GuardOptions = {
   app?: string;
   permission?: string;
@@ -184,7 +201,7 @@ export type GuardOptions = {
   redirectTo?: string;
 };
 
-export const perm = {
+export const permission = {
   has: (permission: string) => getCurrentChecker().has(permission),
   hasAny: (permissions: readonly string[]) =>
     getCurrentChecker().hasAny(permissions),
@@ -346,3 +363,82 @@ export const perm = {
     return undefined;
   },
 };
+
+export class Permission<
+  const TDefs extends readonly AppPermissionInput[] = readonly AppPermissionInput[],
+> {
+  readonly app: string;
+  readonly audience: AppAudience;
+  readonly #defs: readonly TDefs[number][];
+  readonly #normalized: readonly PermissionDefinition[];
+
+  constructor(options: PermissionOptions<TDefs>) {
+    this.app = options.app;
+    this.audience = options.audience ?? "organization";
+    this.#defs = options.permissions;
+    this.#normalized = options.permissions.map((item) => ({
+      key: this.#normalizeKey(item.key),
+      label: item.label,
+      description: item.description,
+    }));
+  }
+
+  #normalizeKey(raw: string): string {
+    return raw.includes(":") ? raw : `${this.app}:${raw}`;
+  }
+
+  definitions(): readonly PermissionDefinition[] {
+    return this.#normalized;
+  }
+
+  key(name: PermissionKey<TDefs>): string {
+    return this.#normalizeKey(name);
+  }
+
+  has(name: PermissionKey<TDefs>): boolean {
+    return permission.has(this.key(name));
+  }
+
+  hasAny(names: readonly PermissionKey<TDefs>[]): boolean {
+    return permission.hasAny(names.map((n) => this.key(n)));
+  }
+
+  hasAll(names: readonly PermissionKey<TDefs>[]): boolean {
+    return permission.hasAll(names.map((n) => this.key(n)));
+  }
+
+  canAccess(): boolean {
+    if (this.audience === "admin") {
+      return permission.isAdmin() && permission.has(`${this.app}:view`);
+    }
+    return permission.canApp(this.app);
+  }
+
+  map(): Record<PermissionKey<TDefs>, boolean> {
+    const out = {} as Record<PermissionKey<TDefs>, boolean>;
+    for (const def of this.#defs) {
+      const k = def.key as PermissionKey<TDefs>;
+      out[k] = this.has(k);
+    }
+    return out;
+  }
+
+  guard(
+    name?: PermissionKey<TDefs>,
+    options?: { redirectTo?: string },
+  ): Promise<Response | void> {
+    const resolvedPermission = name
+      ? this.key(name)
+      : this.#normalized.some((item) => item.key === `${this.app}:view`)
+        ? `${this.app}:view`
+        : undefined;
+
+    return permission.guard({
+      app: this.audience === "admin" ? undefined : this.app,
+      audience: this.audience,
+      permission: resolvedPermission,
+      adminOnly: this.audience === "admin",
+      redirectTo: options?.redirectTo,
+    });
+  }
+}

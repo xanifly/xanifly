@@ -87,10 +87,19 @@ export default function UserLayout({
   const isDashboardActive = inBranch && currentPath.is(branchBaseHref);
   const isSettingsActive =
     inBranch && currentPath.is(`${branchBaseHref}/settings`, { exact: false });
+  const isProductsActive =
+    inBranch && currentPath.is(`${branchBaseHref}/products`, { exact: false });
+  const isInventoryActive =
+    inBranch && currentPath.is(`${branchBaseHref}/inventory`, { exact: false });
   const isAccountActive = currentPath.is("/account", { exact: false });
   const isCreateOrgActive = currentPath.is("/create-org", { exact: false });
   const hasFullBleedSubLayout =
-    (isSettingsActive || isAccountActive || isCreateOrgActive) && !notFound;
+    (isSettingsActive ||
+      isProductsActive ||
+      isInventoryActive ||
+      isAccountActive ||
+      isCreateOrgActive) &&
+    !notFound;
 
   const settingsLabel = branchWorkspace?.org.isOwner
     ? "Organization Settings"

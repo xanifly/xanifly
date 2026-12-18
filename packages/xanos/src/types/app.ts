@@ -1,5 +1,6 @@
 import type { ComponentType } from "react";
 import type { BusinessTypeKey } from "@/config/businessApps";
+import type { Permission } from "@/lib/permissions";
 
 export type AppAudience = "organization" | "admin" | "both";
 
@@ -43,5 +44,5 @@ export interface AppConfig {
   badge?: string;
   onUninstall?: AppUninstallConfig;
   appdocs?: AppDocsComponent;
-  permissions: readonly AppPermission[];
+  permissions: readonly AppPermission[] | Permission;
 }

@@ -1,6 +1,7 @@
 import { ScanBarcode } from "lucide-react";
 import type { AppConfig } from "xanos";
 import { PosDocs } from "./docs";
+import { posPermission } from "./permission";
 
 const config: AppConfig = {
   type: "app",
@@ -26,18 +27,7 @@ const config: AppConfig = {
       "Uninstalling Point of Sale will permanently delete register sessions, counter receipts, and shift logs.",
     callback() {},
   },
-  permissions: [
-    {
-      key: "pos:view",
-      label: "Access POS",
-      description: "Open counter register and view current shift sales.",
-    },
-    {
-      key: "pos:create",
-      label: "Process sales",
-      description: "Create counter checkout bills and issue customer receipts.",
-    },
-  ],
+  permissions: posPermission,
 };
 
 export default config;

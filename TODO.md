@@ -24,11 +24,11 @@
 
 ## Upcoming Apps (Recommended Build Order)
 
-### 3. Customers & Suppliers (`packages/apps/customers`, `packages/apps/suppliers`) — Next
-- [ ] **Customers**: Customer profiles, phone/address lookup, due/credit & loyalty balances, purchase history
-- [ ] **Suppliers**: Vendor directory, payment terms, payable balances, purchase history
+### 3. Customers & Suppliers (`packages/apps/customers`, `packages/apps/suppliers`)
+- [x] **Customers**: Schemas (`customers`, `customer_ledger`), directory with segments (`retail`, `wholesale`, `vip`), due/credit & loyalty ledger, bulk actions, and multi-format export
+- [x] **Suppliers**: Schemas (`suppliers`, `supplier_ledger`), vendor directory, payment terms & lead times, purchase bill & payable settlement ledger, and multi-format export
 
-### 4. Point of Sale (`packages/apps/pos`)
+### 4. Point of Sale (`packages/apps/pos`) — Next
 - [ ] Shared barcode scanner hook (`useBarcodeScanner`) + camera scan (`BarcodeDetector` / fallback)
 - [ ] Fast counter checkout & cart (variant selection, quantity, discounts, tax/VAT)
 - [ ] Walk-in or customer checkout, split/multi-payment methods, receipt printing

@@ -7,12 +7,28 @@ export const customersPermission = new Permission({
     {
       key: "view",
       label: "View customers",
-      description: "Browse customer directory and order history.",
+      description: "Browse customer profiles, balances, and purchase history.",
     },
     {
       key: "create",
-      label: "Manage customers",
-      description: "Add or edit customer records and contact details.",
+      label: "Create customers",
+      description: "Add new customers to the organization directory.",
+    },
+    {
+      key: "edit",
+      label: "Edit customers",
+      description: "Update customer contact details, credit limits, and status.",
+    },
+    {
+      key: "adjust_balance",
+      label: "Manage due & loyalty",
+      description:
+        "Record customer due payments, store credits, and loyalty point adjustments.",
+    },
+    {
+      key: "delete",
+      label: "Delete customers",
+      description: "Permanently remove customer profiles from the directory.",
     },
   ] as const,
 });

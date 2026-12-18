@@ -43,7 +43,9 @@ import {
   fetchInventoryMeta,
   fetchInventoryStocks,
 } from "../../lib/inventoryData";
+import { productsPermission } from "@xanos/products/permission";
 import {
+  formatDateTime,
   formatMoney,
   formatQty,
   matchesVariantSearch,
@@ -91,6 +93,7 @@ export default function InventoryPage() {
   const activeBranchId = workspace?.branch.id ?? 0;
 
   const canAdjust = inventoryPermission.has("adjust");
+  const canViewCost = productsPermission.has("view_cost");
 
   const [branchFilter, setBranchFilter] = useState<string>(
     activeBranchId ? String(activeBranchId) : "all",
@@ -200,8 +203,9 @@ export default function InventoryPage() {
       "Unit",
       "Reorder Point",
       "Bin",
-      "Cost Price",
-      "Stock Value",
+      ...(canViewCost ? ["Cost Price", "Stock Value"] : []),
+      "Retail Value",
+      "Updated",
       "Status",
     ];
     const lines = [
@@ -220,8 +224,11 @@ export default function InventoryPage() {
           r.unitShortName,
           r.reorderPoint,
           r.binLocation ?? "",
-          r.costPrice,
-          Number((r.quantity * r.costPrice).toFixed(2)),
+          ...(canViewCost
+            ? [r.costPrice, Number((r.quantity * r.costPrice).toFixed(2))]
+            : []),
+          Number((r.quantity * r.sellingPrice).toFixed(2)),
+          r.updatedAt ? formatDateTime(r.updatedAt) : "",
           HEALTH_BADGE_MAP[r.healthStatus].label,
         ]
           .map(escapeCsvCell)
@@ -313,7 +320,7 @@ export default function InventoryPage() {
           <td class="num">${escapeHtml(formatQty(r.available, r.allowDecimal))} ${escapeHtml(r.unitShortName)}</td>
           <td class="num">${escapeHtml(formatQty(r.reorderPoint, r.allowDecimal))} ${escapeHtml(r.unitShortName)}</td>
           <td class="num"><strong>+${suggested} ${escapeHtml(r.unitShortName)}</strong></td>
-          <td class="num">${escapeHtml(formatMoney(suggested * r.costPrice, currency))}</td>
+          ${canViewCost ? `<td class="num">${escapeHtml(formatMoney(suggested * r.costPrice, currency))}</td>` : ""}
           <td>${status}</td>
         </tr>`;
       })
@@ -350,7 +357,7 @@ export default function InventoryPage() {
   <div class="summary">
     <div><strong>Items to Restock:</strong> ${lowStockRows.length}</div>
     <div><strong>Suggested Units:</strong> ${totalSuggestedUnits}</div>
-    <div><strong>Est. Restock Cost:</strong> ${escapeHtml(formatMoney(estCost, currency))}</div>
+    ${canViewCost ? `<div><strong>Est. Restock Cost:</strong> ${escapeHtml(formatMoney(estCost, currency))}</div>` : ""}
   </div>
   <table>
     <thead>
@@ -361,7 +368,7 @@ export default function InventoryPage() {
         <th class="num">Available</th>
         <th class="num">Reorder At</th>
         <th class="num">Suggested Order</th>
-        <th class="num">Est. Cost</th>
+        ${canViewCost ? `<th class="num">Est. Cost</th>` : ""}
         <th>Status</th>
       </tr>
     </thead>
@@ -421,15 +428,43 @@ export default function InventoryPage() {
         },
       },
       {
+        accessorKey: "categoryName",
+        meta: {
+          label: "Category",
+          skeleton: () => <Skeleton className="h-4 w-24" />,
+        },
+        header: "Category",
+        cell: ({ row }) => (
+          <span className="text-sm text-muted-foreground">
+            {row.original.categoryName ?? "Uncategorized"}
+          </span>
+        ),
+      },
+      {
+        accessorKey: "barcode",
+        meta: {
+          label: "Barcode",
+          skeleton: () => <Skeleton className="h-4 w-24" />,
+        },
+        header: "Barcode",
+        cell: ({ row }) => (
+          <span className="font-mono text-xs text-muted-foreground">
+            {row.original.barcode ?? "—"}
+          </span>
+        ),
+      },
+      {
         accessorKey: "branchName",
         meta: {
           label: "Branch",
-          skeleton: () => <Skeleton className="h-4 w-24" />,
+          skeleton: () => <Skeleton className="h-5 w-24 rounded-full" />,
         },
         header: "Location",
         cell: ({ row }) => (
-          <div className="flex flex-col">
-            <span className="text-sm">{row.original.branchName}</span>
+          <div className="flex flex-col gap-1">
+            <Badge variant="secondary" className="w-fit font-normal">
+              {row.original.branchName}
+            </Badge>
             {row.original.binLocation && (
               <span className="font-mono text-[11px] text-muted-foreground">
                 Bin: {row.original.binLocation}
@@ -483,16 +518,55 @@ export default function InventoryPage() {
         },
       },
       {
-        id: "valuation",
+        accessorKey: "reorderPoint",
         meta: {
-          label: "Cost Value",
+          label: "Alert At",
+          skeleton: () => <Skeleton className="h-4 w-16" />,
+        },
+        header: ({ column }) => (
+          <DataTableColumnHeader column={column} title="Alert At" />
+        ),
+        cell: ({ row }) => {
+          const item = row.original;
+          return (
+            <span className="font-mono text-xs text-muted-foreground">
+              ≤ {formatQty(item.reorderPoint, item.allowDecimal)}{" "}
+              {item.unitShortName}
+            </span>
+          );
+        },
+      },
+      ...(canViewCost
+        ? ([
+            {
+              id: "valuation",
+              meta: {
+                label: "Cost Value",
+                skeleton: () => <Skeleton className="h-4 w-20" />,
+              },
+              header: "Cost Value",
+              cell: ({ row }) => {
+                const val = row.original.quantity * row.original.costPrice;
+                return (
+                  <span className="font-mono text-sm text-muted-foreground">
+                    {formatMoney(val, currency)}
+                  </span>
+                );
+              },
+            },
+          ] satisfies ColumnDef<StockViewRow>[])
+        : []),
+      {
+        id: "retailValuation",
+        meta: {
+          label: "Retail Value",
           skeleton: () => <Skeleton className="h-4 w-20" />,
         },
-        header: "Cost Value",
+        header: "Retail Value",
         cell: ({ row }) => {
-          const val = row.original.quantity * row.original.costPrice;
+          const val = row.original.quantity * row.original.sellingPrice;
           return (
-            <span className="font-mono text-sm text-muted-foreground">
+            <span className="font-mono text-sm font-medium">
               {formatMoney(val, currency)}
             </span>
           );
@@ -511,6 +585,23 @@ export default function InventoryPage() {
           const cfg = HEALTH_BADGE_MAP[row.original.healthStatus];
           return <Badge variant={cfg.variant}>{cfg.label}</Badge>;
         },
+      },
+      {
+        accessorKey: "updatedAt",
+        meta: {
+          label: "Updated",
+          skeleton: () => <Skeleton className="h-4 w-24" />,
+        },
+        header: ({ column }) => (
+          <DataTableColumnHeader column={column} title="Updated" />
+        ),
+        cell: ({ row }) => (
+          <span className="text-xs text-muted-foreground">
+            {row.original.updatedAt
+              ? formatDateTime(row.original.updatedAt)
+              : "Never stocked"}
+          </span>
+        ),
       },
     ];
 
@@ -535,7 +626,7 @@ export default function InventoryPage() {
     }
 
     return cols;
-  }, [canAdjust, currency]);
+  }, [canAdjust, canViewCost, currency]);
 
   if (!workspace) return null;
   const { org } = workspace;
@@ -615,6 +706,10 @@ export default function InventoryPage() {
         getRowId={(r) => r.key}
         isLoading={isLoading}
         enableColumnVisibility
+        initialColumnVisibility={{
+          categoryName: false,
+          barcode: false,
+        }}
         pagination={{
           page: safePage,
           pageSize,

@@ -62,6 +62,7 @@ import {
   type ProductSortField,
 } from "../../lib/catalogData";
 import {
+  computeVariantMargin,
   formatMoney,
   type ProductRow,
   type ProductVariantRow,
@@ -128,6 +129,7 @@ export default function ProductsListPage() {
   const canCreate = productsPermission.has("create");
   const canEdit = productsPermission.has("edit");
   const canDelete = productsPermission.has("delete");
+  const canViewCost = productsPermission.has("view_cost");
 
   const [statusTab, setStatusTab] = useState<string>("all");
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
@@ -215,7 +217,7 @@ export default function ProductsListPage() {
     [paged.products],
   );
 
-  const { data: branchStockRaw } = useSync(async () => {
+  const { data: branchStockRaw, reload: reloadStock } = useSync(async () => {
     if (!orgId || !branchId || pageProductIds.length === 0) return [];
     try {
       return await InventoryStockModel.find({
@@ -415,6 +417,64 @@ export default function ProductsListPage() {
             : `${formatMoney(minPrice, currency)} – ${formatMoney(maxPrice, currency)}`;
         },
       },
+      ...(canViewCost
+        ? ([
+            {
+              id: "margin",
+              enableSorting: false,
+              meta: {
+                label: "Margin",
+                skeleton: () => (
+                  <div className="flex flex-col gap-1">
+                    <Skeleton className="h-3.5 w-14" />
+                    <Skeleton className="h-3 w-20" />
+                  </div>
+                ),
+              },
+              header: "Margin",
+              cell: ({ row }) => {
+                const vars = (variantsByProduct.get(row.original.id) ?? []).filter(
+                  (v) => v.sellingPrice > 0,
+                );
+                if (vars.length === 0) {
+                  return <span className="text-xs text-muted-foreground">—</span>;
+                }
+                const metrics = vars.map((v) =>
+                  computeVariantMargin(v.costPrice, v.sellingPrice),
+                );
+                const minMargin = Math.min(...metrics.map((m) => m.marginPct));
+                const maxMargin = Math.max(...metrics.map((m) => m.marginPct));
+                const avgProfit =
+                  metrics.reduce((sum, m) => sum + m.profit, 0) / metrics.length;
+                const minProfit = Math.min(...metrics.map((m) => m.profit));
+                const toneClass =
+                  minMargin < 0
+                    ? "text-destructive"
+                    : minMargin < 20
+                      ? "text-amber-600 dark:text-amber-400"
+                      : "text-emerald-600 dark:text-emerald-400";
+                const marginLabel =
+                  Math.abs(maxMargin - minMargin) < 0.05
+                    ? `${minMargin.toFixed(1)}%`
+                    : `${minMargin.toFixed(1)}% – ${maxMargin.toFixed(1)}%`;
+                const profitLabel = `${avgProfit >= 0 ? "+" : "-"}${formatMoney(Math.abs(avgProfit), currency)}`;
+
+                return (
+                  <div className="flex flex-col font-mono">
+                    <span className={`text-xs font-medium ${toneClass}`}>
+                      {marginLabel}
+                    </span>
+                    <span
+                      className={`text-[11px] ${minProfit < 0 ? "text-destructive/80" : "text-muted-foreground"}`}
+                    >
+                      {vars.length > 1 ? `avg ${profitLabel}` : profitLabel}
+                    </span>
+                  </div>
+                );
+              },
+            },
+          ] satisfies ColumnDef<ProductRow>[])
+        : []),
       {
         id: "stock",
         enableSorting: false,
@@ -515,6 +575,7 @@ export default function ProductsListPage() {
     canCreate,
     canEdit,
     canDelete,
+    canViewCost,
   ]);
 
   if (!workspace) return null;
@@ -551,6 +612,7 @@ export default function ProductsListPage() {
       };
     });
     reloadMeta();
+    reloadStock();
     reloadProducts();
   };
 

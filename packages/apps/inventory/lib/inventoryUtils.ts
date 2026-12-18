@@ -77,6 +77,7 @@ export type StockViewRow = {
   available: number;
   reorderPoint: number;
   binLocation: string | null;
+  updatedAt: string | null;
   healthStatus: StockHealthStatus;
 };
 

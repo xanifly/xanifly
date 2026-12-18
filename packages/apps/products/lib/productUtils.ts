@@ -75,6 +75,38 @@ export type ProductRow = {
   status: "active" | "draft" | "archived";
 };
 
+export function computeVariantMargin(
+  costPrice: number,
+  sellingPrice: number,
+): {
+  profit: number;
+  marginPct: number;
+  markupPct: number | null;
+} {
+  const profit = Number((sellingPrice - costPrice).toFixed(2));
+  const marginPct =
+    sellingPrice > 0 ? Number(((profit / sellingPrice) * 100).toFixed(1)) : 0;
+  const markupPct =
+    costPrice > 0 ? Number(((profit / costPrice) * 100).toFixed(1)) : null;
+  return { profit, marginPct, markupPct };
+}
+
+export function computeDiscountPct(
+  sellingPrice: number,
+  regularPrice: number | null | undefined,
+): number | null {
+  if (
+    regularPrice === null ||
+    regularPrice === undefined ||
+    !Number.isFinite(regularPrice) ||
+    regularPrice <= sellingPrice ||
+    sellingPrice <= 0
+  ) {
+    return null;
+  }
+  return Number((((regularPrice - sellingPrice) / regularPrice) * 100).toFixed(1));
+}
+
 export function slugify(input: string): string {
   return input
     .toLowerCase()

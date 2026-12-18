@@ -166,6 +166,7 @@ export default function ProductsOverviewPage() {
 
   const canCreate = productsPermission.has("create");
   const canEdit = productsPermission.has("edit");
+  const canViewCost = productsPermission.has("view_cost");
 
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
   const [mixTab, setMixTab] = useState<"status" | "type">("status");
@@ -682,8 +683,14 @@ export default function ProductsOverviewPage() {
         </Empty>
       ) : (
         <>
-          {/* Section 1A: 6 Catalog & Valuation KPI Cards */}
-          <div className="grid grid-cols-2 gap-3 sm:gap-3.5 lg:grid-cols-3 2xl:grid-cols-6">
+          {/* Section 1A: Catalog & Valuation KPI Cards */}
+          <div
+            className={
+              canViewCost
+                ? "grid grid-cols-2 gap-3 sm:gap-3.5 lg:grid-cols-3 2xl:grid-cols-6"
+                : "grid grid-cols-2 gap-3 sm:gap-3.5 lg:grid-cols-4"
+            }
+          >
             <Card className="relative gap-1.5 pb-6 [--card-spacing:--spacing(3.5)] sm:gap-2 sm:pb-7 sm:[--card-spacing:--spacing(5)]">
               <CardHeader className="relative z-10 flex flex-row items-center justify-between gap-2 pb-1">
                 <CardTitle className="text-xs font-medium text-muted-foreground">
@@ -743,34 +750,36 @@ export default function ProductsOverviewPage() {
               )}
             </Card>
 
-            <Card className="relative gap-1.5 pb-6 [--card-spacing:--spacing(3.5)] sm:gap-2 sm:pb-7 sm:[--card-spacing:--spacing(5)]">
-              <CardHeader className="relative z-10 flex flex-row items-center justify-between gap-2 pb-1">
-                <CardTitle className="text-xs font-medium text-muted-foreground">
-                  Catalog Cost Value
-                </CardTitle>
-                <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-amber-500/12 text-amber-600 dark:text-amber-400 sm:size-8">
-                  <Warehouse className="size-3.5 sm:size-4" />
-                </span>
-              </CardHeader>
-              <CardContent className="relative z-10">
-                {isLoading ? (
-                  <Skeleton className="h-6 w-20 sm:h-7 sm:w-24" />
-                ) : (
-                  <div className="font-mono text-base font-semibold tracking-tight sm:text-xl">
-                    {formatMoney(stockSummary.totalCostValue, currency)}
-                  </div>
+            {canViewCost && (
+              <Card className="relative gap-1.5 pb-6 [--card-spacing:--spacing(3.5)] sm:gap-2 sm:pb-7 sm:[--card-spacing:--spacing(5)]">
+                <CardHeader className="relative z-10 flex flex-row items-center justify-between gap-2 pb-1">
+                  <CardTitle className="text-xs font-medium text-muted-foreground">
+                    Catalog Cost Value
+                  </CardTitle>
+                  <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-amber-500/12 text-amber-600 dark:text-amber-400 sm:size-8">
+                    <Warehouse className="size-3.5 sm:size-4" />
+                  </span>
+                </CardHeader>
+                <CardContent className="relative z-10">
+                  {isLoading ? (
+                    <Skeleton className="h-6 w-20 sm:h-7 sm:w-24" />
+                  ) : (
+                    <div className="font-mono text-base font-semibold tracking-tight sm:text-xl">
+                      {formatMoney(stockSummary.totalCostValue, currency)}
+                    </div>
+                  )}
+                  <p className="mt-1 text-[11px] leading-snug text-muted-foreground sm:text-xs">
+                    {stockSummary.totalUnits} units in {branch.name}
+                  </p>
+                </CardContent>
+                {!isLoading && (
+                  <CardSparkline
+                    values={sparklines.costValue}
+                    color="var(--chart-3)"
+                  />
                 )}
-                <p className="mt-1 text-[11px] leading-snug text-muted-foreground sm:text-xs">
-                  {stockSummary.totalUnits} units in {branch.name}
-                </p>
-              </CardContent>
-              {!isLoading && (
-                <CardSparkline
-                  values={sparklines.costValue}
-                  color="var(--chart-3)"
-                />
-              )}
-            </Card>
+              </Card>
+            )}
 
             <Card className="relative gap-1.5 pb-6 [--card-spacing:--spacing(3.5)] sm:gap-2 sm:pb-7 sm:[--card-spacing:--spacing(5)]">
               <CardHeader className="relative z-10 flex flex-row items-center justify-between gap-2 pb-1">
@@ -790,11 +799,9 @@ export default function ProductsOverviewPage() {
                   </div>
                 )}
                 <p className="mt-1 text-[11px] leading-snug text-muted-foreground sm:text-xs">
-                  Est. profit{" "}
-                  {formatMoney(
-                    stockSummary.totalRetailValue - stockSummary.totalCostValue,
-                    currency,
-                  )}
+                  {canViewCost
+                    ? `Est. profit ${formatMoney(stockSummary.totalRetailValue - stockSummary.totalCostValue, currency)}`
+                    : `${stockSummary.totalUnits} units in ${branch.name}`}
                 </p>
               </CardContent>
               {!isLoading && (
@@ -823,7 +830,9 @@ export default function ProductsOverviewPage() {
                   </div>
                 )}
                 <p className="mt-1 text-[11px] leading-snug text-muted-foreground sm:text-xs">
-                  Avg cost {formatMoney(stats.avgCostPrice, currency)}
+                  {canViewCost
+                    ? `Avg cost ${formatMoney(stats.avgCostPrice, currency)}`
+                    : "Catalog selling average"}
                 </p>
               </CardContent>
               {!isLoading && (
@@ -834,34 +843,36 @@ export default function ProductsOverviewPage() {
               )}
             </Card>
 
-            <Card className="relative gap-1.5 pb-6 [--card-spacing:--spacing(3.5)] sm:gap-2 sm:pb-7 sm:[--card-spacing:--spacing(5)]">
-              <CardHeader className="relative z-10 flex flex-row items-center justify-between gap-2 pb-1">
-                <CardTitle className="text-xs font-medium text-muted-foreground">
-                  Avg Gross Margin
-                </CardTitle>
-                <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 sm:size-8">
-                  <TrendingUp className="size-3.5 sm:size-4" />
-                </span>
-              </CardHeader>
-              <CardContent className="relative z-10">
-                {isLoading ? (
-                  <Skeleton className="h-6 w-16 sm:h-7 sm:w-20" />
-                ) : (
-                  <div className="font-mono text-base font-semibold tracking-tight sm:text-xl">
-                    {stats.avgMarginPct.toFixed(1)}%
-                  </div>
+            {canViewCost && (
+              <Card className="relative gap-1.5 pb-6 [--card-spacing:--spacing(3.5)] sm:gap-2 sm:pb-7 sm:[--card-spacing:--spacing(5)]">
+                <CardHeader className="relative z-10 flex flex-row items-center justify-between gap-2 pb-1">
+                  <CardTitle className="text-xs font-medium text-muted-foreground">
+                    Avg Gross Margin
+                  </CardTitle>
+                  <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 sm:size-8">
+                    <TrendingUp className="size-3.5 sm:size-4" />
+                  </span>
+                </CardHeader>
+                <CardContent className="relative z-10">
+                  {isLoading ? (
+                    <Skeleton className="h-6 w-16 sm:h-7 sm:w-20" />
+                  ) : (
+                    <div className="font-mono text-base font-semibold tracking-tight sm:text-xl">
+                      {stats.avgMarginPct.toFixed(1)}%
+                    </div>
+                  )}
+                  <p className="mt-1 text-[11px] leading-snug text-muted-foreground sm:text-xs">
+                    +{formatMoney(stats.avgProfit, currency)} avg / unit
+                  </p>
+                </CardContent>
+                {!isLoading && (
+                  <CardSparkline
+                    values={sparklines.margin}
+                    color="var(--chart-2)"
+                  />
                 )}
-                <p className="mt-1 text-[11px] leading-snug text-muted-foreground sm:text-xs">
-                  +{formatMoney(stats.avgProfit, currency)} avg / unit
-                </p>
-              </CardContent>
-              {!isLoading && (
-                <CardSparkline
-                  values={sparklines.margin}
-                  color="var(--chart-2)"
-                />
-              )}
-            </Card>
+              </Card>
+            )}
           </div>
 
           {/* Section 1B: 4 Operational & Catalog Health Cards (Click to Inspect) */}
@@ -1073,7 +1084,9 @@ export default function ProductsOverviewPage() {
                     Avg Pricing by Category
                   </CardTitle>
                   <CardDescription>
-                    Average selling vs cost price per category ({currency})
+                    {canViewCost
+                      ? `Average selling vs cost price per category (${currency})`
+                      : `Average selling price per category (${currency})`}
                   </CardDescription>
                 </div>
                 <Button
@@ -1091,10 +1104,10 @@ export default function ProductsOverviewPage() {
                 {isLoading ? (
                   <Skeleton className="h-[220px] w-full rounded-lg" />
                 ) : categoryChartData.every(
-                    (c) => c.avgSell === 0 && c.avgCost === 0,
+                    (c) => c.avgSell === 0 && (!canViewCost || c.avgCost === 0),
                   ) ? (
                   <div className="flex h-[220px] items-center justify-center text-xs text-muted-foreground">
-                    Add cost and selling prices to compare category pricing.
+                    Add pricing to compare category averages.
                   </div>
                 ) : (
                   <ChartContainer
@@ -1112,11 +1125,13 @@ export default function ProductsOverviewPage() {
                       <YAxis tickLine={false} axisLine={false} fontSize={12} />
                       <ChartTooltip content={<ChartTooltipContent />} />
                       <ChartLegend content={<ChartLegendContent />} />
-                      <Bar
-                        dataKey="avgCost"
-                        fill="var(--color-avgCost)"
-                        radius={[4, 4, 0, 0]}
-                      />
+                      {canViewCost && (
+                        <Bar
+                          dataKey="avgCost"
+                          fill="var(--color-avgCost)"
+                          radius={[4, 4, 0, 0]}
+                        />
+                      )}
                       <Bar
                         dataKey="avgSell"
                         fill="var(--color-avgSell)"
@@ -1269,9 +1284,11 @@ export default function ProductsOverviewPage() {
                   <TabsTrigger value="recent" className="px-3">
                     Recently Added ({recentProducts.length})
                   </TabsTrigger>
-                  <TabsTrigger value="top_margin" className="px-3">
-                    Highest Margin ({topMarginProducts.length})
-                  </TabsTrigger>
+                  {canViewCost && (
+                    <TabsTrigger value="top_margin" className="px-3">
+                      Highest Margin ({topMarginProducts.length})
+                    </TabsTrigger>
+                  )}
                   <TabsTrigger value="top_stock" className="px-3">
                     Top Stock Value ({topStockProducts.length})
                   </TabsTrigger>
@@ -1566,7 +1583,7 @@ export default function ProductsOverviewPage() {
                         <TableHead>Product</TableHead>
                         <TableHead>Category</TableHead>
                         <TableHead>On Hand</TableHead>
-                        <TableHead>Cost Value</TableHead>
+                        {canViewCost && <TableHead>Cost Value</TableHead>}
                         <TableHead className="text-right">
                           Retail Value
                         </TableHead>
@@ -1592,9 +1609,11 @@ export default function ProductsOverviewPage() {
                               <TableCell className="font-mono text-xs">
                                 {qty} {unit}
                               </TableCell>
-                              <TableCell className="font-mono text-xs font-medium">
-                                {formatMoney(costValue, currency)}
-                              </TableCell>
+                              {canViewCost && (
+                                <TableCell className="font-mono text-xs font-medium">
+                                  {formatMoney(costValue, currency)}
+                                </TableCell>
+                              )}
                               <TableCell className="text-right font-mono text-xs font-medium text-emerald-600 dark:text-emerald-400">
                                 {formatMoney(retailValue, currency)}
                               </TableCell>

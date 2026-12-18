@@ -18,6 +18,12 @@ import {
   X,
 } from "lucide-react";
 import {
+  InventoryMovementModel,
+  InventoryStockModel,
+} from "@xanos/inventory/db";
+import { inventoryPermission } from "@xanos/inventory/permission";
+import { useUserBranchWorkspace } from "xanos/hooks";
+import {
   Alert,
   AlertDescription,
   Badge,
@@ -53,6 +59,8 @@ import {
 } from "../db";
 import {
   buildVariantCombinations,
+  computeDiscountPct,
+  computeVariantMargin,
   formatMoney,
   generateBarcode,
   generateSku,
@@ -85,6 +93,9 @@ type DraftVariant = {
   sellingPrice: string;
   regularPrice: string;
   weight: string;
+  openingQty: string;
+  reorderPoint: string;
+  binLocation: string;
   image: string | null;
   imageFile: File | null;
   removeImage: boolean;
@@ -105,6 +116,9 @@ function makeEmptyVariant(
     sellingPrice: "0",
     regularPrice: "",
     weight: "",
+    openingQty: "",
+    reorderPoint: "5",
+    binLocation: "",
     image: null,
     imageFile: null,
     removeImage: false,
@@ -130,6 +144,9 @@ function fromVariantRow(v: ProductVariantRow): DraftVariant {
         : "",
     weight:
       v.weight !== null && v.weight !== undefined ? String(v.weight) : "",
+    openingQty: "",
+    reorderPoint: "5",
+    binLocation: "",
     image: v.image ?? null,
     imageFile: null,
     removeImage: false,
@@ -222,6 +239,100 @@ function ProductTypeSelectField({
   );
 }
 
+/** Shared Stock Branch select field used in single-product and variant modes. */
+function StockBranchSelectField({
+  value,
+  branches,
+  label = "Branch",
+  labelClassName,
+  onChange,
+}: {
+  value: string;
+  branches: ReadonlyArray<{ id: number; name: string }>;
+  label?: string;
+  labelClassName?: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <Label className={labelClassName}>{label}</Label>
+      <Select value={value} onValueChange={(v) => onChange(v ?? "")}>
+        <SelectTrigger className="w-full">
+          <SelectValue>
+            {branches.find((b) => String(b.id) === value)?.name ??
+              "Select branch"}
+          </SelectValue>
+        </SelectTrigger>
+        <SelectContent>
+          {branches.map((b) => (
+            <SelectItem key={b.id} value={String(b.id)}>
+              {b.name}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </div>
+  );
+}
+
+/** Flat single-line profit, margin, markup, and discount preview under price inputs. */
+function VariantMarginLine({
+  cost,
+  selling,
+  regular,
+  currency,
+}: {
+  cost: string;
+  selling: string;
+  regular: string;
+  currency: string;
+}) {
+  const cp = Number(cost || "0");
+  const sp = Number(selling || "0");
+  const rp = regular.trim() ? Number(regular) : null;
+
+  if (!Number.isFinite(cp) || !Number.isFinite(sp) || (cp <= 0 && sp <= 0)) {
+    return null;
+  }
+
+  const { profit, marginPct, markupPct } = computeVariantMargin(cp, sp);
+  const discountPct = computeDiscountPct(
+    sp,
+    rp !== null && Number.isFinite(rp) ? rp : null,
+  );
+  const profitTone =
+    profit > 0
+      ? "text-emerald-600 dark:text-emerald-400"
+      : profit < 0
+        ? "text-destructive"
+        : "text-muted-foreground";
+
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+      <span className={`font-mono font-medium ${profitTone}`}>
+        {profit < 0 ? "Loss" : "Profit"}: {profit >= 0 ? "+" : "-"}
+        {formatMoney(Math.abs(profit), currency)}
+      </span>
+      {sp > 0 && (
+        <span className="font-mono">
+          Margin:{" "}
+          <span className={`font-medium ${profitTone}`}>
+            {marginPct.toFixed(1)}%
+          </span>
+        </span>
+      )}
+      {markupPct !== null && (
+        <span className="font-mono">Markup: {markupPct.toFixed(1)}%</span>
+      )}
+      {discountPct !== null && (
+        <span className="font-mono text-sky-600 dark:text-sky-400">
+          {discountPct.toFixed(1)}% off regular
+        </span>
+      )}
+    </div>
+  );
+}
+
 export function ProductDrawer({
   open,
   mode,
@@ -264,6 +375,14 @@ export function ProductDrawer({
   const isDuplicate = Boolean(product) && mode === "duplicate";
   const isEditing = Boolean(product) && !isDuplicate;
   const canQuickAdd = !readOnly && productsPermission.has("create");
+  const canViewCost = productsPermission.has("view_cost");
+  const workspace = useUserBranchWorkspace();
+  const orgBranches = workspace?.branches ?? [];
+  const hasInventoryApp = Boolean(
+    workspace?.org.installedApps.includes("inventory"),
+  );
+  const canAdjustInventory =
+    hasInventoryApp && inventoryPermission.has("adjust");
   const variantBarcodeRefs = useRef<Record<string, HTMLInputElement | null>>(
     {},
   );
@@ -284,6 +403,8 @@ export function ProductDrawer({
   const [taxRate, setTaxRate] = useState("0");
   const [tagsText, setTagsText] = useState("");
   const [trackInventory, setTrackInventory] = useState(true);
+  const [addOpeningStock, setAddOpeningStock] = useState(false);
+  const [stockBranchId, setStockBranchId] = useState<string>("");
   const [showMore, setShowMore] = useState(false);
 
   const [thumbFile, setThumbFile] = useState<File | null>(null);
@@ -303,6 +424,7 @@ export function ProductDrawer({
   const [bulkCost, setBulkCost] = useState("");
   const [bulkRegular, setBulkRegular] = useState("");
   const [bulkWeight, setBulkWeight] = useState("");
+  const [bulkOpeningQty, setBulkOpeningQty] = useState("");
 
   const [saving, setSaving] = useState(false);
   const [savingAttrIdx, setSavingAttrIdx] = useState<number | null>(null);
@@ -354,6 +476,15 @@ export function ProductDrawer({
     setBulkCost("");
     setBulkRegular("");
     setBulkWeight("");
+    setBulkOpeningQty("");
+    setAddOpeningStock(false);
+    setStockBranchId(
+      workspace?.branch.id
+        ? String(workspace.branch.id)
+        : orgBranches[0]?.id
+          ? String(orgBranches[0].id)
+          : "",
+    );
 
     if (product) {
       if (isDuplicate) {
@@ -679,7 +810,11 @@ export function ProductDrawer({
     const hasCost = bulkCost.trim() !== "";
     const hasRegular = bulkRegular.trim() !== "";
     const hasWeight = productType === "physical" && bulkWeight.trim() !== "";
-    if (!hasSelling && !hasCost && !hasRegular && !hasWeight) return;
+    const hasOpeningQty =
+      showInitialStock && addOpeningStock && bulkOpeningQty.trim() !== "";
+    if (!hasSelling && !hasCost && !hasRegular && !hasWeight && !hasOpeningQty) {
+      return;
+    }
 
     setMultiVariants((prev) =>
       prev.map((v) => ({
@@ -688,12 +823,14 @@ export function ProductDrawer({
         ...(hasCost ? { costPrice: bulkCost.trim() } : {}),
         ...(hasRegular ? { regularPrice: bulkRegular.trim() } : {}),
         ...(hasWeight ? { weight: bulkWeight.trim() } : {}),
+        ...(hasOpeningQty ? { openingQty: bulkOpeningQty.trim() } : {}),
       })),
     );
     setBulkSelling("");
     setBulkCost("");
     setBulkRegular("");
     setBulkWeight("");
+    setBulkOpeningQty("");
     setShowBulkFill(false);
     toast.add({
       title: `Applied values to ${multiVariants.length} variants.`,
@@ -766,6 +903,27 @@ export function ProductDrawer({
           setView("variants");
         }
         return;
+      }
+      if (showInitialStock && addOpeningStock && v.openingQty.trim() !== "") {
+        const qty = Number(v.openingQty);
+        if (!Number.isFinite(qty) || qty < 0) {
+          setError("Opening stock quantity must be a valid non-negative number.");
+          if (hasVariants) {
+            setOpenVariantKey(v.localKey);
+            setView("variants");
+          }
+          return;
+        }
+        if (!allowDecimalUnit && !Number.isInteger(qty)) {
+          setError(
+            `${unitShort} requires a whole number for opening stock quantity.`,
+          );
+          if (hasVariants) {
+            setOpenVariantKey(v.localKey);
+            setView("variants");
+          }
+          return;
+        }
       }
     }
 
@@ -893,10 +1051,60 @@ export function ProductDrawer({
         );
       }
 
+      let openingUnitsTotal = 0;
+      const targetBranchId = Number(stockBranchId) || workspace?.branch.id || 0;
+      if (showInitialStock && addOpeningStock && targetBranchId > 0) {
+        for (let i = 0; i < activeVariants.length; i++) {
+          const dv = activeVariants[i]!;
+          const sv = savedVariants[i];
+          const openingQty = parseNonNegNumber(dv.openingQty, 0);
+          if (!sv || openingQty <= 0) continue;
+
+          const qtyRounded = Number(openingQty.toFixed(3));
+          const reorderVal = parseNonNegNumber(dv.reorderPoint || "5", 5);
+          const binVal = dv.binLocation.trim() || null;
+
+          await InventoryStockModel.create({
+            data: {
+              organization: orgId,
+              branch: targetBranchId,
+              product: savedProduct.id,
+              variant: sv.id,
+              quantity: qtyRounded,
+              reserved: 0,
+              reorderPoint: reorderVal,
+              binLocation: binVal,
+            },
+          });
+
+          await InventoryMovementModel.create({
+            data: {
+              organization: orgId,
+              branch: targetBranchId,
+              product: savedProduct.id,
+              variant: sv.id,
+              type: "opening",
+              quantityChange: qtyRounded,
+              quantityBefore: 0,
+              quantityAfter: qtyRounded,
+              unitCost: sv.costPrice,
+              reason: "Opening stock on product creation",
+              referenceType: "manual",
+              referenceId: null,
+              createdBy: userId || null,
+            },
+          });
+
+          openingUnitsTotal = Number((openingUnitsTotal + qtyRounded).toFixed(3));
+        }
+      }
+
       toast.add({
         title: isEditing
           ? `${savedProduct.name} updated.`
-          : `${savedProduct.name} created.`,
+          : openingUnitsTotal > 0
+            ? `${savedProduct.name} created with ${openingUnitsTotal} ${unitShort} opening stock.`
+            : `${savedProduct.name} created.`,
         type: "success",
       });
       onSaved(savedProduct, savedVariants, !isEditing);
@@ -907,6 +1115,16 @@ export function ProductDrawer({
       setSaving(false);
     }
   };
+
+  const showInitialStock =
+    !isEditing &&
+    canAdjustInventory &&
+    productType !== "service" &&
+    trackInventory;
+
+  const selectedUnit = units.find((u) => String(u.id) === unitId) ?? null;
+  const unitShort = selectedUnit?.shortName ?? "pcs";
+  const allowDecimalUnit = selectedUnit?.allowDecimal ?? false;
 
   const variantSummary = (() => {
     if (!hasVariants || multiVariants.length === 0) return null;
@@ -1180,23 +1398,31 @@ export function ProductDrawer({
                         Pricing & Codes
                       </span>
 
-                      <div className="grid gap-3 sm:grid-cols-3">
-                        <div className="flex flex-col gap-1.5">
-                          <Label>Cost Price ({currency})</Label>
-                          <Input
-                            type="number"
-                            step="0.01"
-                            min="0"
-                            value={singleVariant.costPrice}
-                            onFocus={selectIfZero}
-                            onChange={(e) =>
-                              setSingleVariant((v) => ({
-                                ...v,
-                                costPrice: e.target.value,
-                              }))
-                            }
-                          />
-                        </div>
+                      <div
+                        className={
+                          canViewCost
+                            ? "grid gap-3 sm:grid-cols-3"
+                            : "grid gap-3 sm:grid-cols-2"
+                        }
+                      >
+                        {canViewCost && (
+                          <div className="flex flex-col gap-1.5">
+                            <Label>Cost Price ({currency})</Label>
+                            <Input
+                              type="number"
+                              step="0.01"
+                              min="0"
+                              value={singleVariant.costPrice}
+                              onFocus={selectIfZero}
+                              onChange={(e) =>
+                                setSingleVariant((v) => ({
+                                  ...v,
+                                  costPrice: e.target.value,
+                                }))
+                              }
+                            />
+                          </div>
+                        )}
 
                         <div className="flex flex-col gap-1.5">
                           <Label>Selling Price ({currency})</Label>
@@ -1233,6 +1459,15 @@ export function ProductDrawer({
                           />
                         </div>
                       </div>
+
+                      {canViewCost && (
+                        <VariantMarginLine
+                          cost={singleVariant.costPrice}
+                          selling={singleVariant.sellingPrice}
+                          regular={singleVariant.regularPrice}
+                          currency={currency}
+                        />
+                      )}
 
                       <div className="grid gap-3 sm:grid-cols-2">
                         <div className="flex flex-col gap-1.5">
@@ -1324,6 +1559,92 @@ export function ProductDrawer({
                           </div>
                         )}
                       </div>
+                    </div>
+                  )}
+
+                  {!hasVariants && showInitialStock && (
+                    <div className="flex flex-col gap-3.5 border-t pt-5">
+                      <div className="flex items-center justify-between gap-4">
+                        <div className="flex flex-col gap-0.5">
+                          <Label
+                            htmlFor="prod-opening-stock"
+                            className="text-sm font-medium"
+                          >
+                            Opening Stock
+                          </Label>
+                          <span className="text-xs text-muted-foreground">
+                            Add initial stock quantity when creating this product.
+                          </span>
+                        </div>
+                        <Switch
+                          id="prod-opening-stock"
+                          checked={addOpeningStock}
+                          onCheckedChange={setAddOpeningStock}
+                        />
+                      </div>
+
+                      {addOpeningStock && (
+                        <div
+                          className={
+                            orgBranches.length > 1
+                              ? "grid gap-3 sm:grid-cols-2"
+                              : "grid gap-3 sm:grid-cols-3"
+                          }
+                        >
+                          {orgBranches.length > 1 && (
+                            <StockBranchSelectField
+                              value={stockBranchId}
+                              branches={orgBranches}
+                              onChange={setStockBranchId}
+                            />
+                          )}
+                          <div className="flex flex-col gap-1.5">
+                            <Label>Opening Qty ({unitShort})</Label>
+                            <Input
+                              type="number"
+                              step={allowDecimalUnit ? "0.001" : "1"}
+                              min="0"
+                              placeholder="0"
+                              value={singleVariant.openingQty}
+                              onChange={(e) =>
+                                setSingleVariant((v) => ({
+                                  ...v,
+                                  openingQty: e.target.value,
+                                }))
+                              }
+                            />
+                          </div>
+                          <div className="flex flex-col gap-1.5">
+                            <Label>Low-Stock Alert</Label>
+                            <Input
+                              type="number"
+                              step={allowDecimalUnit ? "0.001" : "1"}
+                              min="0"
+                              placeholder="5"
+                              value={singleVariant.reorderPoint}
+                              onChange={(e) =>
+                                setSingleVariant((v) => ({
+                                  ...v,
+                                  reorderPoint: e.target.value,
+                                }))
+                              }
+                            />
+                          </div>
+                          <div className="flex flex-col gap-1.5">
+                            <Label>Bin / Shelf</Label>
+                            <Input
+                              placeholder="Optional (e.g. Rack A-2)"
+                              value={singleVariant.binLocation}
+                              onChange={(e) =>
+                                setSingleVariant((v) => ({
+                                  ...v,
+                                  binLocation: e.target.value,
+                                }))
+                              }
+                            />
+                          </div>
+                        </div>
+                      )}
                     </div>
                   )}
 
@@ -1941,23 +2262,63 @@ export function ProductDrawer({
                       </div>
                     )}
 
+                    {showInitialStock && multiVariants.length > 0 && (
+                      <div className="flex flex-col gap-3">
+                        <div className="flex items-center justify-between gap-4">
+                          <div className="flex flex-col gap-0.5">
+                            <Label
+                              htmlFor="prod-variants-opening-stock"
+                              className="text-xs font-medium"
+                            >
+                              Opening Stock
+                            </Label>
+                            <span className="text-xs text-muted-foreground">
+                              Set initial branch stock for each variant.
+                            </span>
+                          </div>
+                          <Switch
+                            id="prod-variants-opening-stock"
+                            checked={addOpeningStock}
+                            onCheckedChange={setAddOpeningStock}
+                          />
+                        </div>
+                        {addOpeningStock && orgBranches.length > 1 && (
+                          <StockBranchSelectField
+                            label="Opening Stock Branch"
+                            labelClassName="text-xs text-muted-foreground"
+                            value={stockBranchId}
+                            branches={orgBranches}
+                            onChange={setStockBranchId}
+                          />
+                        )}
+                      </div>
+                    )}
+
                     {!readOnly && showBulkFill && multiVariants.length > 1 && (
                       <div className="flex flex-col gap-3 rounded-xl border bg-card p-3.5">
-                        <div className="grid gap-2.5 sm:grid-cols-3">
-                          <div className="flex flex-col gap-1">
-                            <Label className="text-xs text-muted-foreground">
-                              Cost Price ({currency})
-                            </Label>
-                            <Input
-                              type="number"
-                              step="0.01"
-                              min="0"
-                              placeholder="Set for all"
-                              value={bulkCost}
-                              onChange={(e) => setBulkCost(e.target.value)}
-                              className="h-8 text-xs"
-                            />
-                          </div>
+                        <div
+                          className={
+                            canViewCost
+                              ? "grid gap-2.5 sm:grid-cols-3"
+                              : "grid gap-2.5 sm:grid-cols-2"
+                          }
+                        >
+                          {canViewCost && (
+                            <div className="flex flex-col gap-1">
+                              <Label className="text-xs text-muted-foreground">
+                                Cost Price ({currency})
+                              </Label>
+                              <Input
+                                type="number"
+                                step="0.01"
+                                min="0"
+                                placeholder="Set for all"
+                                value={bulkCost}
+                                onChange={(e) => setBulkCost(e.target.value)}
+                                className="h-8 text-xs"
+                              />
+                            </div>
+                          )}
 
                           <div className="flex flex-col gap-1">
                             <Label className="text-xs text-muted-foreground">
@@ -1990,22 +2351,51 @@ export function ProductDrawer({
                           </div>
                         </div>
 
-                        {productType === "physical" && (
-                          <div className="grid gap-2.5 sm:grid-cols-2">
-                            <div className="flex flex-col gap-1">
-                              <Label className="text-xs text-muted-foreground">
-                                Weight (kg)
-                              </Label>
-                              <Input
-                                type="number"
-                                step="0.001"
-                                min="0"
-                                placeholder="0.250"
-                                value={bulkWeight}
-                                onChange={(e) => setBulkWeight(e.target.value)}
-                                className="h-8 text-xs"
-                              />
-                            </div>
+                        {(productType === "physical" ||
+                          (showInitialStock && addOpeningStock)) && (
+                          <div
+                            className={
+                              productType === "physical" &&
+                              showInitialStock &&
+                              addOpeningStock
+                                ? "grid gap-2.5 sm:grid-cols-2"
+                                : "grid gap-2.5"
+                            }
+                          >
+                            {productType === "physical" && (
+                              <div className="flex flex-col gap-1">
+                                <Label className="text-xs text-muted-foreground">
+                                  Weight (kg)
+                                </Label>
+                                <Input
+                                  type="number"
+                                  step="0.001"
+                                  min="0"
+                                  placeholder="0.250"
+                                  value={bulkWeight}
+                                  onChange={(e) => setBulkWeight(e.target.value)}
+                                  className="h-8 text-xs"
+                                />
+                              </div>
+                            )}
+                            {showInitialStock && addOpeningStock && (
+                              <div className="flex flex-col gap-1">
+                                <Label className="text-xs text-muted-foreground">
+                                  Opening Qty ({unitShort})
+                                </Label>
+                                <Input
+                                  type="number"
+                                  step={allowDecimalUnit ? "0.001" : "1"}
+                                  min="0"
+                                  placeholder="Set for all"
+                                  value={bulkOpeningQty}
+                                  onChange={(e) =>
+                                    setBulkOpeningQty(e.target.value)
+                                  }
+                                  className="h-8 text-xs"
+                                />
+                              </div>
+                            )}
                           </div>
                         )}
 
@@ -2043,6 +2433,11 @@ export function ProductDrawer({
                               !bulkRegular.trim() &&
                               !(
                                 productType === "physical" && bulkWeight.trim()
+                              ) &&
+                              !(
+                                showInitialStock &&
+                                addOpeningStock &&
+                                bulkOpeningQty.trim()
                               )
                             }
                             className="h-7 px-3 text-xs"
@@ -2056,10 +2451,14 @@ export function ProductDrawer({
 
                     {multiVariants.map((mv, idx) => {
                       const isExpanded = openVariantKey === mv.localKey;
-                      const priceDisplay = formatMoney(
-                        parseNonNegNumber(mv.sellingPrice, 0),
-                        currency,
+                      const sellNum = parseNonNegNumber(mv.sellingPrice, 0);
+                      const costNum = parseNonNegNumber(mv.costPrice, 0);
+                      const priceDisplay = formatMoney(sellNum, currency);
+                      const { marginPct } = computeVariantMargin(
+                        costNum,
+                        sellNum,
                       );
+                      const openingNum = parseNonNegNumber(mv.openingQty, 0);
 
                       return (
                         <div
@@ -2109,6 +2508,26 @@ export function ProductDrawer({
                                 {mv.sku.trim() && (
                                   <span className="hidden font-mono sm:inline">
                                     {mv.sku.trim()}
+                                  </span>
+                                )}
+                                {showInitialStock &&
+                                  addOpeningStock &&
+                                  openingNum > 0 && (
+                                    <span className="font-mono text-foreground/80">
+                                      {openingNum} {unitShort}
+                                    </span>
+                                  )}
+                                {canViewCost && sellNum > 0 && (
+                                  <span
+                                    className={`font-mono ${
+                                      marginPct < 0
+                                        ? "text-destructive"
+                                        : marginPct < 20
+                                          ? "text-amber-600 dark:text-amber-400"
+                                          : "text-emerald-600 dark:text-emerald-400"
+                                    }`}
+                                  >
+                                    {marginPct.toFixed(1)}%
                                   </span>
                                 )}
                                 <span className="font-mono font-medium text-foreground">
@@ -2198,25 +2617,33 @@ export function ProductDrawer({
                               </div>
 
                               {/* Pricing Row (Cost, Selling, Regular in one row) */}
-                              <div className="grid gap-3 sm:grid-cols-3">
-                                <div className="flex flex-col gap-1">
-                                  <Label className="text-xs text-muted-foreground">
-                                    Cost Price ({currency})
-                                  </Label>
-                                  <Input
-                                    type="number"
-                                    step="0.01"
-                                    min="0"
-                                    value={mv.costPrice}
-                                    onFocus={selectIfZero}
-                                    onChange={(e) =>
-                                      updateMultiVariant(mv.localKey, {
-                                        costPrice: e.target.value,
-                                      })
-                                    }
-                                    className="h-8 text-xs"
-                                  />
-                                </div>
+                              <div
+                                className={
+                                  canViewCost
+                                    ? "grid gap-3 sm:grid-cols-3"
+                                    : "grid gap-3 sm:grid-cols-2"
+                                }
+                              >
+                                {canViewCost && (
+                                  <div className="flex flex-col gap-1">
+                                    <Label className="text-xs text-muted-foreground">
+                                      Cost Price ({currency})
+                                    </Label>
+                                    <Input
+                                      type="number"
+                                      step="0.01"
+                                      min="0"
+                                      value={mv.costPrice}
+                                      onFocus={selectIfZero}
+                                      onChange={(e) =>
+                                        updateMultiVariant(mv.localKey, {
+                                          costPrice: e.target.value,
+                                        })
+                                      }
+                                      className="h-8 text-xs"
+                                    />
+                                  </div>
+                                )}
 
                                 <div className="flex flex-col gap-1">
                                   <Label className="text-xs text-muted-foreground">
@@ -2256,6 +2683,15 @@ export function ProductDrawer({
                                   />
                                 </div>
                               </div>
+
+                              {canViewCost && (
+                                <VariantMarginLine
+                                  cost={mv.costPrice}
+                                  selling={mv.sellingPrice}
+                                  regular={mv.regularPrice}
+                                  currency={currency}
+                                />
+                              )}
 
                               {/* SKU & Barcode & Weight */}
                               <div className="grid gap-3 sm:grid-cols-2">
@@ -2345,8 +2781,16 @@ export function ProductDrawer({
                                 </div>
                               </div>
 
-                              {/* Weight & Status */}
-                              <div className="grid gap-3 sm:grid-cols-2">
+                              {/* Weight, Status & Opening Qty */}
+                              <div
+                                className={
+                                  productType === "physical" &&
+                                  showInitialStock &&
+                                  addOpeningStock
+                                    ? "grid gap-3 sm:grid-cols-3"
+                                    : "grid gap-3 sm:grid-cols-2"
+                                }
+                              >
                                 {productType === "physical" && (
                                   <div className="flex flex-col gap-1">
                                     <Label className="text-xs text-muted-foreground">
@@ -2403,6 +2847,27 @@ export function ProductDrawer({
                                     </SelectContent>
                                   </Select>
                                 </div>
+
+                                {showInitialStock && addOpeningStock && (
+                                  <div className="flex flex-col gap-1">
+                                    <Label className="text-xs text-muted-foreground">
+                                      Opening Qty ({unitShort})
+                                    </Label>
+                                    <Input
+                                      type="number"
+                                      step={allowDecimalUnit ? "0.001" : "1"}
+                                      min="0"
+                                      placeholder="0"
+                                      value={mv.openingQty}
+                                      onChange={(e) =>
+                                        updateMultiVariant(mv.localKey, {
+                                          openingQty: e.target.value,
+                                        })
+                                      }
+                                      className="h-8 text-xs"
+                                    />
+                                  </div>
+                                )}
                               </div>
                             </div>
                           )}

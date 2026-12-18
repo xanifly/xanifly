@@ -250,6 +250,7 @@ export function DataTable<TData, TValue = unknown>({
   manualSorting,
   enableRowSelection = false,
   enableColumnVisibility = false,
+  initialColumnVisibility,
   toolbar,
   renderBulkActions,
   className,
@@ -267,6 +268,7 @@ export function DataTable<TData, TValue = unknown>({
   manualSorting?: boolean;
   enableRowSelection?: boolean;
   enableColumnVisibility?: boolean;
+  initialColumnVisibility?: VisibilityState;
   toolbar?: React.ReactNode;
   renderBulkActions?: (
     selectedRows: TData[],
@@ -278,7 +280,7 @@ export function DataTable<TData, TValue = unknown>({
     [],
   );
   const [columnVisibility, setColumnVisibility] =
-    React.useState<VisibilityState>({});
+    React.useState<VisibilityState>(initialColumnVisibility ?? {});
   const [rowSelection, setRowSelection] = React.useState<RowSelectionState>({});
 
   const effectiveSkeletonRows =

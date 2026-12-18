@@ -24,5 +24,11 @@ export const productsPermission = new Permission({
       label: "Delete products",
       description: "Archive or permanently delete products from the catalog.",
     },
+    {
+      key: "view_cost",
+      label: "View cost & profit",
+      description:
+        "View product cost prices, profit margins, and cost valuation.",
+    },
   ] as const,
 });

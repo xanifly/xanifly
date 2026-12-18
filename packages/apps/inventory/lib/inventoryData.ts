@@ -244,6 +244,7 @@ export function buildStockViewRows({
         available,
         reorderPoint,
         binLocation: rec?.binLocation ?? null,
+        updatedAt: rec?.updatedAt ?? null,
         healthStatus: computeStockHealth(available, reorderPoint),
       };
     }
@@ -255,6 +256,12 @@ export function buildStockViewRows({
       matching.length > 0
         ? Math.max(...matching.map((s) => s.reorderPoint))
         : 5;
+
+    const latestUpdatedAt = matching.reduce<string | null>((latest, row) => {
+      if (!row.updatedAt) return latest;
+      if (!latest || row.updatedAt > latest) return row.updatedAt;
+      return latest;
+    }, null);
 
     return {
       key: `all-${v.variantId}`,
@@ -283,6 +290,7 @@ export function buildStockViewRows({
       available,
       reorderPoint,
       binLocation: null,
+      updatedAt: latestUpdatedAt,
       healthStatus: computeStockHealth(available, reorderPoint),
     };
   });

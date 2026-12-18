@@ -1,0 +1,422 @@
+import crypto from "node:crypto";
+
+const GRAPH_VERSION = "v21.0";
+const OAUTH_STATE_TTL_MS = 10 * 60_000;
+const PENDING_PAGES_TTL_MS = 10 * 60_000;
+
+export const FACEBOOK_OAUTH_SCOPES = [
+  "pages_show_list",
+  "pages_read_engagement",
+  "pages_manage_metadata",
+  "pages_messaging",
+  "business_management",
+] as const;
+
+export type FacebookOAuthState = {
+  userId: number;
+  orgId: number;
+  orgOid: string;
+  branchBid: string;
+  nonce: string;
+  exp: number;
+};
+
+export type FetchedFacebookPage = {
+  id: string;
+  name: string;
+  category: string;
+  pictureUrl: string | null;
+  accessToken: string;
+};
+
+type PendingPagesEntry = {
+  userId: number;
+  orgId: number;
+  orgOid: string;
+  branchBid: string;
+  pages: FetchedFacebookPage[];
+  expiresAt: number;
+};
+
+const globalStore = globalThis as typeof globalThis & {
+  __XF_FB_PENDING_PAGES__?: Map<string, PendingPagesEntry>;
+};
+const pendingPagesStore =
+  globalStore.__XF_FB_PENDING_PAGES__ ??
+  (globalStore.__XF_FB_PENDING_PAGES__ = new Map<string, PendingPagesEntry>());
+
+function sweepExpiredPendingPages(now = Date.now()) {
+  for (const [key, entry] of pendingPagesStore) {
+    if (entry.expiresAt <= now) {
+      pendingPagesStore.delete(key);
+    }
+  }
+}
+
+export function getMetaAppConfig() {
+  const appId = process.env.META_APP_ID?.trim() ?? "";
+  const appSecret = process.env.META_APP_SECRET?.trim() ?? "";
+  const verifyToken = process.env.META_WEBHOOK_VERIFY_TOKEN?.trim() ?? "";
+  const loginConfigId = process.env.META_LOGIN_CONFIG_ID?.trim() ?? "";
+
+  return {
+    appId,
+    appSecret,
+    verifyToken,
+    loginConfigId,
+    isConfigured: Boolean(appId && appSecret),
+  };
+}
+
+function getSigningSecret(): string {
+  const secret =
+    process.env.SESSION_SECRET?.trim() || process.env.META_APP_SECRET?.trim();
+  if (!secret) {
+    throw new Error("SESSION_SECRET or META_APP_SECRET is required.");
+  }
+  return secret;
+}
+
+export function signOAuthState(
+  payload: Omit<FacebookOAuthState, "exp">,
+): string {
+  const full: FacebookOAuthState = {
+    ...payload,
+    exp: Date.now() + OAUTH_STATE_TTL_MS,
+  };
+  const encoded = Buffer.from(JSON.stringify(full), "utf8").toString(
+    "base64url",
+  );
+  const sig = crypto
+    .createHmac("sha256", getSigningSecret())
+    .update(encoded)
+    .digest("base64url");
+  return `${encoded}.${sig}`;
+}
+
+export function verifyOAuthState(stateToken: string): FacebookOAuthState | null {
+  const parts = stateToken.split(".");
+  if (parts.length !== 2) return null;
+  const [encoded, sig] = parts;
+  if (!encoded || !sig) return null;
+
+  const expectedSig = crypto
+    .createHmac("sha256", getSigningSecret())
+    .update(encoded)
+    .digest("base64url");
+
+  const sigBuf = Buffer.from(sig, "utf8");
+  const expectedBuf = Buffer.from(expectedSig, "utf8");
+  if (sigBuf.length !== expectedBuf.length) return null;
+  if (!crypto.timingSafeEqual(sigBuf, expectedBuf)) return null;
+
+  try {
+    const parsed = JSON.parse(
+      Buffer.from(encoded, "base64url").toString("utf8"),
+    ) as FacebookOAuthState;
+    if (!parsed || typeof parsed.exp !== "number" || parsed.exp < Date.now()) {
+      return null;
+    }
+    if (!parsed.userId || !parsed.orgId || !parsed.orgOid || !parsed.nonce) {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export function resolveRequestOrigin(request: Request): string {
+  const url = new URL(request.url);
+  const fwdHost = request.headers
+    .get("x-forwarded-host")
+    ?.split(",")[0]
+    ?.trim();
+  const fwdProto = request.headers
+    .get("x-forwarded-proto")
+    ?.split(",")[0]
+    ?.trim();
+
+  if (fwdHost) {
+    const proto = fwdProto || (fwdHost.startsWith("localhost") ? "http" : "https");
+    return `${proto}://${fwdHost}`;
+  }
+  return url.origin;
+}
+
+export function resolveFacebookCallbackUrl(request: Request): string {
+  return `${resolveRequestOrigin(request)}/api/integrations/facebook/callback`;
+}
+
+export function storePendingFacebookPages(input: {
+  userId: number;
+  orgId: number;
+  orgOid: string;
+  branchBid: string;
+  pages: FetchedFacebookPage[];
+}): string {
+  sweepExpiredPendingPages();
+  const key = crypto.randomBytes(24).toString("base64url");
+  pendingPagesStore.set(key, {
+    ...input,
+    expiresAt: Date.now() + PENDING_PAGES_TTL_MS,
+  });
+  return key;
+}
+
+export function getPendingFacebookPages(
+  key: string,
+  userId: number,
+  orgOid: string,
+): PendingPagesEntry | null {
+  sweepExpiredPendingPages();
+  const entry = pendingPagesStore.get(key);
+  if (!entry) return null;
+  if (entry.userId !== userId || entry.orgOid !== orgOid) {
+    return null;
+  }
+  return entry;
+}
+
+export function clearPendingFacebookPages(key: string) {
+  pendingPagesStore.delete(key);
+}
+
+async function fetchGraphJson<T>(url: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(url, init);
+  const json = (await res.json().catch(() => ({}))) as T & {
+    error?: { message?: string; code?: number };
+  };
+  if (!res.ok || json?.error) {
+    throw new Error(
+      json?.error?.message || `Meta Graph API request failed (${res.status}).`,
+    );
+  }
+  return json;
+}
+
+export async function exchangeFacebookCodeForPages(params: {
+  code: string;
+  redirectUri: string;
+}): Promise<{ pages: FetchedFacebookPage[]; grantedPermissions: string[] }> {
+  const { appId, appSecret } = getMetaAppConfig();
+  if (!appId || !appSecret) {
+    throw new Error("META_APP_ID and META_APP_SECRET are not configured.");
+  }
+
+  // 1. Exchange authorization code for short-lived user token
+  const tokenUrl = new URL(
+    `https://graph.facebook.com/${GRAPH_VERSION}/oauth/access_token`,
+  );
+  tokenUrl.searchParams.set("client_id", appId);
+  tokenUrl.searchParams.set("client_secret", appSecret);
+  tokenUrl.searchParams.set("redirect_uri", params.redirectUri);
+  tokenUrl.searchParams.set("code", params.code);
+
+  const shortToken = await fetchGraphJson<{ access_token: string }>(
+    tokenUrl.toString(),
+  );
+
+  // 2. Upgrade to long-lived user access token (yields never-expiring page tokens)
+  const longUrl = new URL(
+    `https://graph.facebook.com/${GRAPH_VERSION}/oauth/access_token`,
+  );
+  longUrl.searchParams.set("grant_type", "fb_exchange_token");
+  longUrl.searchParams.set("client_id", appId);
+  longUrl.searchParams.set("client_secret", appSecret);
+  longUrl.searchParams.set("fb_exchange_token", shortToken.access_token);
+
+  let userAccessToken = shortToken.access_token;
+  try {
+    const longToken = await fetchGraphJson<{ access_token?: string }>(
+      longUrl.toString(),
+    );
+    if (longToken.access_token) {
+      userAccessToken = longToken.access_token;
+    }
+  } catch {
+    // Fall back to short-lived token if long-lived exchange isn't applicable
+  }
+
+  // 3. Fetch Pages managed by this user (paginated up to 100 per page)
+  const pages: FetchedFacebookPage[] = [];
+  let nextUrl: string | undefined = (() => {
+    const accountsUrl = new URL(
+      `https://graph.facebook.com/${GRAPH_VERSION}/me/accounts`,
+    );
+    accountsUrl.searchParams.set(
+      "fields",
+      "id,name,category,access_token,picture.type(large){url}",
+    );
+    accountsUrl.searchParams.set("limit", "100");
+    accountsUrl.searchParams.set("access_token", userAccessToken);
+    return accountsUrl.toString();
+  })();
+
+  type AccountsPageResponse = {
+    data?: Array<{
+      id?: string;
+      name?: string;
+      category?: string;
+      access_token?: string;
+      picture?: { data?: { url?: string } };
+    }>;
+    paging?: { next?: string };
+  };
+
+  while (nextUrl) {
+    const res: AccountsPageResponse =
+      await fetchGraphJson<AccountsPageResponse>(nextUrl);
+
+    for (const item of res.data ?? []) {
+      if (!item.id || !item.access_token) continue;
+      pages.push({
+        id: item.id,
+        name: item.name?.trim() || `Page ${item.id}`,
+        category: item.category?.trim() || "Facebook Page",
+        pictureUrl: item.picture?.data?.url ?? null,
+        accessToken: item.access_token,
+      });
+    }
+
+    nextUrl = res.paging?.next;
+  }
+
+  // 4. Inspect granted permissions and check Business Manager owned pages as fallback
+  let grantedPermissions: string[] = [];
+  try {
+    const permUrl = new URL(
+      `https://graph.facebook.com/${GRAPH_VERSION}/me/permissions`,
+    );
+    permUrl.searchParams.set("access_token", userAccessToken);
+    const permRes = await fetchGraphJson<{
+      data?: Array<{ permission?: string; status?: string }>;
+    }>(permUrl.toString());
+    grantedPermissions = (permRes.data ?? [])
+      .filter((p) => p.status === "granted" && p.permission)
+      .map((p) => p.permission!);
+  } catch {
+    // Ignore permission lookup failure
+  }
+
+  if (pages.length === 0 && grantedPermissions.includes("business_management")) {
+    try {
+      const bizUrl = new URL(
+        `https://graph.facebook.com/${GRAPH_VERSION}/me/businesses`,
+      );
+      bizUrl.searchParams.set(
+        "fields",
+        "owned_pages{id,name,category,access_token,picture.type(large){url}},client_pages{id,name,category,access_token,picture.type(large){url}}",
+      );
+      bizUrl.searchParams.set("access_token", userAccessToken);
+      const bizRes = await fetchGraphJson<{
+        data?: Array<{
+          owned_pages?: { data?: AccountsPageResponse["data"] };
+          client_pages?: { data?: AccountsPageResponse["data"] };
+        }>;
+      }>(bizUrl.toString());
+
+      const seenIds = new Set<string>();
+      for (const biz of bizRes.data ?? []) {
+        const list = [
+          ...(biz.owned_pages?.data ?? []),
+          ...(biz.client_pages?.data ?? []),
+        ];
+        for (const item of list) {
+          if (!item?.id || !item.access_token || seenIds.has(item.id)) continue;
+          seenIds.add(item.id);
+          pages.push({
+            id: item.id,
+            name: item.name?.trim() || `Page ${item.id}`,
+            category: item.category?.trim() || "Facebook Page",
+            pictureUrl: item.picture?.data?.url ?? null,
+            accessToken: item.access_token,
+          });
+        }
+      }
+    } catch {
+      // Ignore business fallback failure
+    }
+  }
+
+  return { pages, grantedPermissions };
+}
+
+export async function subscribePageWebhook(
+  pageId: string,
+  pageAccessToken: string,
+): Promise<{ subscribed: boolean; fields: string[]; warning?: string }> {
+  const trySubscribe = async (fields: string[]) => {
+    const url = new URL(
+      `https://graph.facebook.com/${GRAPH_VERSION}/${encodeURIComponent(pageId)}/subscribed_apps`,
+    );
+    url.searchParams.set("subscribed_fields", fields.join(","));
+    url.searchParams.set("access_token", pageAccessToken);
+    await fetchGraphJson<{ success?: boolean }>(url.toString(), {
+      method: "POST",
+    });
+    return fields;
+  };
+
+  const primaryFields = [
+    "messages",
+    "messaging_postbacks",
+    "feed",
+  ];
+
+  try {
+    const fields = await trySubscribe(primaryFields);
+    return { subscribed: true, fields };
+  } catch (err) {
+    try {
+      const fallback = await trySubscribe(["messages", "messaging_postbacks"]);
+      return { subscribed: true, fields: fallback };
+    } catch {
+      return {
+        subscribed: false,
+        fields: [],
+        warning:
+          err instanceof Error
+            ? err.message
+            : "Connected page, but automatic webhook subscription could not complete yet.",
+      };
+    }
+  }
+}
+
+const ALLOWED_LOGO_MIME: Record<string, string> = {
+  "image/jpeg": "jpg",
+  "image/png": "png",
+  "image/webp": "webp",
+  "image/svg+xml": "svg",
+};
+const MAX_LOGO_BYTES = 2 * 1024 * 1024;
+
+export async function downloadFacebookPageLogoFile(
+  pictureUrl: string | null,
+  pageId: string,
+): Promise<File | undefined> {
+  if (!pictureUrl || typeof File === "undefined") return undefined;
+  try {
+    const res = await fetch(pictureUrl, {
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!res.ok) return undefined;
+
+    const rawMime = (res.headers.get("content-type") ?? "")
+      .split(";")[0]
+      ?.trim()
+      .toLowerCase();
+    const mimeType = rawMime && ALLOWED_LOGO_MIME[rawMime] ? rawMime : "image/jpeg";
+    const ext = ALLOWED_LOGO_MIME[mimeType] ?? "jpg";
+
+    const buf = await res.arrayBuffer();
+    if (buf.byteLength === 0 || buf.byteLength > MAX_LOGO_BYTES) {
+      return undefined;
+    }
+
+    return new File([buf], `fb-page-${pageId}.${ext}`, { type: mimeType });
+  } catch {
+    return undefined;
+  }
+}

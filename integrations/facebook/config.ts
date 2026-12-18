@@ -26,8 +26,8 @@ const config: IntegrationConfig = {
     "Capture leads from Facebook posts and Lead Ads into CRM automatically",
     "Let your AI Assistant answer product, stock, and order inquiries 24/7",
   ],
-  onGetStarted({ scrollToConfig }) {
-    scrollToConfig();
+  onGetStarted({ org, branch }) {
+    window.location.href = `/api/integrations/facebook/connect?org=${encodeURIComponent(org.oid)}&branch=${encodeURIComponent(branch.bid)}`;
   },
 };
 

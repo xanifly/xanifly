@@ -985,22 +985,22 @@
       "hasDefault": false,
       "length": 255
     },
+    "logo": {
+      "kind": "file",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 2097152
+    },
     "config": {
-      "kind": "json",
+      "kind": "string",
       "nullable": false,
       "unique": false,
       "indexed": false,
       "hasDefault": true
     },
     "sandbox": {
-      "kind": "boolean",
-      "nullable": false,
-      "unique": false,
-      "indexed": false,
-      "hasDefault": true,
-      "defaultValue": false
-    },
-    "aiEnabled": {
       "kind": "boolean",
       "nullable": false,
       "unique": false,
@@ -1033,14 +1033,6 @@
         "onDelete": "SET NULL",
         "onUpdate": "CASCADE"
       }
-    },
-    "connectedAt": {
-      "kind": "date",
-      "nullable": false,
-      "unique": false,
-      "indexed": false,
-      "hasDefault": true,
-      "defaultNow": true
     },
     "createdAt": {
       "kind": "date",

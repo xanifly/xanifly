@@ -1,7 +1,7 @@
 const ANON_UPLOAD_PREFIX = "2f183a4e64493af3_";
 const ID_ALPHABET = "0123456789abcdefghijklmnopqrstuvwxyz";
 
-function randomIdBody(length = 16): string {
+function randomIdBody(length = 8): string {
   const bytes = new Uint8Array(length);
   crypto.getRandomValues(bytes);
   let out = "";
@@ -12,11 +12,11 @@ function randomIdBody(length = 16): string {
 }
 
 export function generateOrgId(): string {
-  return randomIdBody(16);
+  return randomIdBody(8);
 }
 
 export function generateBranchId(): string {
-  return randomIdBody(16);
+  return randomIdBody(6);
 }
 
 export function toPublicUploadUrl(value: unknown): string | null {

@@ -20,9 +20,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Switch } from "@/components/ui/switch";
 import type { WorkspaceBranch } from "@/hooks";
 import type { ConnectedChannelConfig } from "@/lib/integrationRegistry";
+import { IntegrationBranchSelect } from "@/partials/user/settings/IntegrationBranchSelect";
 import type { IntegrationConfig } from "@/types/integration";
 
 type ChannelConfigFormProps = {
@@ -31,10 +31,11 @@ type ChannelConfigFormProps = {
   branches: WorkspaceBranch[];
   defaultBranchId: string;
   onSave: (entry: ConnectedChannelConfig) => void | Promise<void>;
-  onDisconnect: (channelId: string) => void | Promise<void>;
+  onDisconnect: (connectionId: number) => void | Promise<void>;
+  onCancelEdit?: () => void;
 };
 
-const pbxSchema = xv.object({
+export const pbxSchema = xv.object({
   label: xv.string().min(1),
   host: xv.string().min(3),
   port: xv.string().min(1),
@@ -42,10 +43,57 @@ const pbxSchema = xv.object({
   password: xv.string().min(1),
 });
 
-const genericChannelSchema = xv.object({
+export const genericChannelSchema = xv.object({
   label: xv.string().min(1),
   identifier: xv.string().min(1),
 });
+
+export function getChannelFieldLabels(channelId: string) {
+  const identifierLabel =
+    channelId === "whatsapp"
+      ? "Phone Number / WhatsApp ID"
+      : channelId === "facebook"
+        ? "Facebook Page ID or URL"
+        : channelId === "instagram"
+          ? "Instagram Handle (@username)"
+          : channelId === "tiktok"
+            ? "TikTok Business Account"
+            : channelId === "telegram"
+              ? "Telegram Bot Username (@bot)"
+              : channelId === "email"
+                ? "Support Email Address"
+                : channelId === "live_chat"
+                  ? "Website Domain"
+                  : "Webhook Endpoint URL";
+
+  const identifierPlaceholder =
+    channelId === "email"
+      ? "support@yourcompany.com"
+      : channelId === "live_chat"
+        ? "https://yourstore.com"
+        : "Enter account or ID";
+
+  const secretLabel =
+    channelId === "telegram"
+      ? "Bot Token"
+      : channelId === "email"
+        ? "SMTP / App Password"
+        : channelId === "live_chat"
+          ? "Widget Title (optional)"
+          : "Access Token / Secret";
+
+  const secretPlaceholder =
+    channelId === "live_chat"
+      ? "Chat with our team"
+      : "Paste token or credential";
+
+  return {
+    identifierLabel,
+    identifierPlaceholder,
+    secretLabel,
+    secretPlaceholder,
+  };
+}
 
 export function ChannelConfigForm({
   channel,
@@ -54,6 +102,7 @@ export function ChannelConfigForm({
   defaultBranchId,
   onSave,
   onDisconnect,
+  onCancelEdit,
 }: ChannelConfigFormProps) {
   const [label, setLabel] = useState("");
   const [identifier, setIdentifier] = useState("");
@@ -65,7 +114,6 @@ export function ChannelConfigForm({
   const [sipPassword, setSipPassword] = useState("");
   const [callerId, setCallerId] = useState("");
   const [branchId, setBranchId] = useState(defaultBranchId);
-  const [aiEnabled, setAiEnabled] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -81,38 +129,15 @@ export function ChannelConfigForm({
     setSipPassword(existing?.config.password ?? "");
     setCallerId(existing?.config.callerId ?? "");
     setBranchId(existing?.branchId || defaultBranchId);
-    setAiEnabled(existing?.aiEnabled ?? true);
   }, [channel.id, existing, defaultBranchId]);
 
   const isPbx = channel.id === "pbx";
-  const selectedBranchName =
-    branches.find((b) => String(b.id) === branchId)?.name ?? "Main Branch";
-
-  const identifierLabel =
-    channel.id === "whatsapp"
-      ? "Phone Number / WhatsApp ID"
-      : channel.id === "facebook"
-        ? "Facebook Page ID or URL"
-          : channel.id === "instagram"
-            ? "Instagram Handle (@username)"
-            : channel.id === "tiktok"
-              ? "TikTok Business Account"
-              : channel.id === "telegram"
-                ? "Telegram Bot Username (@bot)"
-                : channel.id === "email"
-                  ? "Support Email Address"
-                  : channel.id === "live_chat"
-                    ? "Website Domain"
-                    : "Webhook Endpoint URL";
-
-  const secretLabel =
-    channel.id === "telegram"
-      ? "Bot Token"
-      : channel.id === "email"
-        ? "SMTP / App Password"
-        : channel.id === "live_chat"
-          ? "Widget Title (optional)"
-          : "Access Token / Secret";
+  const {
+    identifierLabel,
+    identifierPlaceholder,
+    secretLabel,
+    secretPlaceholder,
+  } = getChannelFieldLabels(channel.id);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -129,13 +154,13 @@ export function ChannelConfigForm({
         })!;
 
         await onSave({
+          id: existing?.id,
           channelId: channel.id,
           label: parsed.label,
           identifier: callerId.trim()
             ? `${callerId.trim()} · ${parsed.host}`
             : `${parsed.username}@${parsed.host}`,
           branchId,
-          aiEnabled,
           config: {
             host: parsed.host,
             port: parsed.port,
@@ -144,7 +169,6 @@ export function ChannelConfigForm({
             password: parsed.password,
             callerId: callerId.trim(),
           },
-          connectedAt: existing?.connectedAt ?? new Date().toISOString(),
         });
       } else {
         const parsed = genericChannelSchema.parse({
@@ -153,16 +177,26 @@ export function ChannelConfigForm({
         })!;
 
         await onSave({
+          id: existing?.id,
           channelId: channel.id,
           label: parsed.label,
           identifier: parsed.identifier,
           branchId,
-          aiEnabled,
           config: {
             secret: secret.trim(),
           },
-          connectedAt: existing?.connectedAt ?? new Date().toISOString(),
         });
+      }
+      if (!existing) {
+        setLabel(channel.name);
+        setIdentifier("");
+        setSecret("");
+        setSipHost("");
+        setSipPort("5060");
+        setSipTransport("UDP");
+        setSipUsername("");
+        setSipPassword("");
+        setCallerId("");
       }
     } catch (err) {
       setError(
@@ -176,14 +210,28 @@ export function ChannelConfigForm({
   return (
     <form onSubmit={handleSubmit}>
       <Card className="shadow-none">
-        <CardHeader>
-          <CardTitle>
-            {existing ? `${channel.name} Configuration` : `Connect ${channel.name}`}
-          </CardTitle>
-          <CardDescription>
-            Enter your credentials and choose how conversations or calls route
-            to your workspace.
-          </CardDescription>
+        <CardHeader className="flex flex-row items-start justify-between gap-4">
+          <div className="flex flex-col gap-1">
+            <CardTitle>
+              {existing
+                ? `Edit ${existing.label}`
+                : `Add ${channel.name} Connection`}
+            </CardTitle>
+            <CardDescription>
+              Enter your credentials and choose how conversations or calls route
+              to your workspace.
+            </CardDescription>
+          </div>
+          {existing && onCancelEdit && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={onCancelEdit}
+            >
+              Add new
+            </Button>
+          )}
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
           {error && (
@@ -205,24 +253,12 @@ export function ChannelConfigForm({
               />
             </div>
 
-            <div className="flex flex-col gap-1.5">
-              <Label>Route to branch</Label>
-              <Select
-                value={branchId}
-                onValueChange={(v) => v && setBranchId(v)}
-              >
-                <SelectTrigger className="w-full">
-                  <SelectValue>{selectedBranchName}</SelectValue>
-                </SelectTrigger>
-                <SelectContent className="shadow-none">
-                  {branches.map((b) => (
-                    <SelectItem key={b.id} value={String(b.id)}>
-                      {b.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
+            <IntegrationBranchSelect
+              label="Route to branch"
+              value={branchId}
+              onChange={setBranchId}
+              branches={branches}
+            />
           </div>
 
           {isPbx ? (
@@ -308,13 +344,7 @@ export function ChannelConfigForm({
                   id="channel-identifier"
                   value={identifier}
                   onChange={(e) => setIdentifier(e.target.value)}
-                  placeholder={
-                    channel.id === "email"
-                      ? "support@yourcompany.com"
-                      : channel.id === "live_chat"
-                        ? "https://yourstore.com"
-                        : "Enter account or ID"
-                  }
+                  placeholder={identifierPlaceholder}
                   required
                 />
               </div>
@@ -326,39 +356,15 @@ export function ChannelConfigForm({
                   type={channel.id === "live_chat" ? "text" : "password"}
                   value={secret}
                   onChange={(e) => setSecret(e.target.value)}
-                  placeholder={
-                    channel.id === "live_chat"
-                      ? "Chat with our team"
-                      : "Paste token or credential"
-                  }
+                  placeholder={secretPlaceholder}
                 />
               </div>
             </div>
           )}
-
-          <div className="flex items-center justify-between gap-4 rounded-lg border p-3.5">
-            <div className="flex flex-col gap-0.5">
-              <Label htmlFor="channel-ai-toggle">
-                {isPbx
-                  ? "Enable AI Voice Assistant"
-                  : "Enable AI Assistant replies"}
-              </Label>
-              <span className="text-xs text-muted-foreground">
-                {isPbx
-                  ? "Let your AI assistant answer or screen incoming PBX calls."
-                  : "Allow your organization AI assistant to respond on this channel."}
-              </span>
-            </div>
-            <Switch
-              id="channel-ai-toggle"
-              checked={aiEnabled}
-              onCheckedChange={setAiEnabled}
-            />
-          </div>
         </CardContent>
 
         <CardFooter className="justify-between border-t">
-          {existing ? (
+          {existing?.id ? (
             <Button
               type="button"
               variant="ghost"
@@ -366,10 +372,11 @@ export function ChannelConfigForm({
               disabled={busy}
               className="text-destructive hover:text-destructive"
               onClick={async () => {
+                if (!existing.id) return;
                 setError(null);
                 setBusy(true);
                 try {
-                  await onDisconnect(channel.id);
+                  await onDisconnect(existing.id);
                 } catch (err) {
                   setError(
                     err instanceof Error

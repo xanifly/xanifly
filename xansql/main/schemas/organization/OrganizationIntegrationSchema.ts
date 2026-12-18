@@ -1,7 +1,13 @@
 import { Model, XQL } from "xansql";
+import { toPublicUploadUrl } from "../../utils";
 import UserSchema from "../auth/UserSchema";
 import BranchSchema from "./BranchSchema";
 import OrganizationSchema from "./OrganizationSchema";
+
+const getIntegrationSecret = () =>
+  typeof process !== "undefined"
+    ? process.env.XANSQL_SECRET || process.env.SESSION_SECRET || ""
+    : "";
 
 class OrganizationIntegrationSchema extends Model {
   table = "organization_integrations";
@@ -17,14 +23,19 @@ class OrganizationIntegrationSchema extends Model {
     ] as const).index(),
     label: XQL.string(150).nullable(),
     identifier: XQL.string(255).nullable().index(),
-    config: XQL.json<Record<string, unknown>>().default(() => ({})),
+    logo: XQL.file(2 * 1024 * 1024)
+      .mime(["image/jpeg", "image/png", "image/webp", "image/svg+xml"])
+      .nullable()
+      .transform(toPublicUploadUrl),
+    config: XQL.secret({
+      secret: getIntegrationSecret,
+      deterministic: false,
+    }).default(() => "{}"),
     sandbox: XQL.boolean().default(false),
-    aiEnabled: XQL.boolean().default(false),
     status: XQL.status(["active", "inactive", "error"] as const)
       .default("active")
       .index(),
     connectedBy: XQL.one(UserSchema).onDelete("SET NULL").nullable().index(),
-    connectedAt: XQL.date().now(),
     createdAt: XQL.createdAt(),
     updatedAt: XQL.updatedAt(),
   };

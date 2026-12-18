@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import express from "express";
 import { serve } from "xanix/server";
 import { toRequest, toResponse } from "xanout/http";
@@ -7,8 +9,56 @@ import "./src/auth/actions";
 
 const port = Number(process.env.PORT) || 3000;
 const app = express();
+const uploadsDir = path.resolve(process.cwd(), "public/uploads");
 
 app.set("trust proxy", true);
+
+function resolveUploadFilePath(rawName: string): string | null {
+  const safeName = path.basename(decodeURIComponent(rawName));
+  if (!safeName || safeName === "." || safeName === "..") return null;
+
+  const direct = path.join(uploadsDir, safeName);
+  if (fs.existsSync(direct) && fs.statSync(direct).isFile()) {
+    return direct;
+  }
+
+  // Server uploads (e.g. db.uploadFile) store <uuid>.ext without the bridge anon prefix,
+  // while toPublicUploadUrl prefixes browser-style paths with <hex>_.
+  const prefixMatch = /^[0-9a-f]+_(.+)$/i.exec(safeName);
+  if (prefixMatch?.[1]) {
+    const unprefixed = path.join(uploadsDir, prefixMatch[1]);
+    if (fs.existsSync(unprefixed) && fs.statSync(unprefixed).isFile()) {
+      return unprefixed;
+    }
+  }
+
+  try {
+    const suffix = `_${safeName}`;
+    for (const entry of fs.readdirSync(uploadsDir)) {
+      if (entry.endsWith(suffix)) {
+        const candidate = path.join(uploadsDir, entry);
+        if (fs.statSync(candidate).isFile()) return candidate;
+      }
+    }
+  } catch {
+    return null;
+  }
+
+  return null;
+}
+
+app.get("/uploads/:filename", (req, res, next) => {
+  try {
+    const filePath = resolveUploadFilePath(req.params.filename ?? "");
+    if (!filePath) {
+      next();
+      return;
+    }
+    res.sendFile(filePath);
+  } catch {
+    next();
+  }
+});
 
 app.use("/api/xansql", async (req, res, next) => {
   try {
@@ -33,7 +83,10 @@ app.use("/api/xansql", async (req, res, next) => {
 
 app.use(
   serve({
-    resolveApp() {
+    resolveApp(ctx) {
+      if (ctx.pathname.startsWith("/api/webhooks/")) {
+        return "public";
+      }
       const user = Auth.data();
       if (!user) return "public";
       return user.type === "admin" ? "admin" : "user";

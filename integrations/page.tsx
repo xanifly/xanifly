@@ -95,14 +95,14 @@ export default function OrganizationIntegrationsSettingsPage() {
   const [subTab, setSubTab] = useState<string>("all");
   const [query, setQuery] = useState("");
   const [connectedChannels, setConnectedChannels] = useState<
-    Record<string, ConnectedChannelConfig>
-  >({});
+    ConnectedChannelConfig[]
+  >([]);
   const [connectedPayments, setConnectedPayments] = useState<
-    Record<string, ConnectedProviderConfig>
-  >({});
+    ConnectedProviderConfig[]
+  >([]);
   const [connectedCouriers, setConnectedCouriers] = useState<
-    Record<string, ConnectedProviderConfig>
-  >({});
+    ConnectedProviderConfig[]
+  >([]);
 
   const orgId = workspace?.org.id ?? 0;
   const orgOid = workspace?.org.oid ?? "";
@@ -154,7 +154,7 @@ export default function OrganizationIntegrationsSettingsPage() {
   useEffect(() => {
     if (!orgId) return;
     let cancelled = false;
-    fetchOrgIntegrations(orgId, activeType)
+    fetchOrgIntegrations(orgId, { category: activeType })
       .then(({ channels, providers }) => {
         if (cancelled) return;
         if (activeType === "channel") {
@@ -171,15 +171,49 @@ export default function OrganizationIntegrationsSettingsPage() {
     };
   }, [orgId, activeType]);
 
+  const channelsByIntegration = useMemo(() => {
+    const map = new Map<string, ConnectedChannelConfig[]>();
+    for (const item of connectedChannels) {
+      const list = map.get(item.channelId) ?? [];
+      list.push(item);
+      map.set(item.channelId, list);
+    }
+    return map;
+  }, [connectedChannels]);
+
+  const paymentsByIntegration = useMemo(() => {
+    const map = new Map<string, ConnectedProviderConfig[]>();
+    for (const item of connectedPayments) {
+      const list = map.get(item.integrationId) ?? [];
+      list.push(item);
+      map.set(item.integrationId, list);
+    }
+    return map;
+  }, [connectedPayments]);
+
+  const couriersByIntegration = useMemo(() => {
+    const map = new Map<string, ConnectedProviderConfig[]>();
+    for (const item of connectedCouriers) {
+      const list = map.get(item.integrationId) ?? [];
+      list.push(item);
+      map.set(item.integrationId, list);
+    }
+    return map;
+  }, [connectedCouriers]);
+
   const itemsForType = useMemo(
     () => getIntegrationsByCategory(activeType),
     [activeType],
   );
 
-  const isConnected = (id: string) => {
-    if (activeType === "channel") return Boolean(connectedChannels[id]);
-    if (activeType === "payment-gateway") return Boolean(connectedPayments[id]);
-    return Boolean(connectedCouriers[id]);
+  const hasConnections = (integrationId: string) => {
+    if (activeType === "channel") {
+      return (channelsByIntegration.get(integrationId)?.length ?? 0) > 0;
+    }
+    if (activeType === "payment-gateway") {
+      return (paymentsByIntegration.get(integrationId)?.length ?? 0) > 0;
+    }
+    return (couriersByIntegration.get(integrationId)?.length ?? 0) > 0;
   };
 
   const filtered = useMemo(() => {
@@ -188,7 +222,7 @@ export default function OrganizationIntegrationsSettingsPage() {
       if (activeType === "channel" && subTab !== "all") {
         if (item.subCategory !== (subTab as ChannelSubCategory)) return false;
       } else if (activeType !== "channel" && subTab === "connected") {
-        if (!isConnected(item.id)) return false;
+        if (!hasConnections(item.id)) return false;
       }
 
       if (!needle) return true;
@@ -203,9 +237,9 @@ export default function OrganizationIntegrationsSettingsPage() {
     activeType,
     subTab,
     query,
-    connectedChannels,
-    connectedPayments,
-    connectedCouriers,
+    channelsByIntegration,
+    paymentsByIntegration,
+    couriersByIntegration,
   ]);
 
   if (!workspace) return null;
@@ -226,9 +260,12 @@ export default function OrganizationIntegrationsSettingsPage() {
     );
   }
 
-  const connectedCount = itemsForType.filter((item) =>
-    isConnected(item.id),
-  ).length;
+  const totalConnectionsCount =
+    activeType === "channel"
+      ? connectedChannels.length
+      : activeType === "payment-gateway"
+        ? connectedPayments.length
+        : connectedCouriers.length;
 
   return (
     <div className="flex flex-col gap-5">
@@ -241,7 +278,7 @@ export default function OrganizationIntegrationsSettingsPage() {
             {viewMeta.description(org.name)}
           </p>
         </div>
-        <Badge variant="secondary">{connectedCount} connected</Badge>
+        <Badge variant="secondary">{totalConnectionsCount} connected</Badge>
       </div>
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -316,17 +353,21 @@ export default function OrganizationIntegrationsSettingsPage() {
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {filtered.map((item) => {
-            const channelEntry =
+            const channelList =
               item.category === "channel"
-                ? (connectedChannels[item.id] ?? null)
-                : null;
-            const providerEntry =
+                ? (channelsByIntegration.get(item.id) ?? [])
+                : [];
+            const providerList =
               item.category === "payment-gateway"
-                ? (connectedPayments[item.id] ?? null)
+                ? (paymentsByIntegration.get(item.id) ?? [])
                 : item.category === "courier"
-                  ? (connectedCouriers[item.id] ?? null)
-                  : null;
-            const connected = Boolean(channelEntry || providerEntry);
+                  ? (couriersByIntegration.get(item.id) ?? [])
+                  : [];
+
+            const firstChannel = channelList[0] ?? null;
+            const firstProvider = providerList[0] ?? null;
+            const connectionCount = channelList.length + providerList.length;
+            const connected = connectionCount > 0;
             const detailHref = integrationHref(org.oid, branch.bid, item);
 
             const footerLabel =
@@ -346,7 +387,14 @@ export default function OrganizationIntegrationsSettingsPage() {
               >
                 <CardHeader className="flex flex-row items-start justify-between gap-4">
                   <div className="flex min-w-0 flex-col gap-1">
-                    <CardTitle className="text-base">{item.name}</CardTitle>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <CardTitle className="text-base">{item.name}</CardTitle>
+                      {connectionCount > 1 && (
+                        <Badge variant="secondary" className="text-[11px]">
+                          {connectionCount} connected
+                        </Badge>
+                      )}
+                    </div>
                     <CardDescription className="line-clamp-3">
                       {item.description}
                     </CardDescription>
@@ -357,25 +405,39 @@ export default function OrganizationIntegrationsSettingsPage() {
                   />
                 </CardHeader>
 
-                {channelEntry && (
+                {firstChannel && (
                   <CardContent className="pt-0">
-                    <div className="flex items-center gap-1.5 truncate rounded-md border bg-muted/30 px-2.5 py-1.5 text-xs text-muted-foreground">
-                      <AtSign className="size-3 shrink-0" />
-                      <span className="truncate font-mono">
-                        {channelEntry.identifier}
-                      </span>
+                    <div className="flex items-center justify-between gap-2 rounded-md border bg-muted/30 px-2.5 py-1.5 text-xs text-muted-foreground">
+                      <div className="flex min-w-0 items-center gap-1.5">
+                        <AtSign className="size-3 shrink-0" />
+                        <span className="truncate font-mono">
+                          {firstChannel.identifier || firstChannel.label}
+                        </span>
+                      </div>
+                      {channelList.length > 1 && (
+                        <span className="shrink-0 font-medium">
+                          +{channelList.length - 1}
+                        </span>
+                      )}
                     </div>
                   </CardContent>
                 )}
 
-                {providerEntry && (
+                {firstProvider && (
                   <CardContent className="pt-0">
-                    <div className="flex items-center gap-1.5 truncate rounded-md border bg-muted/30 px-2.5 py-1.5 text-xs text-muted-foreground">
-                      <KeyRound className="size-3 shrink-0" />
-                      <span className="truncate font-mono">
-                        {providerEntry.sandbox ? "Sandbox · " : ""}
-                        {providerEntry.apiKey}
-                      </span>
+                    <div className="flex items-center justify-between gap-2 rounded-md border bg-muted/30 px-2.5 py-1.5 text-xs text-muted-foreground">
+                      <div className="flex min-w-0 items-center gap-1.5">
+                        <KeyRound className="size-3 shrink-0" />
+                        <span className="truncate font-mono">
+                          {firstProvider.sandbox ? "Sandbox · " : ""}
+                          {firstProvider.label || firstProvider.apiKey}
+                        </span>
+                      </div>
+                      {providerList.length > 1 && (
+                        <span className="shrink-0 font-medium">
+                          +{providerList.length - 1}
+                        </span>
+                      )}
                     </div>
                   </CardContent>
                 )}
@@ -391,7 +453,7 @@ export default function OrganizationIntegrationsSettingsPage() {
                     className="h-7 px-2.5 text-xs"
                     onClick={() => navigate(detailHref)}
                   >
-                    {connected ? "Configure" : "Connect"}
+                    {connected ? "Manage" : "Connect"}
                   </Button>
                 </CardFooter>
               </Card>

@@ -6,34 +6,26 @@ export default function FacebookExtensionReadmePage() {
           About Facebook Page &amp; Messenger
         </h2>
         <p>
-          Connect your Facebook Business Page once to manage Messenger DMs,
-          post comments, automated private replies, and Lead Ads directly
-          inside your branch workspace.
+          Connect your Facebook Business Pages directly via Meta OAuth to manage
+          Messenger DMs, post comments, automated private replies, and AI
+          replies across one or multiple branches.
         </p>
-      </section>
-
-      <section className="space-y-2">
-        <h3 className="font-medium text-foreground">Prerequisites</h3>
-        <ul className="list-disc space-y-1 pl-5">
-          <li>Admin role on the target Facebook Business Page.</li>
-          <li>Numeric Facebook Page ID and Page Access Token.</li>
-          <li>
-            Meta App webhook permissions for <code>messages</code>,{" "}
-            <code>messaging_postbacks</code>, <code>feed</code>, and{" "}
-            <code>leadgen</code>.
-          </li>
-        </ul>
       </section>
 
       <section className="space-y-2">
         <h3 className="font-medium text-foreground">Setup Steps</h3>
         <ol className="list-decimal space-y-1 pl-5">
           <li>
-            Click <strong>Get started</strong> or scroll to Configuration to
-            choose a branch and enter your Page credentials.
+            Click <strong>Get started</strong> (or <strong>Add connection</strong>
+            ) to authorize with Facebook and select the Pages you want to link.
           </li>
           <li>
-            Register the Webhook Endpoint URL below in your Meta App Dashboard.
+            Assign each connected Page to <strong>All branches</strong> or a
+            specific branch inside the Page Picker drawer.
+          </li>
+          <li>
+            Alternatively, use the manual Configuration form below with a Page ID
+            and Page Access Token.
           </li>
         </ol>
       </section>

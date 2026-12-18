@@ -1,15 +1,22 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  ArrowDownLeft,
+  AlertTriangle,
+  ArrowDown,
   ArrowLeftRight,
   ArrowRight,
+  ArrowUp,
   Boxes,
   CheckCircle2,
+  Clock,
+  Flame,
   History,
   Package,
   Plus,
-  RotateCcw,
   ShieldAlert,
+  SlidersHorizontal,
+  TrendingUp,
+  Warehouse,
+  Zap,
 } from "lucide-react";
 import { navigate } from "xanix";
 import { useSync } from "xansync";
@@ -63,12 +70,15 @@ import {
 } from "xanos/ui";
 import type { InventoryMovementType } from "../db";
 import {
+  buildKpiSparklines,
   buildStockViewRows,
   EMPTY_INVENTORY_META,
   fetchInventoryMeta,
   fetchInventoryStocks,
   fetchMovementsInRange,
   fetchTransfersBundle,
+  getLocalMovementYmd,
+  shiftYmd,
   summarizeMovements,
 } from "../lib/inventoryData";
 import {
@@ -80,6 +90,7 @@ import {
   type StockTransferItemRow,
   type StockTransferRow,
 } from "../lib/inventoryUtils";
+import { CardSparkline } from "../partials/CardSparkline";
 import {
   DateRangeFilter,
   formatDateRangeLabel,
@@ -89,6 +100,32 @@ import {
 import { StockAdjustDrawer } from "../partials/StockAdjustDrawer";
 import { TransferDrawer } from "../partials/TransferDrawer";
 import { inventoryPermission } from "../permission";
+
+const FLOW_CHART_CONFIG = {
+  stockIn: {
+    label: "Stock In",
+    color: "var(--chart-2)",
+  },
+  returns: {
+    label: "Returns",
+    color: "var(--chart-1)",
+  },
+  outAndLoss: {
+    label: "Out & Loss",
+    color: "var(--chart-5)",
+  },
+} satisfies ChartConfig;
+
+const CATEGORY_VALUATION_CONFIG = {
+  costValue: {
+    label: "Cost Value",
+    color: "var(--chart-1)",
+  },
+  retailValue: {
+    label: "Retail Value",
+    color: "var(--chart-2)",
+  },
+} satisfies ChartConfig;
 
 const HEALTH_CHART_CONFIG = {
   in_stock: {
@@ -105,22 +142,24 @@ const HEALTH_CHART_CONFIG = {
   },
 } satisfies ChartConfig;
 
-const FLOW_CHART_CONFIG = {
-  stockIn: {
-    label: "Stock In",
-    color: "var(--chart-2)",
-  },
-  returns: {
-    label: "Returns",
-    color: "var(--chart-1)",
-  },
-  damage: {
-    label: "Damaged",
+const LOSS_CHART_CONFIG = {
+  qty: {
+    label: "Units Lost",
     color: "var(--chart-5)",
+  },
+  lossValue: {
+    label: "Cost Loss",
+    color: "var(--chart-3)",
   },
 } satisfies ChartConfig;
 
-type ActivityTab = "recent" | "alerts" | "damage" | "transfers";
+type ActivityTab =
+  | "recent"
+  | "alerts"
+  | "damage"
+  | "top_value"
+  | "idle"
+  | "transfers";
 
 export default function InventoryDashboardPage() {
   const user = Auth.data()!;
@@ -135,9 +174,18 @@ export default function InventoryDashboardPage() {
     activeBranchId ? String(activeBranchId) : "all",
   );
   const [dateRange, setDateRange] = useState<DateRangeValue>(() =>
-    makeDateRangePreset("30d"),
+    makeDateRangePreset("today"),
   );
   const [activityTab, setActivityTab] = useState<ActivityTab>("recent");
+  const tableSectionRef = useRef<HTMLDivElement | null>(null);
+
+  const jumpToTab = (tab: ActivityTab) => {
+    setActivityTab(tab);
+    tableSectionRef.current?.scrollIntoView({
+      behavior: "smooth",
+      block: "nearest",
+    });
+  };
 
   const [adjustOpen, setAdjustOpen] = useState(false);
   const [adjustPreset, setAdjustPreset] = useState<{
@@ -159,6 +207,16 @@ export default function InventoryDashboardPage() {
   const selectedBranchId =
     branchFilter !== "all" ? Number(branchFilter) : null;
 
+  const queryFromYmd = useMemo(() => {
+    if (!dateRange.from && !dateRange.to) return undefined;
+    const now = new Date();
+    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+    const minWindowStart = shiftYmd(dateRange.to || today, -6);
+    return dateRange.from && dateRange.from < minWindowStart
+      ? dateRange.from
+      : minWindowStart;
+  }, [dateRange.from, dateRange.to]);
+
   const { data: metaRaw, isLoading: isMetaLoading } = useSync(
     () => fetchInventoryMeta(orgId),
     [orgId],
@@ -169,7 +227,7 @@ export default function InventoryDashboardPage() {
     reload: reloadStocks,
   } = useSync(() => fetchInventoryStocks(orgId), [orgId]);
   const {
-    data: rangeMovementsRaw,
+    data: fetchedMovementsRaw,
     isLoading: isMovementsLoading,
     reload: reloadMovements,
   } = useSync(
@@ -177,10 +235,9 @@ export default function InventoryDashboardPage() {
       fetchMovementsInRange({
         orgId,
         branchId: selectedBranchId,
-        from: dateRange.from || undefined,
-        to: dateRange.to || undefined,
+        from: queryFromYmd,
       }),
-    [orgId, selectedBranchId, dateRange.from, dateRange.to],
+    [orgId, selectedBranchId, queryFromYmd],
   );
   const {
     data: transferBundleRaw,
@@ -190,7 +247,17 @@ export default function InventoryDashboardPage() {
 
   const meta = metaRaw ?? EMPTY_INVENTORY_META;
   const stocks = stocksRaw ?? [];
-  const rangeMovements = rangeMovementsRaw ?? [];
+  const fetchedMovements = fetchedMovementsRaw ?? [];
+  const rangeMovements = useMemo(() => {
+    if (!dateRange.from && !dateRange.to) return fetchedMovements;
+    return fetchedMovements.filter((m) => {
+      const ymd = getLocalMovementYmd(m.createdAt);
+      if (!ymd) return false;
+      if (dateRange.from && ymd < dateRange.from) return false;
+      if (dateRange.to && ymd > dateRange.to) return false;
+      return true;
+    });
+  }, [fetchedMovements, dateRange.from, dateRange.to]);
   const transferBundle = transferBundleRaw ?? { transfers: [], items: [] };
   const isLoading =
     isMetaLoading || isStocksLoading || isMovementsLoading || isTransfersLoading;
@@ -236,15 +303,38 @@ export default function InventoryDashboardPage() {
     let inStockCount = 0;
     let lowStockCount = 0;
     let outOfStockCount = 0;
+    let zeroCostStocked = 0;
+
+    const categoryTotals = new Map<
+      string,
+      { costValue: number; retailValue: number }
+    >();
 
     for (const row of scopedRows) {
       totalUnits += row.quantity;
-      totalCostValue += row.quantity * row.costPrice;
-      totalRetailValue += row.quantity * row.sellingPrice;
+      const costVal = row.quantity * row.costPrice;
+      const retailVal = row.quantity * row.sellingPrice;
+      totalCostValue += costVal;
+      totalRetailValue += retailVal;
+
+      if (row.quantity > 0 && row.costPrice <= 0) {
+        zeroCostStocked += 1;
+      }
 
       if (row.healthStatus === "in_stock") inStockCount++;
       else if (row.healthStatus === "low_stock") lowStockCount++;
       else outOfStockCount++;
+
+      if (row.quantity > 0) {
+        const cat = row.categoryName ?? "Uncategorized";
+        const cur = categoryTotals.get(cat) ?? {
+          costValue: 0,
+          retailValue: 0,
+        };
+        cur.costValue += costVal;
+        cur.retailValue += retailVal;
+        categoryTotals.set(cat, cur);
+      }
     }
 
     const activeTransfers = transferBundle.transfers.filter((t) => {
@@ -277,15 +367,44 @@ export default function InventoryDashboardPage() {
       },
     ].filter((d) => d.count > 0);
 
+    const categoryChartData = Array.from(categoryTotals.entries())
+      .map(([category, vals]) => ({
+        category:
+          category.length > 14 ? `${category.slice(0, 13)}…` : category,
+        costValue: Number(vals.costValue.toFixed(2)),
+        retailValue: Number(vals.retailValue.toFixed(2)),
+      }))
+      .sort((a, b) => b.retailValue - a.retailValue)
+      .slice(0, 6);
+
     const restockAlerts = scopedRows
       .filter((r) => r.healthStatus !== "in_stock")
       .sort((a, b) => a.available - b.available)
       .slice(0, 10);
 
+    const topValueItems = scopedRows
+      .filter((r) => r.quantity > 0)
+      .map((r) => ({
+        ...r,
+        costValue: Number((r.quantity * r.costPrice).toFixed(2)),
+        retailValue: Number((r.quantity * r.sellingPrice).toFixed(2)),
+      }))
+      .sort((a, b) => b.costValue - a.costValue || b.retailValue - a.retailValue)
+      .slice(0, 10);
+
+    const estProfit = Math.max(0, totalRetailValue - totalCostValue);
+    const marginPct =
+      totalRetailValue > 0
+        ? Math.round((estProfit / totalRetailValue) * 100)
+        : 0;
+
     return {
       totalUnits,
       totalCostValue,
       totalRetailValue,
+      estProfit,
+      marginPct,
+      zeroCostStocked,
       inStockCount,
       lowStockCount,
       outOfStockCount,
@@ -296,9 +415,82 @@ export default function InventoryDashboardPage() {
         .length,
       activeTransfers,
       healthChartData,
+      categoryChartData,
       restockAlerts,
+      topValueItems,
     };
   }, [scopedRows, transferBundle.transfers, selectedBranchId]);
+
+  const totalOutInRange = Number(
+    (
+      movementStats.salesQty +
+      movementStats.transferOutQty +
+      movementStats.damagedQty
+    ).toFixed(3),
+  );
+  const totalInInRange = Number(
+    (
+      movementStats.newStockQty +
+      movementStats.returnQty +
+      movementStats.transferInQty
+    ).toFixed(3),
+  );
+  const netFlow = Number((totalInInRange - totalOutInRange).toFixed(3));
+  const hasAnyLosses = movementStats.lossBreakdown.some((l) => l.qty > 0);
+
+  const sparklines = useMemo(
+    () =>
+      buildKpiSparklines({
+        movementsSinceStart: fetchedMovements,
+        from: dateRange.from || undefined,
+        to: dateRange.to || undefined,
+        currentTotalCostValue: stockStats.totalCostValue,
+        variantMap,
+      }),
+    [
+      fetchedMovements,
+      dateRange.from,
+      dateRange.to,
+      stockStats.totalCostValue,
+      variantMap,
+    ],
+  );
+
+  const closingStockValue = sparklines.closingStockValueAtEnd;
+  const netValueDeltaInRange =
+    movementStats.stockInValue -
+    movementStats.stockOutValue +
+    movementStats.adjustmentValue -
+    movementStats.damageLoss;
+  const openingStockValue = Number(
+    Math.max(0, closingStockValue - netValueDeltaInRange).toFixed(2),
+  );
+
+  const activeVariantIdSet = useMemo(
+    () => new Set(movementStats.activeVariantIds),
+    [movementStats.activeVariantIds],
+  );
+  const idleStockItems = useMemo(
+    () =>
+      scopedRows
+        .filter((r) => r.quantity > 0 && !activeVariantIdSet.has(r.variantId))
+        .map((r) => ({
+          ...r,
+          costValue: Number((r.quantity * r.costPrice).toFixed(2)),
+        }))
+        .sort((a, b) => b.costValue - a.costValue)
+        .slice(0, 12),
+    [scopedRows, activeVariantIdSet],
+  );
+
+  const stockoutRiskCount = useMemo(() => {
+    const fastSet = new Set(movementStats.fastMovingVariantIds);
+    return scopedRows.filter(
+      (r) =>
+        r.healthStatus === "out_of_stock" ||
+        (r.healthStatus === "low_stock" && fastSet.has(r.variantId)),
+    ).length;
+  }, [scopedRows, movementStats.fastMovingVariantIds]);
 
   const reloadAll = () => {
     void reloadStocks();
@@ -315,18 +507,22 @@ export default function InventoryDashboardPage() {
     : "All Branches";
 
   const tabMoreHref =
-    activityTab === "alerts"
+    activityTab === "alerts" ||
+    activityTab === "top_value" ||
+    activityTab === "idle"
       ? `${baseHref}/stock`
       : activityTab === "transfers"
         ? `${baseHref}/transfers`
         : `${baseHref}/movements`;
 
   const tabMoreLabel =
-    activityTab === "alerts"
-      ? "Manage stock levels"
+    activityTab === "alerts" ||
+    activityTab === "top_value" ||
+    activityTab === "idle"
+      ? "View Stock Levels"
       : activityTab === "transfers"
-        ? "All transfers"
-        : "Full movement log";
+        ? "All Transfers"
+        : "Full Movement Log";
 
   return (
     <div className="flex flex-col gap-6">
@@ -409,119 +605,380 @@ export default function InventoryDashboardPage() {
           <AlertDescription>
             You have {meta.variants.length} tracked SKU
             {meta.variants.length === 1 ? "" : "s"}, but no opening stock has
-            been added yet. Click <strong>Stock In</strong> to record initial
-            stock.
+            been added yet. Click <strong>Stock In</strong> to add quantities.
           </AlertDescription>
         </Alert>
       )}
 
-      {/* Section 1: 4 Single-Row KPI Cards */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between pb-2">
+      {/* Section 1A: 6 Financial Flow Cards (Opening + In - Out +- Adj - Loss = Closing) */}
+      <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6">
+        <Card className="relative gap-2 pb-7">
+          <CardHeader className="relative z-10 flex flex-row items-center justify-between gap-2 pb-1">
             <CardTitle className="text-xs font-medium text-muted-foreground">
-              Stock On Hand
+              Opening Stock Value
             </CardTitle>
-            <Boxes className="size-4 text-muted-foreground" />
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-slate-500/10 text-slate-600 dark:text-slate-300">
+              <Package className="size-4" />
+            </span>
+          </CardHeader>
+          <CardContent className="relative z-10">
+            {isLoading ? (
+              <Skeleton className="h-7 w-24" />
+            ) : (
+              <div className="font-mono text-xl font-semibold">
+                {formatMoney(openingStockValue, currency)}
+              </div>
+            )}
+            <p className="mt-1 text-xs text-muted-foreground">
+              At start of selected range
+            </p>
+          </CardContent>
+          {!isLoading && (
+            <CardSparkline
+              values={sparklines.inventoryValue}
+              color="var(--chart-1)"
+            />
+          )}
+        </Card>
+
+        <Card className="relative gap-2 pb-7">
+          <CardHeader className="relative z-10 flex flex-row items-center justify-between gap-2 pb-1">
+            <CardTitle className="text-xs font-medium text-muted-foreground">
+              Stock In Value
+            </CardTitle>
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-emerald-500/12 text-emerald-600 dark:text-emerald-400">
+              <ArrowDown className="size-4" />
+            </span>
+          </CardHeader>
+          <CardContent className="relative z-10">
+            {isLoading ? (
+              <Skeleton className="h-7 w-24" />
+            ) : (
+              <div className="font-mono text-xl font-semibold">
+                {formatMoney(movementStats.stockInValue, currency)}
+              </div>
+            )}
+            <p className="mt-1 text-xs text-muted-foreground">
+              {movementStats.stockInCount} in-movement
+              {movementStats.stockInCount === 1 ? "" : "s"} (+
+              {formatQty(movementStats.stockInQty, true)})
+            </p>
+          </CardContent>
+          {!isLoading && (
+            <CardSparkline
+              values={sparklines.stockIn}
+              color="var(--chart-2)"
+            />
+          )}
+        </Card>
+
+        <Card className="relative gap-2 pb-7">
+          <CardHeader className="relative z-10 flex flex-row items-center justify-between gap-2 pb-1">
+            <CardTitle className="text-xs font-medium text-muted-foreground">
+              Stock Out Value
+            </CardTitle>
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-rose-500/12 text-rose-600 dark:text-rose-400">
+              <ArrowUp className="size-4" />
+            </span>
+          </CardHeader>
+          <CardContent className="relative z-10">
+            {isLoading ? (
+              <Skeleton className="h-7 w-24" />
+            ) : (
+              <div className="font-mono text-xl font-semibold">
+                {formatMoney(movementStats.stockOutValue, currency)}
+              </div>
+            )}
+            <p className="mt-1 text-xs text-muted-foreground">
+              {movementStats.stockOutCount} out-movement
+              {movementStats.stockOutCount === 1 ? "" : "s"} (−
+              {formatQty(movementStats.stockOutQty, true)})
+            </p>
+          </CardContent>
+          {!isLoading && (
+            <CardSparkline
+              values={sparklines.stockOut}
+              color="var(--chart-5)"
+            />
+          )}
+        </Card>
+
+        <Card className="relative gap-2 pb-7">
+          <CardHeader className="relative z-10 flex flex-row items-center justify-between gap-2 pb-1">
+            <CardTitle className="text-xs font-medium text-muted-foreground">
+              Closing Stock Value
+            </CardTitle>
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-violet-500/12 text-violet-600 dark:text-violet-400">
+              <Warehouse className="size-4" />
+            </span>
+          </CardHeader>
+          <CardContent className="relative z-10">
+            {isLoading ? (
+              <Skeleton className="h-7 w-24" />
+            ) : (
+              <div className="font-mono text-xl font-semibold">
+                {formatMoney(closingStockValue, currency)}
+              </div>
+            )}
+            <p className="mt-1 text-xs text-muted-foreground">
+              Retail {formatMoney(stockStats.totalRetailValue, currency)} ·{" "}
+              {stockStats.marginPct}% margin
+            </p>
+          </CardContent>
+          {!isLoading && (
+            <CardSparkline
+              values={sparklines.inventoryValue}
+              color="var(--chart-4)"
+            />
+          )}
+        </Card>
+
+        <Card className="relative gap-2 pb-7">
+          <CardHeader className="relative z-10 flex flex-row items-center justify-between gap-2 pb-1">
+            <CardTitle className="text-xs font-medium text-muted-foreground">
+              Adjustment Value
+            </CardTitle>
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-amber-500/12 text-amber-600 dark:text-amber-400">
+              <SlidersHorizontal className="size-4" />
+            </span>
+          </CardHeader>
+          <CardContent className="relative z-10">
+            {isLoading ? (
+              <Skeleton className="h-7 w-24" />
+            ) : (
+              <div className="font-mono text-xl font-semibold">
+                {movementStats.adjustmentValue < 0 ? "−" : ""}
+                {formatMoney(Math.abs(movementStats.adjustmentValue), currency)}
+              </div>
+            )}
+            <p className="mt-1 text-xs text-muted-foreground">
+              {movementStats.adjustmentCount} manual adjustment
+              {movementStats.adjustmentCount === 1 ? "" : "s"}
+            </p>
+          </CardContent>
+          {!isLoading && (
+            <CardSparkline
+              values={sparklines.adjustment}
+              color="var(--chart-3)"
+            />
+          )}
+        </Card>
+
+        <Card className="relative gap-2 pb-7">
+          <CardHeader className="relative z-10 flex flex-row items-center justify-between gap-2 pb-1">
+            <CardTitle className="text-xs font-medium text-muted-foreground">
+              Damage / Lost Value
+            </CardTitle>
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-orange-500/12 text-orange-600 dark:text-orange-400">
+              <Flame className="size-4" />
+            </span>
+          </CardHeader>
+          <CardContent className="relative z-10">
+            {isLoading ? (
+              <Skeleton className="h-7 w-24" />
+            ) : (
+              <div
+                className={
+                  movementStats.damageLoss > 0
+                    ? "font-mono text-xl font-semibold text-destructive"
+                    : "font-mono text-xl font-semibold"
+                }
+              >
+                {formatMoney(movementStats.damageLoss, currency)}
+              </div>
+            )}
+            <p className="mt-1 text-xs text-muted-foreground">
+              {movementStats.damageCount} write-off entr
+              {movementStats.damageCount === 1 ? "y" : "ies"} (−
+              {formatQty(movementStats.damagedQty, true)})
+            </p>
+          </CardContent>
+          {!isLoading && (
+            <CardSparkline
+              values={sparklines.loss}
+              color="var(--chart-5)"
+            />
+          )}
+        </Card>
+      </div>
+
+      {/* Section 1B: 4 Operational & Risk Alert Cards (Click to Inspect) */}
+      <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
+        <Card
+          role="button"
+          tabIndex={0}
+          onClick={() => jumpToTab("alerts")}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              jumpToTab("alerts");
+            }
+          }}
+          className="cursor-pointer gap-2 transition-colors hover:ring-foreground/15"
+        >
+          <CardHeader className="flex flex-row items-center justify-between gap-2 pb-1">
+            <CardTitle className="text-xs font-medium text-muted-foreground">
+              Low Stock Products
+            </CardTitle>
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-amber-500/12 text-amber-600 dark:text-amber-400">
+              <AlertTriangle className="size-4" />
+            </span>
           </CardHeader>
           <CardContent>
             {isLoading ? (
-              <Skeleton className="h-7 w-24" />
+              <Skeleton className="h-7 w-14" />
             ) : (
               <div className="font-mono text-2xl font-semibold">
-                {formatQty(stockStats.totalUnits, true)}
+                {stockStats.lowStockCount}
               </div>
             )}
             <p className="mt-1 text-xs text-muted-foreground">
-              {formatMoney(stockStats.totalCostValue, currency)} cost ·{" "}
-              {stockStats.inStockCount}/{scopedRows.length} SKUs ready
+              At or below alert quantity
             </p>
           </CardContent>
         </Card>
 
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between pb-2">
+        <Card
+          role="button"
+          tabIndex={0}
+          onClick={() => jumpToTab("alerts")}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              jumpToTab("alerts");
+            }
+          }}
+          className="cursor-pointer gap-2 transition-colors hover:ring-foreground/15"
+        >
+          <CardHeader className="flex flex-row items-center justify-between gap-2 pb-1">
             <CardTitle className="text-xs font-medium text-muted-foreground">
-              New Stock In
+              Stockout Risk
             </CardTitle>
-            <ArrowDownLeft className="size-4 text-emerald-600 dark:text-emerald-400" />
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-rose-500/12 text-rose-600 dark:text-rose-400">
+              <ShieldAlert className="size-4" />
+            </span>
           </CardHeader>
           <CardContent>
             {isLoading ? (
-              <Skeleton className="h-7 w-24" />
-            ) : (
-              <div className="font-mono text-2xl font-semibold text-emerald-600 dark:text-emerald-400">
-                +{formatQty(movementStats.newStockQty, true)}
-              </div>
-            )}
-            <p className="mt-1 text-xs text-muted-foreground">
-              {movementStats.newStockCount} entries ·{" "}
-              {formatMoney(movementStats.newStockCost, currency)}
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-xs font-medium text-muted-foreground">
-              Returns & Transfers
-            </CardTitle>
-            <RotateCcw className="size-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            {isLoading ? (
-              <Skeleton className="h-7 w-24" />
+              <Skeleton className="h-7 w-14" />
             ) : (
               <div className="font-mono text-2xl font-semibold">
-                +{formatQty(movementStats.returnQty, true)}
-                <span className="ml-1.5 text-xs font-normal text-muted-foreground">
-                  returns
-                </span>
+                {stockoutRiskCount}
               </div>
             )}
             <p className="mt-1 text-xs text-muted-foreground">
-              {formatQty(movementStats.transferInQty, true)} in ·{" "}
-              {formatQty(movementStats.transferOutQty, true)} out ·{" "}
-              {stockStats.inTransitCount} active
+              Out of stock ({stockStats.outOfStockCount}) or selling fast
             </p>
           </CardContent>
         </Card>
 
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between pb-2">
+        <Card
+          role="button"
+          tabIndex={0}
+          onClick={() =>
+            jumpToTab(
+              stockStats.activeTransfers.length > 0 ? "transfers" : "top_value",
+            )
+          }
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              jumpToTab(
+                stockStats.activeTransfers.length > 0
+                  ? "transfers"
+                  : "top_value",
+              );
+            }
+          }}
+          className="cursor-pointer gap-2 transition-colors hover:ring-foreground/15"
+        >
+          <CardHeader className="flex flex-row items-center justify-between gap-2 pb-1">
             <CardTitle className="text-xs font-medium text-muted-foreground">
-              Damaged / Loss
+              Fast Moving SKUs
             </CardTitle>
-            <ShieldAlert className="size-4 text-destructive" />
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-emerald-500/12 text-emerald-600 dark:text-emerald-400">
+              <TrendingUp className="size-4" />
+            </span>
           </CardHeader>
           <CardContent>
             {isLoading ? (
-              <Skeleton className="h-7 w-24" />
+              <Skeleton className="h-7 w-14" />
             ) : (
-              <div className="font-mono text-2xl font-semibold text-destructive">
-                -{formatQty(movementStats.damagedQty, true)}
+              <div className="font-mono text-2xl font-semibold">
+                {movementStats.fastMovingVariantIds.length}
               </div>
             )}
             <p className="mt-1 text-xs text-muted-foreground">
-              {formatMoney(movementStats.damageLoss, currency)} loss ·{" "}
-              {movementStats.damageCount} incident
-              {movementStats.damageCount === 1 ? "" : "s"}
+              10+ units out in range · {stockStats.inTransitCount} transfers
+              active
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card
+          role="button"
+          tabIndex={0}
+          onClick={() =>
+            jumpToTab(
+              movementStats.damagedProducts.length > 0 ? "damage" : "recent",
+            )
+          }
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              jumpToTab(
+                movementStats.damagedProducts.length > 0 ? "damage" : "recent",
+              );
+            }
+          }}
+          className="cursor-pointer gap-2 transition-colors hover:ring-foreground/15"
+        >
+          <CardHeader className="flex flex-row items-center justify-between gap-2 pb-1">
+            <CardTitle className="text-xs font-medium text-muted-foreground">
+              High Adjustment Alerts
+            </CardTitle>
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-purple-500/12 text-purple-600 dark:text-purple-400">
+              <Zap className="size-4" />
+            </span>
+          </CardHeader>
+          <CardContent>
+            {isLoading ? (
+              <Skeleton className="h-7 w-14" />
+            ) : (
+              <div className="font-mono text-2xl font-semibold">
+                {movementStats.highAdjustmentVariantIds.length}
+              </div>
+            )}
+            <p className="mt-1 text-xs text-muted-foreground">
+              3+ manual adjustments or write-offs in range
             </p>
           </CardContent>
         </Card>
       </div>
 
-      {/* Section 2: 2 Charts */}
+      {/* Section 2: 2x2 Grid of 4 Informative Charts */}
       <div className="grid gap-4 lg:grid-cols-2">
+        {/* Chart 1: Stock Flow Trend */}
         <Card>
-          <CardHeader>
-            <CardTitle className="text-sm font-medium">
-              Stock Flow Trend ({rangeLabel})
-            </CardTitle>
-            <CardDescription>
-              Daily comparison of new stock added, customer returns, and
-              damaged items
-            </CardDescription>
+          <CardHeader className="flex flex-row items-center justify-between">
+            <div>
+              <CardTitle className="text-sm font-medium">
+                Stock Flow Trend
+              </CardTitle>
+              <CardDescription>
+                Daily Stock In, Returns, and Out / Loss ({rangeLabel})
+              </CardDescription>
+            </div>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className="h-7 gap-1 px-2 text-xs text-muted-foreground"
+              onClick={() => navigate(`${baseHref}/movements`)}
+            >
+              Movements
+              <ArrowRight className="size-3" />
+            </Button>
           </CardHeader>
           <CardContent>
             {isLoading ? (
@@ -557,8 +1014,8 @@ export default function InventoryDashboardPage() {
                     radius={[4, 4, 0, 0]}
                   />
                   <Bar
-                    dataKey="damage"
-                    fill="var(--color-damage)"
+                    dataKey="outAndLoss"
+                    fill="var(--color-outAndLoss)"
                     radius={[4, 4, 0, 0]}
                   />
                 </BarChart>
@@ -567,14 +1024,16 @@ export default function InventoryDashboardPage() {
           </CardContent>
         </Card>
 
+        {/* Chart 2: Valuation by Category */}
         <Card>
-          <CardHeader className="flex flex-row items-center justify-between gap-2">
+          <CardHeader className="flex flex-row items-center justify-between">
             <div>
               <CardTitle className="text-sm font-medium">
-                Stock Health ({scopeLabel})
+                Capital by Category ({scopeLabel})
               </CardTitle>
               <CardDescription>
-                Retail worth {formatMoney(stockStats.totalRetailValue, currency)}
+                Cost invested vs potential retail value across stocked
+                categories
               </CardDescription>
             </div>
             <Button
@@ -587,6 +1046,56 @@ export default function InventoryDashboardPage() {
               Stock Table
               <ArrowRight className="size-3" />
             </Button>
+          </CardHeader>
+          <CardContent>
+            {isLoading ? (
+              <Skeleton className="h-[220px] w-full rounded-lg" />
+            ) : stockStats.categoryChartData.length === 0 ? (
+              <div className="flex h-[220px] items-center justify-center text-xs text-muted-foreground">
+                Add stock via Stock In to see valuation by category.
+              </div>
+            ) : (
+              <ChartContainer
+                config={CATEGORY_VALUATION_CONFIG}
+                className="h-[220px] w-full"
+              >
+                <BarChart data={stockStats.categoryChartData}>
+                  <CartesianGrid vertical={false} />
+                  <XAxis
+                    dataKey="category"
+                    tickLine={false}
+                    axisLine={false}
+                    fontSize={11}
+                  />
+                  <YAxis tickLine={false} axisLine={false} fontSize={12} />
+                  <ChartTooltip content={<ChartTooltipContent />} />
+                  <ChartLegend content={<ChartLegendContent />} />
+                  <Bar
+                    dataKey="costValue"
+                    fill="var(--color-costValue)"
+                    radius={[4, 4, 0, 0]}
+                  />
+                  <Bar
+                    dataKey="retailValue"
+                    fill="var(--color-retailValue)"
+                    radius={[4, 4, 0, 0]}
+                  />
+                </BarChart>
+              </ChartContainer>
+            )}
+          </CardContent>
+        </Card>
+
+        {/* Chart 3: Stock Health Donut */}
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-sm font-medium">
+              Stock Health ({scopeLabel})
+            </CardTitle>
+            <CardDescription>
+              Share of ready, low-stock, and out-of-stock SKUs (
+              {scopedRows.length} total)
+            </CardDescription>
           </CardHeader>
           <CardContent>
             {isLoading ? (
@@ -627,10 +1136,56 @@ export default function InventoryDashboardPage() {
             )}
           </CardContent>
         </Card>
+
+        {/* Chart 4: Loss Breakdown (Damaged vs Lost vs Expired) */}
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-sm font-medium">
+              Loss Breakdown ({rangeLabel})
+            </CardTitle>
+            <CardDescription>
+              Units and cost lost across Damaged, Lost / Missing, and Expired
+              write-offs
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            {isLoading ? (
+              <Skeleton className="h-[220px] w-full rounded-lg" />
+            ) : !hasAnyLosses ? (
+              <div className="flex h-[220px] flex-col items-center justify-center gap-1.5 text-center text-xs text-muted-foreground">
+                <CheckCircle2 className="size-6 text-emerald-500/70" />
+                <span>Zero damaged, lost, or expired items in {rangeLabel}.</span>
+              </div>
+            ) : (
+              <ChartContainer
+                config={LOSS_CHART_CONFIG}
+                className="h-[220px] w-full"
+              >
+                <BarChart data={movementStats.lossBreakdown}>
+                  <CartesianGrid vertical={false} />
+                  <XAxis
+                    dataKey="label"
+                    tickLine={false}
+                    axisLine={false}
+                    fontSize={11}
+                  />
+                  <YAxis tickLine={false} axisLine={false} fontSize={12} />
+                  <ChartTooltip content={<ChartTooltipContent />} />
+                  <ChartLegend content={<ChartLegendContent />} />
+                  <Bar
+                    dataKey="qty"
+                    fill="var(--color-qty)"
+                    radius={[4, 4, 0, 0]}
+                  />
+                </BarChart>
+              </ChartContainer>
+            )}
+          </CardContent>
+        </Card>
       </div>
 
-      {/* Section 3: Single Clean Tabbed Table Card (Zero Nested Boxes) */}
-      <Card className="gap-0 pb-0">
+      {/* Section 3: Clean Single Tabbed Action Table */}
+      <Card ref={tableSectionRef} className="gap-0 pb-0">
         <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 border-b pb-3">
           <Tabs
             value={activityTab}
@@ -644,7 +1199,13 @@ export default function InventoryDashboardPage() {
                 Restock Alerts ({stockStats.attentionCount})
               </TabsTrigger>
               <TabsTrigger value="damage" className="px-3">
-                Damage & Loss ({movementStats.damagedProducts.length})
+                Loss Details ({movementStats.damagedProducts.length})
+              </TabsTrigger>
+              <TabsTrigger value="top_value" className="px-3">
+                Top Stock Value ({stockStats.topValueItems.length})
+              </TabsTrigger>
+              <TabsTrigger value="idle" className="px-3">
+                Idle Stock ({idleStockItems.length})
               </TabsTrigger>
               <TabsTrigger value="transfers" className="px-3">
                 Pending Transfers ({stockStats.activeTransfers.length})
@@ -861,9 +1422,9 @@ export default function InventoryDashboardPage() {
                   <EmptyMedia variant="icon">
                     <ShieldAlert />
                   </EmptyMedia>
-                  <EmptyTitle>No damaged items in {rangeLabel}</EmptyTitle>
+                  <EmptyTitle>No losses recorded in {rangeLabel}</EmptyTitle>
                   <EmptyDescription>
-                    Use Report Damage to write off spoiled or damaged stock.
+                    Use Report Damage to record damaged, lost, or expired items.
                   </EmptyDescription>
                 </EmptyHeader>
               </Empty>
@@ -872,39 +1433,165 @@ export default function InventoryDashboardPage() {
                 <TableHeader>
                   <TableRow>
                     <TableHead>Product / Variant</TableHead>
+                    <TableHead>Reason Type</TableHead>
                     <TableHead>Incidents</TableHead>
                     <TableHead>Latest Note</TableHead>
                     <TableHead>Est. Loss</TableHead>
-                    <TableHead className="text-right">Damaged Qty</TableHead>
+                    <TableHead className="text-right">Qty Lost</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {movementStats.damagedProducts.slice(0, 10).map((item) => (
-                    <TableRow key={item.variantId}>
+                  {movementStats.damagedProducts.slice(0, 10).map((item) => {
+                    const typeInfo = MOVEMENT_TYPE_META[item.lastType];
+                    return (
+                      <TableRow key={item.variantId}>
+                        <TableCell>
+                          <div className="flex flex-col">
+                            <span className="font-medium">{item.label}</span>
+                            {item.sku && (
+                              <span className="font-mono text-xs text-muted-foreground">
+                                {item.sku}
+                              </span>
+                            )}
+                          </div>
+                        </TableCell>
+                        <TableCell>
+                          <Badge variant={typeInfo.variant}>
+                            {typeInfo.label}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="text-sm text-muted-foreground">
+                          {item.incidents} time
+                          {item.incidents === 1 ? "" : "s"}
+                        </TableCell>
+                        <TableCell className="max-w-[220px] truncate text-xs text-muted-foreground">
+                          {item.lastReason || formatDateTime(item.lastDate)}
+                        </TableCell>
+                        <TableCell className="font-mono text-xs font-medium">
+                          {formatMoney(item.lossValue, currency)}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <Badge variant="destructive" className="font-mono">
+                            -{formatQty(item.damagedQty, item.allowDecimal)}{" "}
+                            {item.unitShortName}
+                          </Badge>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            )
+          ) : activityTab === "top_value" ? (
+            stockStats.topValueItems.length === 0 ? (
+              <Empty className="py-10">
+                <EmptyHeader>
+                  <EmptyMedia variant="icon">
+                    <TrendingUp />
+                  </EmptyMedia>
+                  <EmptyTitle>No stocked items yet</EmptyTitle>
+                  <EmptyDescription>
+                    Add stock via Stock In to see where capital is allocated.
+                  </EmptyDescription>
+                </EmptyHeader>
+              </Empty>
+            ) : (
+              <Table className="[&_th:first-child]:pl-5 [&_td:first-child]:pl-5 [&_th:last-child]:pr-5 [&_td:last-child]:pr-5">
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Product / Variant</TableHead>
+                    <TableHead>Category</TableHead>
+                    <TableHead>On Hand</TableHead>
+                    <TableHead>Cost Value</TableHead>
+                    <TableHead className="text-right">Retail Value</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {stockStats.topValueItems.map((item) => (
+                    <TableRow key={item.key}>
                       <TableCell>
                         <div className="flex flex-col">
-                          <span className="font-medium">{item.label}</span>
-                          {item.sku && (
-                            <span className="font-mono text-xs text-muted-foreground">
-                              {item.sku}
-                            </span>
-                          )}
+                          <span className="font-medium">
+                            {item.productName}
+                          </span>
+                          <span className="text-xs text-muted-foreground">
+                            {item.hasVariants
+                              ? item.variantTitle
+                              : "Single product"}
+                            {item.sku ? ` · ${item.sku}` : ""}
+                          </span>
                         </div>
                       </TableCell>
                       <TableCell className="text-sm text-muted-foreground">
-                        {item.incidents} time{item.incidents === 1 ? "" : "s"}
+                        {item.categoryName ?? "Uncategorized"}
                       </TableCell>
-                      <TableCell className="max-w-[240px] truncate text-xs text-muted-foreground">
-                        {item.lastReason || formatDateTime(item.lastDate)}
+                      <TableCell className="font-mono text-xs">
+                        {formatQty(item.quantity, item.allowDecimal)}{" "}
+                        {item.unitShortName}
                       </TableCell>
                       <TableCell className="font-mono text-xs font-medium">
-                        {formatMoney(item.lossValue, currency)}
+                        {formatMoney(item.costValue, currency)}
+                      </TableCell>
+                      <TableCell className="text-right font-mono text-xs font-medium text-emerald-600 dark:text-emerald-400">
+                        {formatMoney(item.retailValue, currency)}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            )
+          ) : activityTab === "idle" ? (
+            idleStockItems.length === 0 ? (
+              <Empty className="py-10">
+                <EmptyHeader>
+                  <EmptyMedia variant="icon">
+                    <Clock />
+                  </EmptyMedia>
+                  <EmptyTitle>No idle stock in {rangeLabel}</EmptyTitle>
+                  <EmptyDescription>
+                    Every stocked item had movement during this range.
+                  </EmptyDescription>
+                </EmptyHeader>
+              </Empty>
+            ) : (
+              <Table className="[&_th:first-child]:pl-5 [&_td:first-child]:pl-5 [&_th:last-child]:pr-5 [&_td:last-child]:pr-5">
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Product / Variant</TableHead>
+                    <TableHead>Category</TableHead>
+                    <TableHead>On Hand</TableHead>
+                    <TableHead>Capital Tied</TableHead>
+                    <TableHead className="text-right">Status</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {idleStockItems.map((item) => (
+                    <TableRow key={item.key}>
+                      <TableCell>
+                        <div className="flex flex-col">
+                          <span className="font-medium">
+                            {item.productName}
+                          </span>
+                          <span className="text-xs text-muted-foreground">
+                            {item.hasVariants
+                              ? item.variantTitle
+                              : "Single product"}
+                            {item.sku ? ` · ${item.sku}` : ""}
+                          </span>
+                        </div>
+                      </TableCell>
+                      <TableCell className="text-sm text-muted-foreground">
+                        {item.categoryName ?? "Uncategorized"}
+                      </TableCell>
+                      <TableCell className="font-mono text-xs">
+                        {formatQty(item.quantity, item.allowDecimal)}{" "}
+                        {item.unitShortName}
+                      </TableCell>
+                      <TableCell className="font-mono text-xs font-medium">
+                        {formatMoney(item.costValue, currency)}
                       </TableCell>
                       <TableCell className="text-right">
-                        <Badge variant="destructive" className="font-mono">
-                          -{formatQty(item.damagedQty, item.allowDecimal)}{" "}
-                          {item.unitShortName}
-                        </Badge>
+                        <Badge variant="secondary">No movement</Badge>
                       </TableCell>
                     </TableRow>
                   ))}

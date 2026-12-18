@@ -625,6 +625,7 @@ export type DamagedProductSummary = {
   damagedQty: number;
   lossValue: number;
   incidents: number;
+  lastType: "damage" | "lost" | "expired";
   lastDate: string | null;
   lastReason: string | null;
 };
@@ -634,23 +635,42 @@ export type DailyMovementSeriesPoint = {
   label: string;
   stockIn: number;
   returns: number;
-  damage: number;
+  outAndLoss: number;
+};
+
+export type LossBreakdownPoint = {
+  type: "damage" | "lost" | "expired";
+  label: string;
+  qty: number;
+  lossValue: number;
+  incidents: number;
 };
 
 export type MovementsSummary = {
   newStockQty: number;
   newStockCount: number;
   newStockCost: number;
+  stockInQty: number;
+  stockInValue: number;
+  stockInCount: number;
+  stockOutQty: number;
+  stockOutValue: number;
+  stockOutCount: number;
   returnQty: number;
   returnCount: number;
   damagedQty: number;
   damageCount: number;
   damageLoss: number;
+  lossBreakdown: LossBreakdownPoint[];
   transferInQty: number;
   transferOutQty: number;
   salesQty: number;
   adjustmentNetQty: number;
+  adjustmentValue: number;
   adjustmentCount: number;
+  fastMovingVariantIds: number[];
+  highAdjustmentVariantIds: number[];
+  activeVariantIds: number[];
   damagedProducts: DamagedProductSummary[];
   dailySeries: DailyMovementSeriesPoint[];
 };
@@ -662,6 +682,12 @@ export function summarizeMovements(
   let newStockQty = 0;
   let newStockCount = 0;
   let newStockCost = 0;
+  let stockInQty = 0;
+  let stockInValue = 0;
+  let stockInCount = 0;
+  let stockOutQty = 0;
+  let stockOutValue = 0;
+  let stockOutCount = 0;
   let returnQty = 0;
   let returnCount = 0;
   let damagedQty = 0;
@@ -671,21 +697,38 @@ export function summarizeMovements(
   let transferOutQty = 0;
   let salesQty = 0;
   let adjustmentNetQty = 0;
+  let adjustmentValue = 0;
   let adjustmentCount = 0;
 
+  const lossBuckets: Record<
+    "damage" | "lost" | "expired",
+    { label: string; qty: number; lossValue: number; incidents: number }
+  > = {
+    damage: { label: "Damaged", qty: 0, lossValue: 0, incidents: 0 },
+    lost: { label: "Lost / Missing", qty: 0, lossValue: 0, incidents: 0 },
+    expired: { label: "Expired", qty: 0, lossValue: 0, incidents: 0 },
+  };
+
+  const outByVariant = new Map<number, number>();
+  const manualAdjCountByVariant = new Map<number, number>();
+  const activeVariantSet = new Set<number>();
   const damagedByVariant = new Map<number, DamagedProductSummary>();
   const byDay = new Map<
     string,
-    { stockIn: number; returns: number; damage: number }
+    { stockIn: number; returns: number; outAndLoss: number }
   >();
 
   for (const m of movements) {
     const absQty = Math.abs(m.quantityChange);
     const v = variantMap.get(m.variantId);
     const unitCost = m.unitCost ?? v?.costPrice ?? 0;
+    activeVariantSet.add(m.variantId);
 
-    let dayBucket: { stockIn: number; returns: number; damage: number } | null =
-      null;
+    let dayBucket: {
+      stockIn: number;
+      returns: number;
+      outAndLoss: number;
+    } | null = null;
     if (m.createdAt) {
       const parsed = new Date(m.createdAt);
       if (!Number.isNaN(parsed.getTime())) {
@@ -693,21 +736,32 @@ export function summarizeMovements(
         const mo = String(parsed.getMonth() + 1).padStart(2, "0");
         const da = String(parsed.getDate()).padStart(2, "0");
         const key = `${y}-${mo}-${da}`;
-        dayBucket = byDay.get(key) ?? { stockIn: 0, returns: 0, damage: 0 };
+        dayBucket = byDay.get(key) ?? {
+          stockIn: 0,
+          returns: 0,
+          outAndLoss: 0,
+        };
         byDay.set(key, dayBucket);
       }
     }
 
     if (m.type === "stock_in" || m.type === "opening") {
       const added = Math.max(0, m.quantityChange);
+      const val = added * unitCost;
       newStockQty += added;
       newStockCount += 1;
-      newStockCost += added * unitCost;
+      newStockCost += val;
+      stockInQty += added;
+      stockInValue += val;
+      stockInCount += 1;
       if (dayBucket) dayBucket.stockIn += added;
     } else if (m.type === "return") {
       const ret = Math.max(0, m.quantityChange);
       returnQty += ret;
       returnCount += 1;
+      stockInQty += ret;
+      stockInValue += ret * unitCost;
+      stockInCount += 1;
       if (dayBucket) dayBucket.returns += ret;
     } else if (
       m.type === "damage" ||
@@ -718,7 +772,16 @@ export function summarizeMovements(
       damageCount += 1;
       const loss = absQty * unitCost;
       damageLoss += loss;
-      if (dayBucket) dayBucket.damage += absQty;
+      manualAdjCountByVariant.set(
+        m.variantId,
+        (manualAdjCountByVariant.get(m.variantId) ?? 0) + 1,
+      );
+      if (dayBucket) dayBucket.outAndLoss += absQty;
+
+      const bucket = lossBuckets[m.type];
+      bucket.qty = Number((bucket.qty + absQty).toFixed(3));
+      bucket.lossValue = Number((bucket.lossValue + loss).toFixed(2));
+      bucket.incidents += 1;
 
       const label = v
         ? v.hasVariants
@@ -740,25 +803,73 @@ export function summarizeMovements(
           damagedQty: Number(absQty.toFixed(3)),
           lossValue: Number(loss.toFixed(2)),
           incidents: 1,
+          lastType: m.type,
           lastDate: m.createdAt,
           lastReason: m.reason,
         });
       }
     } else if (m.type === "transfer_in") {
-      transferInQty += Math.max(0, m.quantityChange);
+      const added = Math.max(0, m.quantityChange);
+      transferInQty += added;
+      stockInQty += added;
+      stockInValue += added * unitCost;
+      stockInCount += 1;
+      if (dayBucket) dayBucket.stockIn += added;
     } else if (m.type === "transfer_out") {
       transferOutQty += absQty;
+      stockOutQty += absQty;
+      stockOutValue += absQty * unitCost;
+      stockOutCount += 1;
+      outByVariant.set(
+        m.variantId,
+        (outByVariant.get(m.variantId) ?? 0) + absQty,
+      );
+      if (dayBucket) dayBucket.outAndLoss += absQty;
     } else if (m.type === "sale") {
       salesQty += absQty;
+      stockOutQty += absQty;
+      stockOutValue += absQty * unitCost;
+      stockOutCount += 1;
+      outByVariant.set(
+        m.variantId,
+        (outByVariant.get(m.variantId) ?? 0) + absQty,
+      );
+      if (dayBucket) dayBucket.outAndLoss += absQty;
     } else if (m.type === "adjustment") {
       adjustmentNetQty += m.quantityChange;
+      adjustmentValue += m.quantityChange * unitCost;
       adjustmentCount += 1;
+      manualAdjCountByVariant.set(
+        m.variantId,
+        (manualAdjCountByVariant.get(m.variantId) ?? 0) + 1,
+      );
+      if (dayBucket) {
+        if (m.quantityChange >= 0) dayBucket.stockIn += m.quantityChange;
+        else dayBucket.outAndLoss += absQty;
+      }
     }
   }
+
+  const fastMovingVariantIds = Array.from(outByVariant.entries())
+    .filter(([, qty]) => qty >= 10)
+    .map(([id]) => id);
+  const highAdjustmentVariantIds = Array.from(manualAdjCountByVariant.entries())
+    .filter(([, cnt]) => cnt >= 3)
+    .map(([id]) => id);
 
   const damagedProducts = Array.from(damagedByVariant.values()).sort(
     (a, b) => b.damagedQty - a.damagedQty || b.lossValue - a.lossValue,
   );
+
+  const lossBreakdown: LossBreakdownPoint[] = (
+    ["damage", "lost", "expired"] as const
+  ).map((type) => ({
+    type,
+    label: lossBuckets[type].label,
+    qty: lossBuckets[type].qty,
+    lossValue: lossBuckets[type].lossValue,
+    incidents: lossBuckets[type].incidents,
+  }));
 
   const dayFmt = new Intl.DateTimeFormat("en-US", {
     month: "short",
@@ -775,7 +886,7 @@ export function summarizeMovements(
         label,
         stockIn: Number(counts.stockIn.toFixed(3)),
         returns: Number(counts.returns.toFixed(3)),
-        damage: Number(counts.damage.toFixed(3)),
+        outAndLoss: Number(counts.outAndLoss.toFixed(3)),
       };
     });
 
@@ -783,18 +894,178 @@ export function summarizeMovements(
     newStockQty: Number(newStockQty.toFixed(3)),
     newStockCount,
     newStockCost: Number(newStockCost.toFixed(2)),
+    stockInQty: Number(stockInQty.toFixed(3)),
+    stockInValue: Number(stockInValue.toFixed(2)),
+    stockInCount,
+    stockOutQty: Number(stockOutQty.toFixed(3)),
+    stockOutValue: Number(stockOutValue.toFixed(2)),
+    stockOutCount,
     returnQty: Number(returnQty.toFixed(3)),
     returnCount,
     damagedQty: Number(damagedQty.toFixed(3)),
     damageCount,
     damageLoss: Number(damageLoss.toFixed(2)),
+    lossBreakdown,
     transferInQty: Number(transferInQty.toFixed(3)),
     transferOutQty: Number(transferOutQty.toFixed(3)),
     salesQty: Number(salesQty.toFixed(3)),
     adjustmentNetQty: Number(adjustmentNetQty.toFixed(3)),
+    adjustmentValue: Number(adjustmentValue.toFixed(2)),
     adjustmentCount,
+    fastMovingVariantIds,
+    highAdjustmentVariantIds,
+    activeVariantIds: Array.from(activeVariantSet),
     damagedProducts,
     dailySeries,
+  };
+}
+
+function toLocalYmd(date: Date): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+export function shiftYmd(ymd: string, deltaDays: number): string {
+  const [y, m, d] = ymd.split("-").map(Number);
+  const dt = y && m && d ? new Date(y, m - 1, d) : new Date();
+  dt.setDate(dt.getDate() + deltaDays);
+  return toLocalYmd(dt);
+}
+
+export function getLocalMovementYmd(createdAt: string | null): string | null {
+  if (!createdAt) return null;
+  const parsed = new Date(createdAt);
+  if (Number.isNaN(parsed.getTime())) return null;
+  return toLocalYmd(parsed);
+}
+
+export type KpiSparklines = {
+  closingStockValueAtEnd: number;
+  inventoryValue: number[];
+  stockIn: number[];
+  stockOut: number[];
+  adjustment: number[];
+  loss: number[];
+};
+
+/**
+ * Builds genuine daily sparkline arrays for each KPI card over the selected window
+ * (expanding to at least 7 days ending at `endYmd` so single-day presets still draw a trend).
+ */
+export function buildKpiSparklines({
+  movementsSinceStart,
+  from,
+  to,
+  currentTotalCostValue,
+  variantMap,
+}: {
+  movementsSinceStart: readonly InventoryMovementRow[];
+  from?: string;
+  to?: string;
+  currentTotalCostValue: number;
+  variantMap: ReadonlyMap<number, TrackedVariantMeta>;
+}): KpiSparklines {
+  const todayYmd = toLocalYmd(new Date());
+  const endYmd = to || todayYmd;
+
+  // Ensure at least a 7-day trend window, capped at 30 days for clean sparklines.
+  const minWindowStart = shiftYmd(endYmd, -6);
+  const maxWindowStart = shiftYmd(endYmd, -29);
+  let startYmd = from && from < minWindowStart ? from : minWindowStart;
+  if (startYmd < maxWindowStart) startYmd = maxWindowStart;
+
+  const dayKeys: string[] = [];
+  let cursor = startYmd;
+  while (cursor <= endYmd && dayKeys.length < 35) {
+    dayKeys.push(cursor);
+    cursor = shiftYmd(cursor, 1);
+  }
+  if (dayKeys.length === 0) dayKeys.push(endYmd);
+
+  const buckets = new Map<
+    string,
+    {
+      stockIn: number;
+      stockOut: number;
+      adjustment: number;
+      loss: number;
+      costDelta: number;
+    }
+  >();
+  for (const key of dayKeys) {
+    buckets.set(key, {
+      stockIn: 0,
+      stockOut: 0,
+      adjustment: 0,
+      loss: 0,
+      costDelta: 0,
+    });
+  }
+
+  let futureCostDelta = 0;
+
+  for (const m of movementsSinceStart) {
+    const dayKey = getLocalMovementYmd(m.createdAt);
+    if (!dayKey) continue;
+
+    const v = variantMap.get(m.variantId);
+    const unitCost = m.unitCost ?? v?.costPrice ?? 0;
+    const costDelta = m.quantityChange * unitCost;
+
+    if (dayKey > endYmd) {
+      futureCostDelta += costDelta;
+      continue;
+    }
+
+    const bucket = buckets.get(dayKey);
+    if (!bucket) continue;
+
+    bucket.costDelta += costDelta;
+    const absQty = Math.abs(m.quantityChange);
+    const absCost = absQty * unitCost;
+    if (
+      m.type === "stock_in" ||
+      m.type === "opening" ||
+      m.type === "return" ||
+      m.type === "transfer_in"
+    ) {
+      bucket.stockIn += Math.max(0, m.quantityChange) * unitCost;
+    } else if (m.type === "sale" || m.type === "transfer_out") {
+      bucket.stockOut += absCost;
+    } else if (m.type === "adjustment") {
+      bucket.adjustment += absCost;
+    } else if (
+      m.type === "damage" ||
+      m.type === "lost" ||
+      m.type === "expired"
+    ) {
+      bucket.loss += absCost;
+    }
+  }
+
+  // Walk backwards from today's cost value so the curve ends accurately at `endYmd`.
+  const closingStockValueAtEnd = Number(
+    Math.max(0, currentTotalCostValue - futureCostDelta).toFixed(2),
+  );
+  const inventoryValue = new Array<number>(dayKeys.length);
+  let runningCost = closingStockValueAtEnd;
+  for (let i = dayKeys.length - 1; i >= 0; i--) {
+    inventoryValue[i] = Number(runningCost.toFixed(2));
+    const bucket = buckets.get(dayKeys[i]!)!;
+    runningCost = Math.max(0, runningCost - bucket.costDelta);
+  }
+
+  return {
+    closingStockValueAtEnd,
+    inventoryValue,
+    stockIn: dayKeys.map((k) => Number(buckets.get(k)!.stockIn.toFixed(2))),
+    stockOut: dayKeys.map((k) => Number(buckets.get(k)!.stockOut.toFixed(2))),
+    adjustment: dayKeys.map((k) =>
+      Number(buckets.get(k)!.adjustment.toFixed(2)),
+    ),
+    loss: dayKeys.map((k) => Number(buckets.get(k)!.loss.toFixed(2))),
   };
 }
 

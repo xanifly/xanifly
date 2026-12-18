@@ -1,0 +1,18 @@
+import type { IntegrationConfig } from "xanos";
+
+const config: IntegrationConfig = {
+  type: "integration",
+  id: "pathao",
+  name: "Pathao Courier",
+  description:
+    "Fast inside-city and nationwide parcel dispatch with branch store mapping.",
+  category: "courier",
+  badge: "Popular",
+  color: "#dc2626",
+  order: 20,
+  onGetStarted({ scrollToConfig }) {
+    scrollToConfig();
+  },
+};
+
+export default config;

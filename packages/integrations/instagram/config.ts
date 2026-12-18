@@ -1,0 +1,23 @@
+import type { IntegrationConfig } from "xanos";
+
+const config: IntegrationConfig = {
+  type: "integration",
+  id: "instagram",
+  name: "Instagram",
+  description:
+    "Connect Instagram to reply to private messages, story replies, and build stronger brand engagement.",
+  category: "channel",
+  icon: "instagram",
+  color: "#e1306c",
+  order: 40,
+  requirements: [
+    "Instagram Professional (Business or Creator) account",
+    "Instagram account linked to a Facebook Page",
+    "Connected messages toggle enabled in Instagram settings",
+  ],
+  onGetStarted({ scrollToConfig }) {
+    scrollToConfig();
+  },
+};
+
+export default config;

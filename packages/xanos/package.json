@@ -1,0 +1,24 @@
+{
+  "name": "xanos",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./db": "./src/db/index.ts",
+    "./db/utils": "./src/db/utils.ts",
+    "./node": "./src/node.ts",
+    "./server": "./src/server/index.ts",
+    "./config": "./src/config/index.ts",
+    "./auth": "./src/auth/index.ts",
+    "./auth/actions": "./src/auth/actions.ts",
+    "./permissions": "./src/permissions.ts",
+    "./hooks": "./src/hooks/index.ts",
+    "./ui": "./src/ui.ts",
+    "./utils": "./src/utils.ts",
+    "./mail": "./src/mail/index.ts",
+    "./integrations": "./src/integrations.ts",
+    "./apps": "./src/apps.ts",
+    "./types": "./src/types/index.ts"
+  }
+}

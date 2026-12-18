@@ -1,0 +1,59 @@
+import { Package, Plus } from "lucide-react";
+import {
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "xanos/ui";
+import { perm } from "xanos";
+
+export default function ProductsPage() {
+  const canCreate = perm.has("products:create");
+  const canEdit = perm.has("products:edit");
+  const canDelete = perm.has("products:delete");
+
+  return (
+    <div className="flex flex-col gap-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight">Products</h1>
+          <p className="text-sm text-muted-foreground">
+            Manage products for your active organization and branch.
+          </p>
+        </div>
+        {canCreate && (
+          <Button type="button" className="gap-1.5">
+            <Plus className="size-4" />
+            Add Product
+          </Button>
+        )}
+      </div>
+
+      <Card className="shadow-none">
+        <CardHeader>
+          <div className="flex items-center gap-2.5">
+            <div className="flex size-8 items-center justify-center rounded-md border bg-muted text-foreground">
+              <Package className="size-4" />
+            </div>
+            <div>
+              <CardTitle>Product Catalog</CardTitle>
+              <CardDescription>
+                Protected by <code>@xanos/products/pages/middleware.ts</code> using{" "}
+                <code>perm.guard()</code>.
+              </CardDescription>
+            </div>
+          </div>
+        </CardHeader>
+        <CardContent className="flex flex-wrap items-center gap-2">
+          <Badge variant="secondary">products:view</Badge>
+          {canCreate && <Badge variant="outline">products:create</Badge>}
+          {canEdit && <Badge variant="outline">products:edit</Badge>}
+          {canDelete && <Badge variant="outline">products:delete</Badge>}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}

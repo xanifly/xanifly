@@ -3,7 +3,7 @@ import type { Config } from "tailwindcss";
 const config: Config = {
   darkMode: "class",
   content: [
-    "./apps/**/*.{ts,tsx,js,jsx,mdx}",
+    "./packages/**/*.{ts,tsx,js,jsx,mdx}",
     "./root/**/*.{ts,tsx,js,jsx,mdx}",
     "./src/**/*.{ts,tsx,js,jsx,mdx}",
   ],

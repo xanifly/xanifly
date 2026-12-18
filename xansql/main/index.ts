@@ -1,43 +1,16 @@
-import Xansql from "xansql";
-import config from "./config";
-import UserSchema from "./schemas/auth/UserSchema";
-import UserProfileSchema from "./schemas/auth/UserProfileSchema";
-import SocialAccountSchema from "./schemas/auth/SocialAccountSchema";
-import AuthTokenSchema from "./schemas/auth/AuthTokenSchema";
-import UserSessionSchema from "./schemas/auth/UserSessionSchema";
-import OrganizationSchema from "./schemas/organization/OrganizationSchema";
-import OrganizationAppSchema from "./schemas/organization/OrganizationAppSchema";
-import BranchSchema from "./schemas/organization/BranchSchema";
-import OrganizationIntegrationSchema from "./schemas/organization/OrganizationIntegrationSchema";
-import UserOrganizationSchema from "./schemas/organization/UserOrganizationSchema";
-import OrganizationInvitationSchema from "./schemas/organization/OrganizationInvitationSchema";
-import WalletSchema from "./schemas/billing/WalletSchema";
-import WalletTransactionSchema from "./schemas/billing/WalletTransactionSchema";
-import UserUsageSchema from "./schemas/billing/UserUsageSchema";
-import UserRateSchema from "./schemas/billing/UserRateSchema";
-import AuditLogSchema from "./schemas/system/AuditLogSchema";
-import NotificationSchema from "./schemas/system/NotificationSchema";
+export * from "xanos/db";
+export { default } from "xanos/db";
 
-const db = new Xansql(config);
+const isXqlCli =
+  typeof window === "undefined" &&
+  typeof process !== "undefined" &&
+  Array.isArray(process.argv) &&
+  process.argv.some((arg) => arg.includes("xql"));
 
-export const UserModel = db.model(UserSchema);
-export const UserProfileModel = db.model(UserProfileSchema);
-export const SocialAccountModel = db.model(SocialAccountSchema);
-export const AuthTokenModel = db.model(AuthTokenSchema);
-export const UserSessionModel = db.model(UserSessionSchema);
-export const OrganizationModel = db.model(OrganizationSchema);
-export const OrganizationAppModel = db.model(OrganizationAppSchema);
-export const BranchModel = db.model(BranchSchema);
-export const OrganizationIntegrationModel = db.model(
-  OrganizationIntegrationSchema,
-);
-export const UserOrganizationModel = db.model(UserOrganizationSchema);
-export const OrganizationInvitationModel = db.model(OrganizationInvitationSchema);
-export const WalletModel = db.model(WalletSchema);
-export const WalletTransactionModel = db.model(WalletTransactionSchema);
-export const UserUsageModel = db.model(UserUsageSchema);
-export const UserRateModel = db.model(UserRateSchema);
-export const AuditLogModel = db.model(AuditLogSchema);
-export const NotificationModel = db.model(NotificationSchema);
-
-export default db;
+if (isXqlCli) {
+  const nodeMod = "xanos/node";
+  const mod = (await import(nodeMod)) as {
+    loadXanosPackageModelsNode?: () => Promise<void>;
+  };
+  await mod.loadXanosPackageModelsNode?.();
+}

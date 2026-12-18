@@ -1,0 +1,17 @@
+export {
+  INTEGRATION_CATEGORY_LABELS,
+  INTEGRATION_CATEGORY_SINGULAR_LABELS,
+  disconnectOrgIntegration,
+  fetchOrgIntegrations,
+  findIntegration,
+  getIntegrationsByCategory,
+  getRegisteredIntegrations,
+  integrationHref,
+  integrationsCatalogHref,
+  normalizeIntegrationType,
+  resolveBranchNumericId,
+  saveChannelIntegration,
+  saveProviderIntegration,
+  type ConnectedChannelConfig,
+  type ConnectedProviderConfig,
+} from "./lib/integrationRegistry";

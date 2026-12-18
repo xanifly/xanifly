@@ -27,7 +27,13 @@
     "skipLibCheck": true,
     "paths": {
       "@/*": [
-        "./src/*"
+        "./packages/xanos/src/*"
+      ],
+      "xanos": [
+        "./packages/xanos/src/index.ts"
+      ],
+      "xanos/*": [
+        "./packages/xanos/src/*"
       ],
       "xansync": [
         "./node_modules/xansync/src/index.ts"

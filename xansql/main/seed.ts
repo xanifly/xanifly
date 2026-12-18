@@ -12,7 +12,7 @@ import db, {
 import {
   DEFAULT_BUSINESS_TYPE,
   getRequiredAppIdsForBusinessType,
-} from "../../src/config/businessApps";
+} from "../../packages/xanos/src/config/businessApps";
 
 async function ensureUser({
   name,

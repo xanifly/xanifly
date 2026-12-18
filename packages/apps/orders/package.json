@@ -1,0 +1,21 @@
+{
+  "name": "@xanos/orders",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./config.ts",
+    "./config": "./config.ts",
+    "./db": "./db.ts"
+  },
+  "dependencies": {
+    "@xanos/products": "*"
+  },
+  "peerDependencies": {
+    "xanos": "*"
+  },
+  "xanos": {
+    "kind": "app",
+    "slug": "orders"
+  }
+}

@@ -1,5 +1,6 @@
 import { Package } from "lucide-react";
 import type { AppConfig } from "xanos";
+import { ProductsDocs } from "./docs";
 
 const config: AppConfig = {
   type: "app",
@@ -8,6 +9,7 @@ const config: AppConfig = {
   description: "Manage your product catalog, SKUs, pricing, and variants.",
   icon: Package,
   color: "#2563eb",
+  category: "inventory",
   audience: "organization",
   businessTypes: [
     "retail_ecommerce",
@@ -21,6 +23,7 @@ const config: AppConfig = {
     "agriculture_farming",
   ],
   order: 10,
+  appdocs: ProductsDocs,
   onUninstall: {
     message:
       "Uninstalling Products will permanently remove your product catalog, variants, SKUs, and pricing tiers.",

@@ -15,6 +15,8 @@ import {
 } from "@/config/businessApps";
 import type { RegisteredAppEntry } from "@/lib/appRegistry";
 import type {
+  AppCategory,
+  AppDocsComponent,
   AppIconComponent,
   AppPermission,
   AppUninstallConfig,
@@ -26,8 +28,10 @@ export type CatalogAppItem = {
   description: string;
   icon: AppIconComponent;
   color: string;
+  category?: AppCategory;
   businessTypes?: readonly BusinessTypeKey[];
   onUninstall?: AppUninstallConfig;
+  appdocs?: AppDocsComponent;
   permissions: readonly AppPermission[];
   live: boolean;
 };
@@ -41,6 +45,7 @@ const EXTRA_APP_CATALOG: Array<Omit<CatalogAppItem, "live">> = [
     description: "Customer directory, leads, and follow-up pipelines.",
     icon: Contact,
     color: "#ec4899",
+    category: "crm",
     businessTypes: [
       "retail_ecommerce",
       "fashion_lifestyle",
@@ -70,6 +75,7 @@ const EXTRA_APP_CATALOG: Array<Omit<CatalogAppItem, "live">> = [
     description: "Supplier purchase orders, stock receiving, and bills.",
     icon: ClipboardList,
     color: "#f59e0b",
+    category: "inventory",
     businessTypes: [
       "retail_ecommerce",
       "fashion_lifestyle",
@@ -101,6 +107,7 @@ const EXTRA_APP_CATALOG: Array<Omit<CatalogAppItem, "live">> = [
     description: "General ledger, journals, P&L, and balance sheets.",
     icon: Landmark,
     color: "#8b5cf6",
+    category: "finance",
     businessTypes: [
       "retail_ecommerce",
       "wholesale_distribution",
@@ -130,6 +137,7 @@ const EXTRA_APP_CATALOG: Array<Omit<CatalogAppItem, "live">> = [
     description: "Staff attendance, shifts, leave, and payroll.",
     icon: UserCheck,
     color: "#d946ef",
+    category: "hr",
     businessTypes: [
       "retail_ecommerce",
       "food_beverage",
@@ -160,6 +168,7 @@ const EXTRA_APP_CATALOG: Array<Omit<CatalogAppItem, "live">> = [
     description: "Appointments, reservations, and calendar scheduling.",
     icon: CalendarClock,
     color: "#3b82f6",
+    category: "operations",
     businessTypes: [
       "health_beauty",
       "travel_hospitality",
@@ -186,6 +195,7 @@ const EXTRA_APP_CATALOG: Array<Omit<CatalogAppItem, "live">> = [
     description: "Service catalog, durations, and assigned specialists.",
     icon: Briefcase,
     color: "#9333ea",
+    category: "operations",
     businessTypes: [
       "health_beauty",
       "professional_services",
@@ -213,6 +223,7 @@ const EXTRA_APP_CATALOG: Array<Omit<CatalogAppItem, "live">> = [
     description: "Client projects, milestones, tasks, and time tracking.",
     icon: FolderKanban,
     color: "#84cc16",
+    category: "operations",
     businessTypes: [
       "professional_services",
       "construction_real_estate",
@@ -272,8 +283,10 @@ export function buildOrgAppCatalog({
       description: app.description,
       icon: app.icon,
       color: app.color ?? DEFAULT_APP_COLOR,
+      category: app.category ?? "other",
       businessTypes: app.businessTypes,
       onUninstall: app.onUninstall,
+      appdocs: app.appdocs,
       permissions: app.permissions,
       live: true,
     });
@@ -297,6 +310,7 @@ export function buildOrgAppCatalog({
         description: "Installed organization module.",
         icon: Layers,
         color: DEFAULT_APP_COLOR,
+        category: "other",
         permissions: [],
         live: false,
       });

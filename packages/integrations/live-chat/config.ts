@@ -6,9 +6,9 @@ const config: IntegrationConfig = {
   name: "Website Live Chat",
   description:
     "Add an embeddable chat widget to your store or website so visitors can reach you anytime.",
-  category: "channel",
   icon: "live_chat",
   color: "#6366f1",
+  category: "messaging",
   order: 100,
   requirements: [
     "Your live storefront or website domain URL",

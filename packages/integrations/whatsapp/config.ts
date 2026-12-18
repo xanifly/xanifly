@@ -6,10 +6,10 @@ const config: IntegrationConfig = {
   name: "WhatsApp",
   description:
     "Connect WhatsApp Business Platform for customer chats, voice calling, order alerts, and automated replies.",
-  category: "channel",
   badge: "Popular",
   icon: "whatsapp",
   color: "#25d366",
+  category: "messaging",
   order: 20,
   requirements: [
     "Verified Meta Business Manager account",

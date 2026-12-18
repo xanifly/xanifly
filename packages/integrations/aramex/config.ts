@@ -6,8 +6,8 @@ const config: IntegrationConfig = {
   name: "Aramex",
   description:
     "Cross-border express across Middle East, South Asia, Africa, and Europe.",
-  category: "courier",
   color: "#b91c1c",
+  category: "shipping",
   order: 100,
   onGetStarted({ scrollToConfig }) {
     scrollToConfig();

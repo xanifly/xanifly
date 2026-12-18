@@ -6,9 +6,9 @@ const config: IntegrationConfig = {
   name: "Paddle",
   description:
     "Merchant-of-record global billing with automated VAT/sales tax compliance.",
-  category: "payment-gateway",
   icon: "paddle",
   color: "#facc15",
+  category: "payment",
   order: 80,
   onGetStarted({ scrollToConfig }) {
     scrollToConfig();

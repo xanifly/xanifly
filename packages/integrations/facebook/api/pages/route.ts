@@ -4,8 +4,8 @@ import {
   OrganizationIntegrationModel,
   OrganizationModel,
   resolveBranchNumericId,
-  saveChannelIntegration,
-  type ConnectedChannelConfig,
+  saveOrgIntegration,
+  type ConnectedIntegrationConfig,
 } from "xanos";
 import {
   clearPendingFacebookPages,
@@ -131,7 +131,7 @@ export async function POST() {
       }
     }
 
-    const savedConnections: ConnectedChannelConfig[] = [];
+    const savedConnections: ConnectedIntegrationConfig[] = [];
     const warnings: string[] = [];
 
     for (const sel of selections) {
@@ -155,11 +155,11 @@ export async function POST() {
           ? String(resolveBranchNumericId(sel.branchId))
           : "all";
 
-      const saved = await saveChannelIntegration(
+      const saved = await saveOrgIntegration(
         org.id,
         {
           id: existingEntry?.id,
-          channelId: "facebook",
+          integrationId: "facebook",
           label: sel.label?.trim() || page.name,
           logo: existingEntry?.logo,
           logoFile,

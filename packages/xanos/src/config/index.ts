@@ -54,7 +54,9 @@ function buildPackageAppRoots(pkg: DiscoveredXanosPackage): AppRootEntry[] {
     roots.push({
       name: "public",
       dir: pkg.publicDir,
-      basePath: pkg.meta.publicBasePath ?? "",
+      basePath:
+        pkg.meta.publicBasePath ??
+        (pkg.kind === "app" ? `/${pkg.slug}` : ""),
     });
   }
 

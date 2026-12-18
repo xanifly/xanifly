@@ -1,5 +1,6 @@
 import { Receipt } from "lucide-react";
 import type { AppConfig } from "xanos";
+import { ExpensesDocs } from "./docs";
 
 const config: AppConfig = {
   type: "app",
@@ -8,6 +9,7 @@ const config: AppConfig = {
   description: "Track branch operating expenses and categories.",
   icon: Receipt,
   color: "#f43f5e",
+  category: "finance",
   audience: "organization",
   businessTypes: [
     "retail_ecommerce",
@@ -27,6 +29,7 @@ const config: AppConfig = {
     "other",
   ],
   order: 80,
+  appdocs: ExpensesDocs,
   onUninstall: {
     message:
       "Uninstalling Expenses will permanently delete all recorded branch expenses, categories, and receipt attachments.",

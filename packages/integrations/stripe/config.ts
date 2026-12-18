@@ -6,10 +6,10 @@ const config: IntegrationConfig = {
   name: "Stripe",
   description:
     "Accept global cards, Apple Pay, Google Pay, and multi-currency payouts.",
-  category: "payment-gateway",
   badge: "Popular",
   icon: "stripe",
   color: "#635bff",
+  category: "payment",
   order: 60,
   onGetStarted({ scrollToConfig }) {
     scrollToConfig();

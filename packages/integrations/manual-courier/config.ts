@@ -6,8 +6,8 @@ const config: IntegrationConfig = {
   name: "Manual / Custom Courier",
   description:
     "Record tracking numbers for third-party freight, regional carriers, or your own fleet.",
-  category: "courier",
   color: "#71717a",
+  category: "shipping",
   order: 60,
   onGetStarted({ scrollToConfig }) {
     scrollToConfig();

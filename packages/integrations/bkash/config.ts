@@ -6,10 +6,10 @@ const config: IntegrationConfig = {
   name: "bKash Merchant",
   description:
     "Accept tokenized bKash checkout payments directly on invoices and online orders.",
-  category: "payment-gateway",
   badge: "Popular",
   icon: "bkash",
   color: "#e2136e",
+  category: "payment",
   order: 10,
   onGetStarted({ scrollToConfig }) {
     scrollToConfig();

@@ -1,5 +1,6 @@
 import { BarChart3 } from "lucide-react";
 import type { AppConfig } from "xanos";
+import { ReportsDocs } from "./docs";
 
 const config: AppConfig = {
   type: "app",
@@ -8,6 +9,7 @@ const config: AppConfig = {
   description: "Cross-branch sales, margin, and performance analytics.",
   icon: BarChart3,
   color: "#22c55e",
+  category: "analytics",
   audience: "organization",
   businessTypes: [
     "retail_ecommerce",
@@ -27,6 +29,7 @@ const config: AppConfig = {
     "other",
   ],
   order: 90,
+  appdocs: ReportsDocs,
   onUninstall: {
     message:
       "Uninstalling Reports will permanently delete saved custom report views and scheduled exports.",

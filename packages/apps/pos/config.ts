@@ -1,5 +1,6 @@
 import { ScanBarcode } from "lucide-react";
 import type { AppConfig } from "xanos";
+import { PosDocs } from "./docs";
 
 const config: AppConfig = {
   type: "app",
@@ -8,6 +9,7 @@ const config: AppConfig = {
   description: "Fast counter checkout, receipts, and cash register shifts.",
   icon: ScanBarcode,
   color: "#6366f1",
+  category: "sales",
   audience: "organization",
   businessTypes: [
     "retail_ecommerce",
@@ -18,6 +20,7 @@ const config: AppConfig = {
     "health_beauty",
   ],
   order: 30,
+  appdocs: PosDocs,
   onUninstall: {
     message:
       "Uninstalling Point of Sale will permanently delete register sessions, counter receipts, and shift logs.",

@@ -16,11 +16,6 @@ class OrganizationIntegrationSchema extends Model {
     organization: XQL.one(OrganizationSchema).onDelete("CASCADE").index(),
     branch: XQL.one(BranchSchema).onDelete("CASCADE").nullable().index(),
     integration: XQL.string(60).min(1).index(),
-    category: XQL.enum([
-      "channel",
-      "payment-gateway",
-      "courier",
-    ] as const).index(),
     label: XQL.string(150).nullable(),
     identifier: XQL.string(255).nullable().index(),
     logo: XQL.file(2 * 1024 * 1024)

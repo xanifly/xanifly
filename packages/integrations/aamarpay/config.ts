@@ -6,9 +6,9 @@ const config: IntegrationConfig = {
   name: "aamarPay",
   description:
     "Online payment gateway for cards, digital wallets, and automated payment links.",
-  category: "payment-gateway",
   icon: "aamarpay",
   color: "#16a34a",
+  category: "payment",
   order: 40,
   onGetStarted({ scrollToConfig }) {
     scrollToConfig();

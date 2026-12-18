@@ -6,9 +6,9 @@ const config: IntegrationConfig = {
   name: "Cash on Delivery (COD)",
   description:
     "Allow pay-on-delivery orders with branch collection and courier COD tracking.",
-  category: "payment-gateway",
   icon: "cod",
   color: "#10b981",
+  category: "payment",
   order: 50,
   onGetStarted({ scrollToConfig }) {
     scrollToConfig();

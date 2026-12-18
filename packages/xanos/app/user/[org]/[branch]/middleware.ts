@@ -1,4 +1,4 @@
-import { context, redirect } from "xanix";
+import { context, pathname, redirect } from "xanix";
 import { Auth } from "@/auth/session";
 import { resolveUserOrgAccess } from "@/lib/orgAccess";
 import { setActiveWorkspacePermissions } from "@/lib/permissions";
@@ -6,8 +6,18 @@ import { orgBranchHref } from "@/lib/utils";
 
 export default async function middleware() {
   const ctx = context();
-  const orgOid = ctx.params.get("org")?.trim();
-  const branchBid = ctx.params.get("branch")?.trim();
+  const segments = pathname().segments;
+  const firstSegment = segments[0]?.trim();
+  if (
+    firstSegment === "create-org" ||
+    firstSegment === "account" ||
+    firstSegment === "api"
+  ) {
+    return;
+  }
+
+  const orgOid = (ctx.params.get("org") ?? segments[0])?.trim();
+  const branchBid = (ctx.params.get("branch") ?? segments[1])?.trim();
   const user = Auth.data();
   if (!user || !orgOid || !branchBid) {
     return redirect("/");

@@ -1,4 +1,7 @@
 export {
+  APP_CATEGORY_LABELS,
+  getAppCategoryLabel,
+  getAppCategoryTabs,
   getRegisteredApps,
   resolveAppIcon,
   sortOrgApps,

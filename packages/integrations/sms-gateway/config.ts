@@ -6,9 +6,9 @@ const config: IntegrationConfig = {
   name: "Bulk SMS Gateway",
   description:
     "Send automated order confirmations, OTPs, and delivery alerts via local or global SMS.",
-  category: "channel",
   icon: "sms_gateway",
   color: "#f59e0b",
+  category: "messaging",
   order: 90,
   requirements: [
     "Active Bulk SMS provider account with API Key / Token",

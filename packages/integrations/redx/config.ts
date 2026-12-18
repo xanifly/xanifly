@@ -6,8 +6,8 @@ const config: IntegrationConfig = {
   name: "RedX Logistics",
   description:
     "Automated parcel creation, pickup scheduling, and live tracking webhooks.",
-  category: "courier",
-  color: "#e11d48",
+  color: "#eb2127",
+  category: "shipping",
   order: 30,
   onGetStarted({ scrollToConfig }) {
     scrollToConfig();

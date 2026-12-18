@@ -6,9 +6,9 @@ const config: IntegrationConfig = {
   name: "Instagram",
   description:
     "Connect Instagram to reply to private messages, story replies, and build stronger brand engagement.",
-  category: "channel",
   icon: "instagram",
   color: "#e1306c",
+  category: "messaging",
   order: 40,
   requirements: [
     "Instagram Professional (Business or Creator) account",

@@ -6,10 +6,10 @@ const config: IntegrationConfig = {
   name: "Facebook Page",
   description:
     "Connect your Facebook Page to handle Messenger chats, post comments, customer leads, and AI replies in one place.",
-  category: "channel",
   badge: "Popular",
   icon: "facebook",
   color: "#1877f2",
+  category: "messaging",
   order: 10,
   requirements: [
     "Admin role on the target Facebook Business Page",

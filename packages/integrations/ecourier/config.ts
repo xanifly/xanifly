@@ -6,8 +6,8 @@ const config: IntegrationConfig = {
   name: "eCourier",
   description:
     "Hub-tracked nationwide deliveries with wallet-on-delivery support.",
-  category: "courier",
-  color: "#2563eb",
+  color: "#602d90",
+  category: "shipping",
   order: 40,
   onGetStarted({ scrollToConfig }) {
     scrollToConfig();

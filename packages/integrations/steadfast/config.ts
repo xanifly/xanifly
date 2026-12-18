@@ -6,9 +6,9 @@ const config: IntegrationConfig = {
   name: "Steadfast Courier",
   description:
     "Nationwide parcel booking, automated label printing, COD sync, and risk checks.",
-  category: "courier",
   badge: "Popular",
-  color: "#10b981",
+  color: "#00bf6f",
+  category: "shipping",
   order: 10,
   onGetStarted({ scrollToConfig }) {
     scrollToConfig();

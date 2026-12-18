@@ -6,9 +6,9 @@ const config: IntegrationConfig = {
   name: "PayPal Checkout",
   description:
     "Let international buyers pay with PayPal balances, cards, and Pay Later.",
-  category: "payment-gateway",
   icon: "paypal",
   color: "#003087",
+  category: "payment",
   order: 70,
   onGetStarted({ scrollToConfig }) {
     scrollToConfig();

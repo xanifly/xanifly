@@ -1,5 +1,6 @@
 import { Boxes } from "lucide-react";
 import type { AppConfig } from "xanos";
+import { InventoryDocs } from "./docs";
 
 const config: AppConfig = {
   type: "app",
@@ -8,6 +9,7 @@ const config: AppConfig = {
   description: "Track stock levels, warehouses, transfers, and low-stock alerts.",
   icon: Boxes,
   color: "#10b981",
+  category: "inventory",
   audience: "organization",
   businessTypes: [
     "retail_ecommerce",
@@ -22,6 +24,7 @@ const config: AppConfig = {
     "agriculture_farming",
   ],
   order: 20,
+  appdocs: InventoryDocs,
   onUninstall: {
     message:
       "Uninstalling Inventory will permanently delete stock levels, warehouse balances, and adjustment logs.",

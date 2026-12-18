@@ -1,43 +1,54 @@
 import xanosConfigs from "virtual:xanos-configs";
-import { extractRelationId, orgBranchHref } from "@/lib/utils";
+import { OrganizationIntegrationModel } from "xanos/db";
+import {
+  collectCategoryTabs,
+  extractRelationId,
+  formatCategoryLabel,
+  orgBranchHref,
+} from "@/lib/utils";
 import type {
   IntegrationCategory,
   IntegrationConfig,
 } from "@/types/integration";
-import { OrganizationIntegrationModel } from "xanos/db";
 
-export const INTEGRATION_CATEGORY_LABELS: Record<IntegrationCategory, string> =
-  {
-    channel: "Channels",
-    "payment-gateway": "Payment Gateways",
-    courier: "Couriers",
-  };
-
-export const INTEGRATION_CATEGORY_SINGULAR_LABELS: Record<
-  IntegrationCategory,
-  string
-> = {
-  channel: "Channel",
-  "payment-gateway": "Payment Gateway",
-  courier: "Courier",
+export const INTEGRATION_CATEGORY_LABELS: Record<string, string> = {
+  messaging: "Messaging",
+  voice: "Voice",
+  payment: "Payments",
+  shipping: "Shipping",
+  ai: "AI",
+  analytics: "Analytics",
+  storage: "Storage",
+  webhook: "Webhooks",
+  other: "Others",
 };
 
-const TYPE_ALIAS_MAP: Record<string, IntegrationCategory> = {
-  channel: "channel",
-  channels: "channel",
-  "payment-gateway": "payment-gateway",
-  "payment-gateways": "payment-gateway",
-  "payment-getway": "payment-gateway",
-  "payment-getways": "payment-gateway",
-  courier: "courier",
-  couriers: "courier",
-};
+const INTEGRATION_CATEGORY_ORDER = [
+  "messaging",
+  "voice",
+  "payment",
+  "shipping",
+  "ai",
+  "analytics",
+  "storage",
+  "webhook",
+  "other",
+] as const;
 
-export function normalizeIntegrationType(
-  raw?: string | null,
-): IntegrationCategory | null {
-  if (!raw) return null;
-  return TYPE_ALIAS_MAP[raw.trim().toLowerCase()] ?? null;
+export function getIntegrationCategoryLabel(
+  category?: IntegrationCategory | null,
+): string {
+  return formatCategoryLabel(category, INTEGRATION_CATEGORY_LABELS);
+}
+
+export function getIntegrationCategoryTabs(
+  items: readonly { category?: IntegrationCategory | null }[],
+): Array<{ key: string; label: string }> {
+  return collectCategoryTabs(
+    items,
+    INTEGRATION_CATEGORY_LABELS,
+    INTEGRATION_CATEGORY_ORDER,
+  );
 }
 
 function collectIntegrationConfigs(): IntegrationConfig[] {
@@ -48,9 +59,12 @@ function collectIntegrationConfigs(): IntegrationConfig[] {
     const cfg = entry.config as Partial<IntegrationConfig> | undefined;
     if (!cfg || typeof cfg !== "object") continue;
     if (cfg.type !== "integration") continue;
-    if (!cfg.id || !cfg.name || !cfg.category) continue;
+    if (!cfg.id || !cfg.name) continue;
     if (seen.has(cfg.id)) continue;
-    seen.set(cfg.id, cfg as IntegrationConfig);
+    seen.set(cfg.id, {
+      ...(cfg as IntegrationConfig),
+      category: cfg.category ?? "other",
+    });
   }
 
   return Array.from(seen.values()).sort(
@@ -62,14 +76,6 @@ export function getRegisteredIntegrations(): IntegrationConfig[] {
   return collectIntegrationConfigs();
 }
 
-export function getIntegrationsByCategory(
-  category: IntegrationCategory,
-): IntegrationConfig[] {
-  return collectIntegrationConfigs().filter(
-    (item) => item.category === category,
-  );
-}
-
 export function findIntegration(id: string): IntegrationConfig | null {
   return (
     collectIntegrationConfigs().find((item) => item.id === id) ?? null
@@ -79,10 +85,8 @@ export function findIntegration(id: string): IntegrationConfig | null {
 export function integrationsCatalogHref(
   orgOid: string,
   branchBid: string,
-  category?: IntegrationCategory | null,
 ): string {
-  const base = `${orgBranchHref(orgOid, branchBid)}/settings/integrations`;
-  return category ? `${base}?type=${encodeURIComponent(category)}` : base;
+  return `${orgBranchHref(orgOid, branchBid)}/settings/integrations`;
 }
 
 export function integrationHref(
@@ -90,31 +94,19 @@ export function integrationHref(
   branchBid: string,
   integration: Pick<IntegrationConfig, "id">,
 ): string {
-  return `${orgBranchHref(orgOid, branchBid)}/settings/integrations/${encodeURIComponent(integration.id)}`;
+  return `${integrationsCatalogHref(orgOid, branchBid)}/${encodeURIComponent(integration.id)}`;
 }
 
-export type ConnectedChannelConfig = {
+export type ConnectedIntegrationConfig = {
   id?: number;
-  channelId: string;
+  integrationId: string;
   label: string;
   logo?: string | null;
   logoFile?: File | null;
   identifier: string;
   branchId: string;
+  sandbox?: boolean;
   config: Record<string, string>;
-};
-
-export type ConnectedProviderConfig = {
-  id?: number;
-  integrationId: string;
-  label?: string;
-  logo?: string | null;
-  logoFile?: File | null;
-  branchId: string;
-  apiKey: string;
-  apiSecret: string;
-  extraValue?: string;
-  sandbox: boolean;
 };
 
 export function resolveBranchNumericId(branchId?: string | null): number | null {
@@ -143,18 +135,11 @@ function toStringRecord(raw: unknown): Record<string, string> {
 
 export async function fetchOrgIntegrations(
   orgId: number,
-  options?: {
-    category?: IntegrationCategory;
-    integration?: string;
-  },
-): Promise<{
-  channels: ConnectedChannelConfig[];
-  providers: ConnectedProviderConfig[];
-}> {
-  if (!orgId) return { channels: [], providers: [] };
+  options?: { integration?: string },
+): Promise<ConnectedIntegrationConfig[]> {
+  if (!orgId) return [];
 
   const where: Record<string, unknown> = { organization: orgId };
-  if (options?.category) where.category = options.category;
   if (options?.integration) where.integration = options.integration;
 
   const rows = await OrganizationIntegrationModel.find({
@@ -162,70 +147,41 @@ export async function fetchOrgIntegrations(
     orderBy: { id: "asc" },
   });
 
-  const channels: ConnectedChannelConfig[] = [];
-  const providers: ConnectedProviderConfig[] = [];
-
-  for (const row of rows) {
+  return rows.map((row) => {
     const cfg = toStringRecord(row.config);
     const logo = typeof row.logo === "string" ? row.logo : null;
-    const identifier = row.identifier ?? cfg.identifier ?? "";
+    const identifier = row.identifier ?? cfg.identifier ?? cfg.apiKey ?? "";
     const rawBranchId = extractRelationId(row.branch);
-    const branchId = rawBranchId ? String(rawBranchId) : "all";
 
-    if (row.category === "channel") {
-      channels.push({
-        id: row.id,
-        channelId: row.integration,
-        label: row.label ?? row.integration,
-        logo,
-        identifier,
-        branchId,
-        config: cfg,
-      });
-    } else {
-      providers.push({
-        id: row.id,
-        integrationId: row.integration,
-        label: row.label ?? undefined,
-        logo,
-        branchId,
-        apiKey: cfg.apiKey ?? identifier,
-        apiSecret: cfg.apiSecret ?? "",
-        extraValue: cfg.extraValue || undefined,
-        sandbox: Boolean(row.sandbox),
-      });
-    }
-  }
-
-  return { channels, providers };
+    return {
+      id: row.id,
+      integrationId: row.integration,
+      label: row.label ?? row.integration,
+      logo,
+      identifier,
+      branchId: rawBranchId ? String(rawBranchId) : "all",
+      sandbox: Boolean(row.sandbox),
+      config: cfg,
+    };
+  });
 }
 
-async function upsertOrgIntegration(
+export async function saveOrgIntegration(
   orgId: number,
-  integration: string,
-  data: {
-    id?: number;
-    category: IntegrationCategory;
-    branch: number | null;
-    label: string | null;
-    identifier: string | null;
-    logoFile?: File | null;
-    config: Record<string, unknown>;
-    sandbox: boolean;
-    connectedBy?: number | null;
-  },
-): Promise<{ id: number; logo: string | null }> {
-  const cleanIdentifier = data.identifier?.trim() || null;
+  entry: ConnectedIntegrationConfig,
+  connectedBy?: number | null,
+): Promise<ConnectedIntegrationConfig> {
+  const cleanIdentifier = entry.identifier?.trim() || null;
 
   if (cleanIdentifier) {
     const duplicates = await OrganizationIntegrationModel.find({
       where: {
         organization: orgId,
-        integration,
+        integration: entry.integrationId,
         identifier: cleanIdentifier,
       },
     });
-    const conflict = duplicates.find((row) => row.id !== data.id);
+    const conflict = duplicates.find((row) => row.id !== entry.id);
     if (conflict) {
       throw new Error(
         `"${cleanIdentifier}" is already connected to this integration.`,
@@ -233,37 +189,39 @@ async function upsertOrgIntegration(
     }
   }
 
-  const serializedConfig = JSON.stringify(data.config);
+  const branch = resolveBranchNumericId(entry.branchId);
+  const label = entry.label?.trim() || null;
+  const serializedConfig = JSON.stringify(entry.config);
+  const sandbox = Boolean(entry.sandbox);
+
   let savedId: number;
-  if (data.id) {
+  if (entry.id) {
     await OrganizationIntegrationModel.update({
-      where: { id: data.id },
+      where: { id: entry.id },
       data: {
-        branch: data.branch,
-        category: data.category,
-        label: data.label,
+        branch,
+        label,
         identifier: cleanIdentifier,
-        ...(data.logoFile !== undefined ? { logo: data.logoFile } : {}),
+        ...(entry.logoFile !== undefined ? { logo: entry.logoFile } : {}),
         config: serializedConfig,
-        sandbox: data.sandbox,
+        sandbox,
         status: "active",
       },
     });
-    savedId = data.id;
+    savedId = entry.id;
   } else {
     const created = await OrganizationIntegrationModel.create({
       data: {
         organization: orgId,
-        integration,
-        category: data.category,
-        branch: data.branch,
-        label: data.label,
+        integration: entry.integrationId,
+        branch,
+        label,
         identifier: cleanIdentifier,
-        ...(data.logoFile !== undefined ? { logo: data.logoFile } : {}),
+        ...(entry.logoFile !== undefined ? { logo: entry.logoFile } : {}),
         config: serializedConfig,
-        sandbox: data.sandbox,
+        sandbox,
         status: "active",
-        connectedBy: data.connectedBy ?? null,
+        connectedBy: connectedBy ?? null,
       },
     });
 
@@ -276,62 +234,12 @@ async function upsertOrgIntegration(
 
   const fresh = await OrganizationIntegrationModel.findById(savedId);
   const logo = typeof fresh?.logo === "string" ? fresh.logo : null;
-  return { id: savedId, logo };
-}
-
-export async function saveChannelIntegration(
-  orgId: number,
-  entry: ConnectedChannelConfig,
-  connectedBy?: number | null,
-): Promise<ConnectedChannelConfig> {
-  const saved = await upsertOrgIntegration(orgId, entry.channelId, {
-    id: entry.id,
-    category: "channel",
-    branch: resolveBranchNumericId(entry.branchId),
-    label: entry.label,
-    identifier: entry.identifier,
-    logoFile: entry.logoFile,
-    config: entry.config,
-    sandbox: false,
-    connectedBy,
-  });
 
   return {
     ...entry,
-    id: saved.id,
+    id: savedId,
     branchId: entry.branchId || "all",
-    logo: entry.logoFile === undefined ? entry.logo : saved.logo,
-    logoFile: undefined,
-  };
-}
-
-export async function saveProviderIntegration(
-  orgId: number,
-  category: "payment-gateway" | "courier",
-  entry: ConnectedProviderConfig,
-  connectedBy?: number | null,
-): Promise<ConnectedProviderConfig> {
-  const saved = await upsertOrgIntegration(orgId, entry.integrationId, {
-    id: entry.id,
-    category,
-    branch: resolveBranchNumericId(entry.branchId),
-    label: entry.label?.trim() || null,
-    identifier: entry.apiKey,
-    logoFile: entry.logoFile,
-    config: {
-      apiKey: entry.apiKey,
-      apiSecret: entry.apiSecret,
-      ...(entry.extraValue ? { extraValue: entry.extraValue } : {}),
-    },
-    sandbox: entry.sandbox,
-    connectedBy,
-  });
-
-  return {
-    ...entry,
-    id: saved.id,
-    branchId: entry.branchId || "all",
-    logo: entry.logoFile === undefined ? entry.logo : saved.logo,
+    logo: entry.logoFile === undefined ? entry.logo : logo,
     logoFile: undefined,
   };
 }

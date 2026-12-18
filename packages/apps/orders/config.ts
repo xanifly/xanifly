@@ -1,5 +1,6 @@
 import { ShoppingBag } from "lucide-react";
 import type { AppConfig } from "xanos";
+import { OrdersDocs } from "./docs";
 
 const config: AppConfig = {
   type: "app",
@@ -8,6 +9,7 @@ const config: AppConfig = {
   description: "Manage customer sales orders, fulfillment, and returns.",
   icon: ShoppingBag,
   color: "#f97316",
+  category: "sales",
   audience: "organization",
   businessTypes: [
     "retail_ecommerce",
@@ -20,6 +22,7 @@ const config: AppConfig = {
     "transportation_logistics",
   ],
   order: 40,
+  appdocs: OrdersDocs,
   onUninstall: {
     message:
       "Uninstalling Orders will permanently delete all sales orders, fulfillment records, and return logs.",

@@ -3,7 +3,19 @@ import type { BusinessTypeKey } from "@/config/businessApps";
 
 export type AppAudience = "organization" | "admin" | "both";
 
+export type AppCategory =
+  | "sales"
+  | "inventory"
+  | "finance"
+  | "crm"
+  | "hr"
+  | "operations"
+  | "analytics"
+  | "other"
+  | (string & {});
+
 export type AppIconComponent = ComponentType<{ className?: string }>;
+export type AppDocsComponent = ComponentType;
 
 export interface AppPermission {
   key: string;
@@ -23,11 +35,13 @@ export interface AppConfig {
   description: string;
   icon: AppIconComponent;
   color?: string;
+  category?: AppCategory;
   audience: AppAudience;
   businessTypes?: readonly BusinessTypeKey[];
   order?: number;
   required?: boolean;
   badge?: string;
   onUninstall?: AppUninstallConfig;
+  appdocs?: AppDocsComponent;
   permissions: readonly AppPermission[];
 }

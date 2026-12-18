@@ -4,7 +4,6 @@ import {
   LayoutGrid,
   Lock,
   Search,
-  Trash2,
 } from "lucide-react";
 import { navigate } from "xanix";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -30,8 +29,12 @@ import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Auth } from "@/auth/session";
 import { useUserBranchWorkspace } from "@/hooks";
-import { getRegisteredApps } from "@/lib/appRegistry";
-import { orgBranchHref } from "@/lib/utils";
+import {
+  getAppCategoryLabel,
+  getAppCategoryTabs,
+  getRegisteredApps,
+} from "@/lib/appRegistry";
+import { normalizeCategoryKey, orgBranchHref } from "@/lib/utils";
 import {
   AppActionDialogs,
   type PendingAppAction,
@@ -42,13 +45,6 @@ import {
 } from "@/partials/user/settings/appsCatalog";
 import { OrganizationAppModel } from "xanos/db";
 
-type AppTab = "all" | "installed";
-
-const TAB_LABELS: Record<AppTab, string> = {
-  all: "All",
-  installed: "Installed Apps",
-};
-
 export default function OrganizationAppsSettingsPage() {
   const user = Auth.data()!;
   const workspace = useUserBranchWorkspace();
@@ -57,7 +53,7 @@ export default function OrganizationAppsSettingsPage() {
   const [apps, setApps] = useState<string[]>(
     workspace?.org.installedApps ?? [],
   );
-  const [tab, setTab] = useState<AppTab>("all");
+  const [tab, setTab] = useState<string>("all");
   const [query, setQuery] = useState("");
   const [pendingAction, setPendingAction] = useState<PendingAppAction | null>(
     null,
@@ -80,24 +76,55 @@ export default function OrganizationAppsSettingsPage() {
     }
   }, [workspace?.org.id, workspace?.org.installedApps, requiredSet]);
 
+  const fullCatalog = useMemo(
+    () =>
+      buildOrgAppCatalog({
+        registeredApps,
+        businessType: orgBusinessType,
+        installedApps: apps,
+        requiredSet,
+      }),
+    [registeredApps, orgBusinessType, apps, requiredSet],
+  );
+
+  const installedCount = useMemo(
+    () =>
+      fullCatalog.filter(
+        (item) => requiredSet.has(item.id) || apps.includes(item.id),
+      ).length,
+    [fullCatalog, apps, requiredSet],
+  );
+
+  const hasInstalled = installedCount > 0;
+
+  useEffect(() => {
+    if (!hasInstalled && tab === "installed") {
+      setTab("all");
+    }
+  }, [hasInstalled, tab]);
+
+  const categoryTabs = useMemo(
+    () => getAppCategoryTabs(fullCatalog),
+    [fullCatalog],
+  );
+
   const catalog = useMemo(() => {
-    const items = buildOrgAppCatalog({
-      registeredApps,
-      businessType: orgBusinessType,
-      installedApps: apps,
-      requiredSet,
-    });
     const needle = query.trim().toLowerCase();
-    return items.filter((item) => {
+    return fullCatalog.filter((item) => {
       const isEnabled = requiredSet.has(item.id) || apps.includes(item.id);
-      if (tab === "installed" && !isEnabled) return false;
+      if (tab === "installed") {
+        if (!isEnabled) return false;
+      } else if (tab !== "all") {
+        if (normalizeCategoryKey(item.category) !== tab) return false;
+      }
       if (!needle) return true;
       return (
         item.name.toLowerCase().includes(needle) ||
-        item.description.toLowerCase().includes(needle)
+        item.description.toLowerCase().includes(needle) ||
+        getAppCategoryLabel(item.category).toLowerCase().includes(needle)
       );
     });
-  }, [registeredApps, orgBusinessType, apps, requiredSet, tab, query]);
+  }, [fullCatalog, apps, requiredSet, tab, query]);
 
   if (!workspace) return null;
   const { org, branch, setWorkspace } = workspace;
@@ -182,7 +209,7 @@ export default function OrganizationAppsSettingsPage() {
           </p>
         </div>
 
-        <Badge variant="secondary">{apps.length} installed</Badge>
+        <Badge variant="secondary">{installedCount} installed</Badge>
       </div>
 
       {error && (
@@ -193,15 +220,21 @@ export default function OrganizationAppsSettingsPage() {
       )}
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <Tabs value={tab} onValueChange={(v) => setTab(v as AppTab)}>
-          <TabsList variant="line">
-            {(Object.entries(TAB_LABELS) as Array<[AppTab, string]>).map(
-              ([key, label]) => (
-                <TabsTrigger key={key} value={key} className="px-3">
-                  {label}
-                </TabsTrigger>
-              ),
+        <Tabs value={tab} onValueChange={setTab}>
+          <TabsList variant="line" className="flex-wrap">
+            {hasInstalled && (
+              <TabsTrigger value="installed" className="px-3">
+                Installed Apps
+              </TabsTrigger>
             )}
+            <TabsTrigger value="all" className="px-3">
+              All
+            </TabsTrigger>
+            {categoryTabs.map((cat) => (
+              <TabsTrigger key={cat.key} value={cat.key} className="px-3">
+                {cat.label}
+              </TabsTrigger>
+            ))}
           </TabsList>
         </Tabs>
 
@@ -254,7 +287,8 @@ export default function OrganizationAppsSettingsPage() {
               <Card
                 key={item.id}
                 size="sm"
-                className="flex flex-col justify-between shadow-none"
+                onClick={() => navigate(detailHref)}
+                className="flex cursor-pointer flex-col justify-between shadow-none transition-colors hover:border-foreground/25"
                 style={{
                   backgroundImage: `radial-gradient(100% 85% at 100% 0%, color-mix(in srgb, ${color} 18%, transparent) 0%, transparent 65%)`,
                 }}
@@ -275,50 +309,61 @@ export default function OrganizationAppsSettingsPage() {
                 </CardHeader>
 
                 <CardFooter className="justify-between border-t">
-                  <span className="text-xs text-muted-foreground">
-                    {isRequired
-                      ? "Required"
-                      : enabled
-                        ? "Installed"
-                        : "Available"}
-                  </span>
                   <div className="flex items-center gap-1.5">
-                    {enabled &&
-                      (isRequired ? (
-                        <Button
-                          type="button"
-                          size="icon-xs"
-                          variant="ghost"
-                          disabled
-                          title="Required for this business"
-                          aria-label={`${item.name} is required`}
-                        >
-                          <Lock className="size-3.5 text-muted-foreground" />
-                        </Button>
-                      ) : (
-                        <Button
-                          type="button"
-                          size="icon-xs"
-                          variant="ghost"
-                          title={`Uninstall ${item.name}`}
-                          aria-label={`Uninstall ${item.name}`}
-                          onClick={() => {
-                            setError(null);
-                            setPendingAction({ mode: "uninstall", item });
-                          }}
-                        >
-                          <Trash2 className="size-3.5 text-destructive" />
-                        </Button>
-                      ))}
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      className="h-7 px-2.5 text-xs"
-                      onClick={() => navigate(detailHref)}
-                    >
-                      View
-                    </Button>
+                    <Badge variant="outline" className="text-[11px] font-normal">
+                      {getAppCategoryLabel(item.category)}
+                    </Badge>
+                    <span className="text-xs text-muted-foreground">
+                      {isRequired
+                        ? "Required"
+                        : enabled
+                          ? "Installed"
+                          : "Available"}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    {isRequired ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled
+                        className="h-7 gap-1 px-2.5 text-xs"
+                        title="Required for this business"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <Lock className="size-3" />
+                        Required
+                      </Button>
+                    ) : enabled ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="secondary"
+                        className="h-7 px-2.5 text-xs"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setError(null);
+                          setPendingAction({ mode: "uninstall", item });
+                        }}
+                      >
+                        Uninstall
+                      </Button>
+                    ) : (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="h-7 px-2.5 text-xs"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setError(null);
+                          setPendingAction({ mode: "install", item });
+                        }}
+                      >
+                        Install
+                      </Button>
+                    )}
                   </div>
                 </CardFooter>
               </Card>

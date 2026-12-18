@@ -6,8 +6,8 @@ const config: IntegrationConfig = {
   name: "FedEx",
   description:
     "International priority air freight, rate quotes, labels, and shipment tracking.",
-  category: "courier",
   color: "#7e22ce",
+  category: "shipping",
   order: 80,
   onGetStarted({ scrollToConfig }) {
     scrollToConfig();

@@ -6,9 +6,9 @@ const config: IntegrationConfig = {
   name: "Razorpay",
   description:
     "Accept UPI, international cards, and netbanking across South Asia & global buyers.",
-  category: "payment-gateway",
   icon: "razorpay",
   color: "#3395ff",
+  category: "payment",
   order: 90,
   onGetStarted({ scrollToConfig }) {
     scrollToConfig();

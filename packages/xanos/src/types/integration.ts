@@ -1,6 +1,16 @@
 import type { ComponentType } from "react";
 
-export type IntegrationCategory = "channel" | "payment-gateway" | "courier";
+export type IntegrationCategory =
+  | "messaging"
+  | "voice"
+  | "payment"
+  | "shipping"
+  | "ai"
+  | "analytics"
+  | "storage"
+  | "webhook"
+  | "other"
+  | (string & {});
 
 export type IntegrationLogoComponent = ComponentType<{ className?: string }>;
 
@@ -25,7 +35,7 @@ export interface IntegrationConfig {
   id: string;
   name: string;
   description: string;
-  category: IntegrationCategory;
+  category?: IntegrationCategory;
   icon?: string | IntegrationLogoComponent;
   color: string;
   badge?: "Popular" | "Beta";

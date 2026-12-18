@@ -6,8 +6,8 @@ const config: IntegrationConfig = {
   name: "Paperfly",
   description:
     "Doorstep cash-on-delivery logistics with automated tracking callbacks.",
-  category: "courier",
   color: "#0284c7",
+  category: "shipping",
   order: 50,
   onGetStarted({ scrollToConfig }) {
     scrollToConfig();

@@ -24,10 +24,7 @@ import {
 } from "@/components/ui/sheet";
 import { Switch } from "@/components/ui/switch";
 import type { WorkspaceBranch } from "@/hooks";
-import type {
-  ConnectedChannelConfig,
-  ConnectedProviderConfig,
-} from "@/lib/integrationRegistry";
+import type { ConnectedIntegrationConfig } from "@/lib/integrationRegistry";
 import {
   genericChannelSchema,
   getChannelFieldLabels,
@@ -48,19 +45,14 @@ const providerEditSchema = xv.object({
   apiKey: xv.string().min(2),
 });
 
-export type EditableConnectionTarget =
-  | { kind: "channel"; entry: ConnectedChannelConfig }
-  | { kind: "provider"; entry: ConnectedProviderConfig };
-
 type IntegrationEditDrawerProps = {
   open: boolean;
   integration: IntegrationConfig;
-  target: EditableConnectionTarget | null;
+  target: ConnectedIntegrationConfig | null;
   branches: WorkspaceBranch[];
   defaultBranchId: string;
   onOpenChange: (open: boolean) => void;
-  onSaveChannel: (entry: ConnectedChannelConfig) => Promise<void>;
-  onSaveProvider: (entry: ConnectedProviderConfig) => Promise<void>;
+  onSave: (entry: ConnectedIntegrationConfig) => Promise<void>;
   onRequestDisconnect: (info: { id: number; label: string }) => void;
 };
 
@@ -71,8 +63,7 @@ export function IntegrationEditDrawer({
   branches,
   defaultBranchId,
   onOpenChange,
-  onSaveChannel,
-  onSaveProvider,
+  onSave,
   onRequestDisconnect,
 }: IntegrationEditDrawerProps) {
   const [label, setLabel] = useState("");
@@ -80,7 +71,6 @@ export function IntegrationEditDrawer({
   const [logoPreview, setLogoPreview] = useState<string | undefined>(undefined);
   const [removeLogo, setRemoveLogo] = useState(false);
 
-  // Channel fields
   const [branchId, setBranchId] = useState(defaultBranchId);
   const [identifier, setIdentifier] = useState("");
   const [secret, setSecret] = useState("");
@@ -91,7 +81,6 @@ export function IntegrationEditDrawer({
   const [sipPassword, setSipPassword] = useState("");
   const [callerId, setCallerId] = useState("");
 
-  // Provider fields
   const [apiKey, setApiKey] = useState("");
   const [apiSecret, setApiSecret] = useState("");
   const [extraValue, setExtraValue] = useState("");
@@ -100,34 +89,32 @@ export function IntegrationEditDrawer({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const isCredentialProvider = Boolean(target?.config.apiKey);
+
   useEffect(() => {
     if (!open || !target) return;
     setError(null);
     setLogoFile(null);
     setRemoveLogo(false);
 
-    if (target.kind === "channel") {
-      const { entry } = target;
-      setLabel(entry.label || integration.name);
-      setLogoPreview(entry.logo || entry.config.pictureUrl || undefined);
-      setBranchId(entry.branchId || defaultBranchId);
-      setIdentifier(entry.identifier ?? "");
-      setSecret(entry.config.secret ?? "");
-      setSipHost(entry.config.host ?? "");
-      setSipPort(entry.config.port ?? "5060");
-      setSipTransport(entry.config.transport ?? "UDP");
-      setSipUsername(entry.config.username ?? "");
-      setSipPassword(entry.config.password ?? "");
-      setCallerId(entry.config.callerId ?? "");
+    setLabel(target.label || integration.name);
+    setLogoPreview(target.logo || target.config.pictureUrl || undefined);
+    setBranchId(target.branchId || defaultBranchId);
+
+    if (target.config.apiKey) {
+      setApiKey(target.config.apiKey ?? target.identifier ?? "");
+      setApiSecret(target.config.apiSecret ?? "");
+      setExtraValue(target.config.extraValue ?? "");
+      setSandbox(Boolean(target.sandbox));
     } else {
-      const { entry } = target;
-      setLabel(entry.label ?? "");
-      setLogoPreview(entry.logo ?? undefined);
-      setBranchId(entry.branchId || "all");
-      setApiKey(entry.apiKey);
-      setApiSecret(entry.apiSecret);
-      setExtraValue(entry.extraValue ?? "");
-      setSandbox(entry.sandbox);
+      setIdentifier(target.identifier ?? "");
+      setSecret(target.config.secret ?? "");
+      setSipHost(target.config.host ?? "");
+      setSipPort(target.config.port ?? "5060");
+      setSipTransport(target.config.transport ?? "UDP");
+      setSipUsername(target.config.username ?? "");
+      setSipPassword(target.config.password ?? "");
+      setCallerId(target.config.callerId ?? "");
     }
   }, [open, target, integration.name, defaultBranchId]);
 
@@ -174,76 +161,78 @@ export function IntegrationEditDrawer({
         : undefined;
 
     try {
-      if (target.kind === "channel") {
-        if (integration.id === "pbx") {
-          const parsed = pbxSchema.parse({
-            label: label.trim(),
-            host: sipHost.trim(),
-            port: sipPort.trim(),
-            username: sipUsername.trim(),
-            password: sipPassword.trim(),
-          })!;
-
-          await onSaveChannel({
-            id: target.entry.id,
-            channelId: integration.id,
-            label: parsed.label,
-            logo: target.entry.logo,
-            logoFile: nextLogoFile,
-            identifier: callerId.trim()
-              ? `${callerId.trim()} · ${parsed.host}`
-              : `${parsed.username}@${parsed.host}`,
-            branchId,
-            config: {
-              host: parsed.host,
-              port: parsed.port,
-              transport: sipTransport,
-              username: parsed.username,
-              password: parsed.password,
-              callerId: callerId.trim(),
-            },
-          });
-        } else {
-          const parsed = genericChannelSchema.parse({
-            label: label.trim(),
-            identifier: identifier.trim(),
-          })!;
-
-          const baseConfig = { ...target.entry.config };
-          if (removeLogo) {
-            delete baseConfig.pictureUrl;
-          }
-          if (integration.id === "facebook") {
-            baseConfig.accessToken = secret.trim();
-          }
-
-          await onSaveChannel({
-            id: target.entry.id,
-            channelId: integration.id,
-            label: parsed.label,
-            logo: target.entry.logo,
-            logoFile: nextLogoFile,
-            identifier: parsed.identifier,
-            branchId,
-            config: {
-              ...baseConfig,
-              secret: secret.trim(),
-            },
-          });
-        }
-      } else {
+      if (isCredentialProvider) {
         const parsed = providerEditSchema.parse({ apiKey: apiKey.trim() })!;
-        await onSaveProvider({
-          id: target.entry.id,
+        await onSave({
+          id: target.id,
           integrationId: integration.id,
-          label: label.trim() || undefined,
-          logo: target.entry.logo,
+          label: label.trim() || integration.name,
+          logo: target.logo,
           logoFile: nextLogoFile,
+          identifier: parsed.apiKey,
           branchId,
-          apiKey: parsed.apiKey,
-          apiSecret: apiSecret.trim(),
-          extraValue: extraValue.trim() || undefined,
           sandbox,
+          config: {
+            ...target.config,
+            apiKey: parsed.apiKey,
+            apiSecret: apiSecret.trim(),
+            ...(extraValue.trim() ? { extraValue: extraValue.trim() } : {}),
+          },
+        });
+      } else if (integration.id === "pbx") {
+        const parsed = pbxSchema.parse({
+          label: label.trim(),
+          host: sipHost.trim(),
+          port: sipPort.trim(),
+          username: sipUsername.trim(),
+          password: sipPassword.trim(),
+        })!;
+
+        await onSave({
+          id: target.id,
+          integrationId: integration.id,
+          label: parsed.label,
+          logo: target.logo,
+          logoFile: nextLogoFile,
+          identifier: callerId.trim()
+            ? `${callerId.trim()} · ${parsed.host}`
+            : `${parsed.username}@${parsed.host}`,
+          branchId,
+          config: {
+            host: parsed.host,
+            port: parsed.port,
+            transport: sipTransport,
+            username: parsed.username,
+            password: parsed.password,
+            callerId: callerId.trim(),
+          },
+        });
+      } else {
+        const parsed = genericChannelSchema.parse({
+          label: label.trim(),
+          identifier: identifier.trim(),
+        })!;
+
+        const baseConfig = { ...target.config };
+        if (removeLogo) {
+          delete baseConfig.pictureUrl;
+        }
+        if (integration.id === "facebook") {
+          baseConfig.accessToken = secret.trim();
+        }
+
+        await onSave({
+          id: target.id,
+          integrationId: integration.id,
+          label: parsed.label,
+          logo: target.logo,
+          logoFile: nextLogoFile,
+          identifier: parsed.identifier,
+          branchId,
+          config: {
+            ...baseConfig,
+            secret: secret.trim(),
+          },
         });
       }
 
@@ -265,11 +254,8 @@ export function IntegrationEditDrawer({
     secretPlaceholder,
   } = getChannelFieldLabels(integration.id);
 
-  const connectionId = target?.entry.id;
-  const displayTitle =
-    target?.kind === "channel"
-      ? target.entry.label || integration.name
-      : target?.entry.label || integration.name;
+  const connectionId = target?.id;
+  const displayTitle = target?.label || integration.name;
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -345,10 +331,83 @@ export function IntegrationEditDrawer({
               </div>
             </div>
 
-            {target?.kind === "channel" ? (
+            {isCredentialProvider ? (
               <>
                 <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="drawer-channel-label">Channel label</Label>
+                  <Label htmlFor="drawer-provider-label">
+                    Account label (optional)
+                  </Label>
+                  <Input
+                    id="drawer-provider-label"
+                    value={label}
+                    onChange={(e) => setLabel(e.target.value)}
+                    placeholder={`e.g. Main ${integration.name}`}
+                  />
+                </div>
+
+                <IntegrationBranchSelect
+                  label="Branch"
+                  value={branchId}
+                  onChange={setBranchId}
+                  branches={branches}
+                />
+
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="drawer-provider-key">
+                    API Key / Client ID
+                  </Label>
+                  <Input
+                    id="drawer-provider-key"
+                    value={apiKey}
+                    onChange={(e) => setApiKey(e.target.value)}
+                    placeholder="Enter key or ID"
+                    required
+                  />
+                </div>
+
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="drawer-provider-secret">Secret Key</Label>
+                  <Input
+                    id="drawer-provider-secret"
+                    type="password"
+                    value={apiSecret}
+                    onChange={(e) => setApiSecret(e.target.value)}
+                    placeholder="••••••••"
+                  />
+                </div>
+
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="drawer-provider-extra">
+                    Account / Extra ID (optional)
+                  </Label>
+                  <Input
+                    id="drawer-provider-extra"
+                    value={extraValue}
+                    onChange={(e) => setExtraValue(e.target.value)}
+                    placeholder="Optional"
+                  />
+                </div>
+
+                <div className="flex items-center justify-between gap-4 rounded-lg border p-3.5">
+                  <div className="flex flex-col gap-0.5">
+                    <Label htmlFor="drawer-provider-sandbox">
+                      Sandbox / Test mode
+                    </Label>
+                    <span className="text-xs text-muted-foreground">
+                      Use staging credentials before going live.
+                    </span>
+                  </div>
+                  <Switch
+                    id="drawer-provider-sandbox"
+                    checked={sandbox}
+                    onCheckedChange={setSandbox}
+                  />
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="drawer-channel-label">Label</Label>
                   <Input
                     id="drawer-channel-label"
                     value={label}
@@ -477,79 +536,6 @@ export function IntegrationEditDrawer({
                     </div>
                   </>
                 )}
-              </>
-            ) : (
-              <>
-                <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="drawer-provider-label">
-                    Account label (optional)
-                  </Label>
-                  <Input
-                    id="drawer-provider-label"
-                    value={label}
-                    onChange={(e) => setLabel(e.target.value)}
-                    placeholder={`e.g. Main ${integration.name}`}
-                  />
-                </div>
-
-                <IntegrationBranchSelect
-                  label="Branch"
-                  value={branchId}
-                  onChange={setBranchId}
-                  branches={branches}
-                />
-
-                <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="drawer-provider-key">
-                    API Key / Client ID
-                  </Label>
-                  <Input
-                    id="drawer-provider-key"
-                    value={apiKey}
-                    onChange={(e) => setApiKey(e.target.value)}
-                    placeholder="Enter key or ID"
-                    required
-                  />
-                </div>
-
-                <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="drawer-provider-secret">Secret Key</Label>
-                  <Input
-                    id="drawer-provider-secret"
-                    type="password"
-                    value={apiSecret}
-                    onChange={(e) => setApiSecret(e.target.value)}
-                    placeholder="••••••••"
-                  />
-                </div>
-
-                <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="drawer-provider-extra">
-                    Account / Extra ID (optional)
-                  </Label>
-                  <Input
-                    id="drawer-provider-extra"
-                    value={extraValue}
-                    onChange={(e) => setExtraValue(e.target.value)}
-                    placeholder="Optional"
-                  />
-                </div>
-
-                <div className="flex items-center justify-between gap-4 rounded-lg border p-3.5">
-                  <div className="flex flex-col gap-0.5">
-                    <Label htmlFor="drawer-provider-sandbox">
-                      Sandbox / Test mode
-                    </Label>
-                    <span className="text-xs text-muted-foreground">
-                      Use staging credentials before going live.
-                    </span>
-                  </div>
-                  <Switch
-                    id="drawer-provider-sandbox"
-                    checked={sandbox}
-                    onCheckedChange={setSandbox}
-                  />
-                </div>
               </>
             )}
           </div>

@@ -6,9 +6,9 @@ const config: IntegrationConfig = {
   name: "Pathao Courier",
   description:
     "Fast inside-city and nationwide parcel dispatch with branch store mapping.",
-  category: "courier",
   badge: "Popular",
-  color: "#dc2626",
+  color: "#e83330",
+  category: "shipping",
   order: 20,
   onGetStarted({ scrollToConfig }) {
     scrollToConfig();

@@ -1,5 +1,6 @@
 import { FileText } from "lucide-react";
 import type { AppConfig } from "xanos";
+import { InvoicesDocs } from "./docs";
 
 const config: AppConfig = {
   type: "app",
@@ -8,6 +9,7 @@ const config: AppConfig = {
   description: "Generate GST/VAT invoices, quotes, and payment links.",
   icon: FileText,
   color: "#0ea5e9",
+  category: "sales",
   audience: "organization",
   businessTypes: [
     "retail_ecommerce",
@@ -26,6 +28,7 @@ const config: AppConfig = {
     "other",
   ],
   order: 60,
+  appdocs: InvoicesDocs,
   onUninstall: {
     message:
       "Uninstalling Invoices will permanently delete all issued invoices, quotes, and payment links.",

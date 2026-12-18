@@ -6,8 +6,8 @@ const config: IntegrationConfig = {
   name: "Shippo (Multi-Carrier)",
   description:
     "Connect USPS, Royal Mail, Canada Post, Australia Post, DHL, and UPS via one API.",
-  category: "courier",
   color: "#047857",
+  category: "shipping",
   order: 110,
   onGetStarted({ scrollToConfig }) {
     scrollToConfig();

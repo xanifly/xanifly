@@ -6,9 +6,9 @@ const config: IntegrationConfig = {
   name: "Square",
   description:
     "Unified in-person POS and online card processing for US, UK, CA, and AU.",
-  category: "payment-gateway",
   icon: "square",
   color: "#111827",
+  category: "payment",
   order: 100,
   onGetStarted({ scrollToConfig }) {
     scrollToConfig();

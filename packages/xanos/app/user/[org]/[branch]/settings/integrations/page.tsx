@@ -1,26 +1,30 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   AlertCircleIcon,
-  AtSign,
-  CreditCard,
-  KeyRound,
-  MessageSquare,
+  Loader2,
+  Plug,
   Search,
-  Truck,
 } from "lucide-react";
-import { navigate, searchParams } from "xanix";
+import { navigate } from "xanix";
 import { IntegrationLogo } from "@/components/brand/IntegrationLogo";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Card,
-  CardContent,
   CardDescription,
   CardFooter,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import {
   Empty,
   EmptyContent,
@@ -31,265 +35,176 @@ import {
 } from "@/components/ui/empty";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { toast } from "@/components/ui/toast";
 import { useUserBranchWorkspace } from "@/hooks";
 import {
-  INTEGRATION_CATEGORY_SINGULAR_LABELS,
+  disconnectOrgIntegration,
   fetchOrgIntegrations,
-  getIntegrationsByCategory,
+  getIntegrationCategoryLabel,
+  getIntegrationCategoryTabs,
+  getRegisteredIntegrations,
   integrationHref,
-  integrationsCatalogHref,
-  normalizeIntegrationType,
-  type ConnectedChannelConfig,
-  type ConnectedProviderConfig,
+  type ConnectedIntegrationConfig,
 } from "@/lib/integrationRegistry";
-import type { IntegrationCategory } from "@/types/integration";
-
-type CatalogViewMeta = {
-  title: string;
-  description: (orgName: string) => string;
-  searchPlaceholder: string;
-  emptyTitle: string;
-  EmptyIcon: typeof MessageSquare;
-};
-
-const DEFAULT_INTEGRATION_TYPE: IntegrationCategory = "channel";
-
-const CATALOG_VIEW_META: Record<IntegrationCategory, CatalogViewMeta> = {
-  channel: {
-    title: "Channels",
-    description: (orgName) =>
-      `Connect social media, messaging apps, website chat, and your PBX phone system for ${orgName}.`,
-    searchPlaceholder: "Search channels...",
-    emptyTitle: "No matching channels",
-    EmptyIcon: MessageSquare,
-  },
-  "payment-gateway": {
-    title: "Payment Gateways",
-    description: (orgName) =>
-      `Connect payment gateways and checkout providers for ${orgName}.`,
-    searchPlaceholder: "Search payment gateways...",
-    emptyTitle: "No payment gateways found",
-    EmptyIcon: CreditCard,
-  },
-  courier: {
-    title: "Couriers & Shipping",
-    description: (orgName) =>
-      `Connect shipping carriers and delivery partners for ${orgName}.`,
-    searchPlaceholder: "Search couriers...",
-    emptyTitle: "No couriers found",
-    EmptyIcon: Truck,
-  },
-};
+import type { IntegrationConfig } from "@/types/integration";
+import { normalizeCategoryKey } from "@/lib/utils";
 
 export default function OrganizationIntegrationsSettingsPage() {
   const workspace = useUserBranchWorkspace();
-  const rawType = searchParams().get("type");
-  const parsedType = normalizeIntegrationType(rawType);
-  const activeType: IntegrationCategory =
-    parsedType ?? DEFAULT_INTEGRATION_TYPE;
-
   const [subTab, setSubTab] = useState<string>("all");
   const [query, setQuery] = useState("");
-  const [connectedChannels, setConnectedChannels] = useState<
-    ConnectedChannelConfig[]
-  >([]);
-  const [connectedPayments, setConnectedPayments] = useState<
-    ConnectedProviderConfig[]
-  >([]);
-  const [connectedCouriers, setConnectedCouriers] = useState<
-    ConnectedProviderConfig[]
-  >([]);
+  const [connections, setConnections] = useState<ConnectedIntegrationConfig[]>(
+    [],
+  );
+  const [disconnectTarget, setDisconnectTarget] = useState<{
+    integration: IntegrationConfig;
+    connections: ConnectedIntegrationConfig[];
+  } | null>(null);
+  const [disconnecting, setDisconnecting] = useState(false);
 
   const orgId = workspace?.org.id ?? 0;
-  const orgOid = workspace?.org.oid ?? "";
-  const branchBid = workspace?.branch.bid ?? "";
-
-  useEffect(() => {
-    if (!orgOid || !branchBid) return;
-    const expectedHref = integrationsCatalogHref(orgOid, branchBid, activeType);
-
-    if (!parsedType) {
-      navigate(expectedHref);
-      return;
-    }
-
-    // Xanix client navigation calls history.pushState(null, "", ctx.pathname),
-    // which strips ?type=... from the address bar; restore it cleanly after navigation.
-    const syncAddressBar = () => {
-      const dataPath =
-        (window as unknown as { __XANIX_DATA__?: { path?: string } })
-          .__XANIX_DATA__?.path ?? "";
-      const resolvedUrl = dataPath
-        ? new URL(dataPath, window.location.origin)
-        : null;
-      const resolvedType =
-        normalizeIntegrationType(resolvedUrl?.searchParams.get("type")) ??
-        activeType;
-      const target = `${integrationsCatalogHref(orgOid, branchBid, resolvedType)}${window.location.hash}`;
-      const current = `${window.location.pathname}${window.location.search}${window.location.hash}`;
-      if (current !== target) {
-        window.history.replaceState(null, "", target);
-      }
-    };
-
-    syncAddressBar();
-    const timer = window.setTimeout(syncAddressBar, 0);
-    const onRefresh = () => window.setTimeout(syncAddressBar, 0);
-    window.addEventListener("xanix:react:page-refresh", onRefresh);
-    return () => {
-      window.clearTimeout(timer);
-      window.removeEventListener("xanix:react:page-refresh", onRefresh);
-    };
-  }, [orgOid, branchBid, parsedType, activeType]);
-
-  useEffect(() => {
-    setSubTab("all");
-    setQuery("");
-  }, [activeType]);
 
   useEffect(() => {
     if (!orgId) return;
     let cancelled = false;
-    fetchOrgIntegrations(orgId, { category: activeType })
-      .then(({ channels, providers }) => {
-        if (cancelled) return;
-        if (activeType === "channel") {
-          setConnectedChannels(channels);
-        } else if (activeType === "payment-gateway") {
-          setConnectedPayments(providers);
-        } else {
-          setConnectedCouriers(providers);
-        }
+    fetchOrgIntegrations(orgId)
+      .then((rows) => {
+        if (!cancelled) setConnections(rows);
       })
       .catch(() => {});
     return () => {
       cancelled = true;
     };
-  }, [orgId, activeType]);
+  }, [orgId]);
 
-  const channelsByIntegration = useMemo(() => {
-    const map = new Map<string, ConnectedChannelConfig[]>();
-    for (const item of connectedChannels) {
-      const list = map.get(item.channelId) ?? [];
-      list.push(item);
-      map.set(item.channelId, list);
-    }
-    return map;
-  }, [connectedChannels]);
-
-  const paymentsByIntegration = useMemo(() => {
-    const map = new Map<string, ConnectedProviderConfig[]>();
-    for (const item of connectedPayments) {
+  const connectionsByIntegration = useMemo(() => {
+    const map = new Map<string, ConnectedIntegrationConfig[]>();
+    for (const item of connections) {
       const list = map.get(item.integrationId) ?? [];
       list.push(item);
       map.set(item.integrationId, list);
     }
     return map;
-  }, [connectedPayments]);
+  }, [connections]);
 
-  const couriersByIntegration = useMemo(() => {
-    const map = new Map<string, ConnectedProviderConfig[]>();
-    for (const item of connectedCouriers) {
-      const list = map.get(item.integrationId) ?? [];
-      list.push(item);
-      map.set(item.integrationId, list);
+  const hasConnected = connections.length > 0;
+
+  useEffect(() => {
+    if (!hasConnected && subTab === "connected") {
+      setSubTab("all");
     }
-    return map;
-  }, [connectedCouriers]);
+  }, [hasConnected, subTab]);
 
-  const itemsForType = useMemo(
-    () => getIntegrationsByCategory(activeType),
-    [activeType],
+  const allIntegrations = useMemo(() => getRegisteredIntegrations(), []);
+  const categoryTabs = useMemo(
+    () => getIntegrationCategoryTabs(allIntegrations),
+    [allIntegrations],
   );
-
-  const hasConnections = (integrationId: string) => {
-    if (activeType === "channel") {
-      return (channelsByIntegration.get(integrationId)?.length ?? 0) > 0;
-    }
-    if (activeType === "payment-gateway") {
-      return (paymentsByIntegration.get(integrationId)?.length ?? 0) > 0;
-    }
-    return (couriersByIntegration.get(integrationId)?.length ?? 0) > 0;
-  };
 
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();
-    return itemsForType.filter((item) => {
-      if (subTab === "connected" && !hasConnections(item.id)) {
-        return false;
+    return allIntegrations.filter((item) => {
+      if (subTab === "connected") {
+        if ((connectionsByIntegration.get(item.id)?.length ?? 0) === 0) {
+          return false;
+        }
+      } else if (subTab !== "all") {
+        if (normalizeCategoryKey(item.category) !== subTab) {
+          return false;
+        }
       }
-
       if (!needle) return true;
       return (
         item.name.toLowerCase().includes(needle) ||
-        item.description.toLowerCase().includes(needle)
+        item.description.toLowerCase().includes(needle) ||
+        getIntegrationCategoryLabel(item.category)
+          .toLowerCase()
+          .includes(needle)
       );
     });
-  }, [
-    itemsForType,
-    activeType,
-    subTab,
-    query,
-    channelsByIntegration,
-    paymentsByIntegration,
-    couriersByIntegration,
-  ]);
+  }, [allIntegrations, subTab, query, connectionsByIntegration]);
+
+  const handleConfirmDisconnect = async () => {
+    if (!disconnectTarget || !workspace) return;
+    setDisconnecting(true);
+    try {
+      const idsToRemove = disconnectTarget.connections
+        .map((c) => c.id)
+        .filter((id): id is number => typeof id === "number" && id > 0);
+      for (const id of idsToRemove) {
+        await disconnectOrgIntegration(id);
+      }
+      const removedSet = new Set(idsToRemove);
+      setConnections((prev) =>
+        prev.filter((item) => !item.id || !removedSet.has(item.id)),
+      );
+      toast.add({
+        title: `${disconnectTarget.integration.name} disconnected.`,
+        type: "success",
+      });
+      setDisconnectTarget(null);
+    } catch (err) {
+      toast.add({
+        title:
+          err instanceof Error
+            ? err.message
+            : `Failed to disconnect ${disconnectTarget.integration.name}.`,
+        type: "error",
+      });
+    } finally {
+      setDisconnecting(false);
+    }
+  };
 
   if (!workspace) return null;
   const { org, branch } = workspace;
-
-  const viewMeta = CATALOG_VIEW_META[activeType];
-  const EmptyIcon = viewMeta.EmptyIcon;
 
   if (!org.isOwner) {
     return (
       <Alert variant="destructive">
         <AlertCircleIcon />
         <AlertDescription>
-          Only the organization owner can configure{" "}
-          {viewMeta.title.toLowerCase()}.
+          Only the organization owner can configure integrations.
         </AlertDescription>
       </Alert>
     );
   }
 
-  const totalConnectionsCount =
-    activeType === "channel"
-      ? connectedChannels.length
-      : activeType === "payment-gateway"
-        ? connectedPayments.length
-        : connectedCouriers.length;
-
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-col gap-0.5">
-          <h2 className="text-lg font-semibold tracking-tight">
-            {viewMeta.title}
-          </h2>
+          <h2 className="text-lg font-semibold tracking-tight">Integrations</h2>
           <p className="text-sm text-muted-foreground">
-            {viewMeta.description(org.name)}
+            Connect external apps, channels, and services for {org.name}.
           </p>
         </div>
-        <Badge variant="secondary">{totalConnectionsCount} connected</Badge>
+        <Badge variant="secondary">{connections.length} connected</Badge>
       </div>
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <Tabs value={subTab} onValueChange={setSubTab}>
-          <TabsList variant="line">
+          <TabsList variant="line" className="flex-wrap">
+            {hasConnected && (
+              <TabsTrigger value="connected" className="px-3">
+                Connected
+              </TabsTrigger>
+            )}
             <TabsTrigger value="all" className="px-3">
               All
             </TabsTrigger>
-            <TabsTrigger value="connected" className="px-3">
-              Connected
-            </TabsTrigger>
+            {categoryTabs.map((cat) => (
+              <TabsTrigger key={cat.key} value={cat.key} className="px-3">
+                {cat.label}
+              </TabsTrigger>
+            ))}
           </TabsList>
         </Tabs>
 
         <div className="relative w-full sm:w-64">
           <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
-            placeholder={viewMeta.searchPlaceholder}
+            placeholder="Search integrations..."
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             className="pl-8"
@@ -301,9 +216,9 @@ export default function OrganizationIntegrationsSettingsPage() {
         <Empty className="border bg-card py-12">
           <EmptyHeader>
             <EmptyMedia variant="icon">
-              <EmptyIcon />
+              <Plug />
             </EmptyMedia>
-            <EmptyTitle>{viewMeta.emptyTitle}</EmptyTitle>
+            <EmptyTitle>No integrations found</EmptyTitle>
             <EmptyDescription>
               {query.trim()
                 ? `No results matched "${query.trim()}".`
@@ -327,45 +242,23 @@ export default function OrganizationIntegrationsSettingsPage() {
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {filtered.map((item) => {
-            const channelList =
-              item.category === "channel"
-                ? (channelsByIntegration.get(item.id) ?? [])
-                : [];
-            const providerList =
-              item.category === "payment-gateway"
-                ? (paymentsByIntegration.get(item.id) ?? [])
-                : item.category === "courier"
-                  ? (couriersByIntegration.get(item.id) ?? [])
-                  : [];
-
-            const firstChannel = channelList[0] ?? null;
-            const firstProvider = providerList[0] ?? null;
-            const connectionCount = channelList.length + providerList.length;
-            const connected = connectionCount > 0;
+            const itemConnections = connectionsByIntegration.get(item.id) ?? [];
+            const connected = itemConnections.length > 0;
             const detailHref = integrationHref(org.oid, branch.bid, item);
-
-            const footerLabel =
-              INTEGRATION_CATEGORY_SINGULAR_LABELS[item.category];
 
             return (
               <Card
                 key={item.id}
                 size="sm"
-                className="flex flex-col justify-between shadow-none"
+                onClick={() => navigate(detailHref)}
+                className="flex cursor-pointer flex-col justify-between shadow-none transition-colors hover:border-foreground/25"
                 style={{
                   backgroundImage: `radial-gradient(100% 85% at 100% 0%, color-mix(in srgb, ${item.color} 16%, transparent) 0%, transparent 65%)`,
                 }}
               >
                 <CardHeader className="flex flex-row items-start justify-between gap-4">
                   <div className="flex min-w-0 flex-col gap-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <CardTitle className="text-base">{item.name}</CardTitle>
-                      {connectionCount > 1 && (
-                        <Badge variant="secondary" className="text-[11px]">
-                          {connectionCount} connected
-                        </Badge>
-                      )}
-                    </div>
+                    <CardTitle className="text-base">{item.name}</CardTitle>
                     <CardDescription className="line-clamp-3">
                       {item.description}
                     </CardDescription>
@@ -376,55 +269,35 @@ export default function OrganizationIntegrationsSettingsPage() {
                   />
                 </CardHeader>
 
-                {firstChannel && (
-                  <CardContent className="pt-0">
-                    <div className="flex items-center justify-between gap-2 rounded-md border bg-muted/30 px-2.5 py-1.5 text-xs text-muted-foreground">
-                      <div className="flex min-w-0 items-center gap-1.5">
-                        <AtSign className="size-3 shrink-0" />
-                        <span className="truncate font-mono">
-                          {firstChannel.identifier || firstChannel.label}
-                        </span>
-                      </div>
-                      {channelList.length > 1 && (
-                        <span className="shrink-0 font-medium">
-                          +{channelList.length - 1}
-                        </span>
-                      )}
-                    </div>
-                  </CardContent>
-                )}
-
-                {firstProvider && (
-                  <CardContent className="pt-0">
-                    <div className="flex items-center justify-between gap-2 rounded-md border bg-muted/30 px-2.5 py-1.5 text-xs text-muted-foreground">
-                      <div className="flex min-w-0 items-center gap-1.5">
-                        <KeyRound className="size-3 shrink-0" />
-                        <span className="truncate font-mono">
-                          {firstProvider.sandbox ? "Sandbox · " : ""}
-                          {firstProvider.label || firstProvider.apiKey}
-                        </span>
-                      </div>
-                      {providerList.length > 1 && (
-                        <span className="shrink-0 font-medium">
-                          +{providerList.length - 1}
-                        </span>
-                      )}
-                    </div>
-                  </CardContent>
-                )}
-
                 <CardFooter className="justify-between border-t">
-                  <span className="text-xs text-muted-foreground">
-                    {footerLabel}
-                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <Badge variant="outline" className="text-[11px] font-normal">
+                      {getIntegrationCategoryLabel(item.category)}
+                    </Badge>
+                    {connected && (
+                      <Badge variant="success" className="text-[11px]">
+                        Connected
+                      </Badge>
+                    )}
+                  </div>
                   <Button
                     type="button"
                     size="sm"
                     variant={connected ? "secondary" : "outline"}
                     className="h-7 px-2.5 text-xs"
-                    onClick={() => navigate(detailHref)}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      if (connected) {
+                        setDisconnectTarget({
+                          integration: item,
+                          connections: itemConnections,
+                        });
+                      } else {
+                        navigate(detailHref);
+                      }
+                    }}
                   >
-                    {connected ? "Manage" : "Connect"}
+                    {connected ? "Disconnect" : "Connect"}
                   </Button>
                 </CardFooter>
               </Card>
@@ -432,6 +305,53 @@ export default function OrganizationIntegrationsSettingsPage() {
           })}
         </div>
       )}
+
+      <Dialog
+        open={Boolean(disconnectTarget)}
+        onOpenChange={(open) => {
+          if (!open && !disconnecting) setDisconnectTarget(null);
+        }}
+      >
+        <DialogContent className="sm:max-w-md shadow-none">
+          {disconnectTarget && (
+            <>
+              <DialogHeader>
+                <DialogTitle>
+                  Disconnect {disconnectTarget.integration.name}?
+                </DialogTitle>
+                <DialogDescription>
+                  This will remove{" "}
+                  {disconnectTarget.connections.length === 1
+                    ? "the saved connection"
+                    : `all ${disconnectTarget.connections.length} saved connections`}{" "}
+                  and disconnect {disconnectTarget.integration.name} from{" "}
+                  {org.name}. You can reconnect anytime later.
+                </DialogDescription>
+              </DialogHeader>
+              <DialogFooter>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={disconnecting}
+                  onClick={() => setDisconnectTarget(null)}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="button"
+                  disabled={disconnecting}
+                  onClick={() => void handleConfirmDisconnect()}
+                >
+                  {disconnecting && (
+                    <Loader2 data-icon="inline-start" className="animate-spin" />
+                  )}
+                  Disconnect
+                </Button>
+              </DialogFooter>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

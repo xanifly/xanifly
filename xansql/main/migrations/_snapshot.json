@@ -957,18 +957,6 @@
       "hasDefault": false,
       "length": 60
     },
-    "category": {
-      "kind": "enum",
-      "nullable": false,
-      "unique": false,
-      "indexed": true,
-      "hasDefault": false,
-      "enumValues": [
-        "channel",
-        "payment-gateway",
-        "courier"
-      ]
-    },
     "label": {
       "kind": "string",
       "nullable": true,

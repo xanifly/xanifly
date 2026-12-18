@@ -9,7 +9,6 @@ import {
   Trash2,
 } from "lucide-react";
 import { navigate, pathname } from "xanix";
-import { xv } from "xanv";
 import { Auth } from "@/auth/session";
 import { IntegrationLogo } from "@/components/brand/IntegrationLogo";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -20,7 +19,6 @@ import {
   Card,
   CardContent,
   CardDescription,
-  CardFooter,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
@@ -40,55 +38,20 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@/components/ui/empty";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Switch } from "@/components/ui/switch";
 import { toast } from "@/components/ui/toast";
 import { useUserBranchWorkspace } from "@/hooks";
 import {
-  INTEGRATION_CATEGORY_LABELS,
-  INTEGRATION_CATEGORY_SINGULAR_LABELS,
   disconnectOrgIntegration,
   fetchOrgIntegrations,
   findIntegration,
+  getIntegrationCategoryLabel,
   integrationsCatalogHref,
-  saveChannelIntegration,
-  saveProviderIntegration,
-  type ConnectedChannelConfig,
-  type ConnectedProviderConfig,
+  saveOrgIntegration,
+  type ConnectedIntegrationConfig,
 } from "@/lib/integrationRegistry";
-import { ChannelConfigForm } from "@/partials/user/settings/ChannelConfigForm";
 import { FacebookPagePickerDrawer } from "@/partials/user/settings/FacebookPagePickerDrawer";
-import {
-  IntegrationBranchSelect,
-  formatIntegrationBranchName,
-} from "@/partials/user/settings/IntegrationBranchSelect";
-import {
-  IntegrationEditDrawer,
-  type EditableConnectionTarget,
-} from "@/partials/user/settings/IntegrationEditDrawer";
-import type { IntegrationCategory } from "@/types/integration";
-
-const providerSchema = xv.object({
-  apiKey: xv.string().min(2),
-});
-
-function catalogRouteForCategory(
-  orgOid: string,
-  branchBid: string,
-  category?: IntegrationCategory,
-): { href: string; label: string } {
-  if (!category) {
-    return {
-      href: integrationsCatalogHref(orgOid, branchBid),
-      label: "Integrations",
-    };
-  }
-  return {
-    href: integrationsCatalogHref(orgOid, branchBid, category),
-    label: INTEGRATION_CATEGORY_LABELS[category],
-  };
-}
+import { formatIntegrationBranchName } from "@/partials/user/settings/IntegrationBranchSelect";
+import { IntegrationEditDrawer } from "@/partials/user/settings/IntegrationEditDrawer";
 
 export default function IntegrationsLayout({
   children,
@@ -104,53 +67,26 @@ export default function IntegrationsLayout({
     [activeSlug],
   );
 
-  const [channelList, setChannelList] = useState<ConnectedChannelConfig[]>([]);
-  const [providerList, setProviderList] = useState<ConnectedProviderConfig[]>(
+  const [connections, setConnections] = useState<ConnectedIntegrationConfig[]>(
     [],
   );
-
-  // Right edit drawer state
-  const [editTarget, setEditTarget] = useState<EditableConnectionTarget | null>(
-    null,
-  );
-  // Disconnect confirmation dialog state
+  const [editTarget, setEditTarget] =
+    useState<ConnectedIntegrationConfig | null>(null);
   const [disconnectTarget, setDisconnectTarget] = useState<{
     id: number;
     label: string;
   } | null>(null);
   const [disconnecting, setDisconnecting] = useState(false);
 
-  // Facebook OAuth callback query state
   const [fbOAuthKey, setFbOAuthKey] = useState<string | null>(null);
   const [fbOAuthError, setFbOAuthError] = useState<string | null>(null);
-
-  // New provider form state
-  const [providerLabel, setProviderLabel] = useState("");
-  const [providerBranchId, setProviderBranchId] = useState("all");
-  const [apiKey, setApiKey] = useState("");
-  const [apiSecret, setApiSecret] = useState("");
-  const [extraValue, setExtraValue] = useState("");
-  const [sandbox, setSandbox] = useState(false);
-  const [saving, setSaving] = useState(false);
   const [starting, setStarting] = useState(false);
-  const [formError, setFormError] = useState<string | null>(null);
 
   const orgId = workspace?.org.id ?? 0;
-
-  const resetProviderForm = () => {
-    setProviderLabel("");
-    setProviderBranchId("all");
-    setApiKey("");
-    setApiSecret("");
-    setExtraValue("");
-    setSandbox(false);
-    setFormError(null);
-  };
 
   useEffect(() => {
     setEditTarget(null);
     setDisconnectTarget(null);
-    resetProviderForm();
     setStarting(false);
 
     if (typeof window === "undefined") return;
@@ -182,13 +118,8 @@ export default function IntegrationsLayout({
     if (!orgId || !integration) return;
     let cancelled = false;
     fetchOrgIntegrations(orgId, { integration: integration.id })
-      .then(({ channels, providers }) => {
-        if (cancelled) return;
-        if (integration.category === "channel") {
-          setChannelList(channels);
-        } else {
-          setProviderList(providers);
-        }
+      .then((rows) => {
+        if (!cancelled) setConnections(rows);
       })
       .catch(() => {});
     return () => {
@@ -205,16 +136,8 @@ export default function IntegrationsLayout({
   }
 
   const { org, branch, branches } = workspace;
-  const backTarget = catalogRouteForCategory(
-    org.oid,
-    branch.bid,
-    integration?.category,
-  );
-
-  const connectionsCount =
-    integration?.category === "channel"
-      ? channelList.length
-      : providerList.length;
+  const catalogHref = integrationsCatalogHref(org.oid, branch.bid);
+  const connectionsCount = connections.length;
   const isConnected = connectionsCount > 0;
 
   const scrollToConfig = () => {
@@ -248,9 +171,9 @@ export default function IntegrationsLayout({
     }
   };
 
-  const handleSaveChannel = async (entry: ConnectedChannelConfig) => {
-    const saved = await saveChannelIntegration(org.id, entry, user?.id);
-    setChannelList((prev) => {
+  const handleSaveConnection = async (entry: ConnectedIntegrationConfig) => {
+    const saved = await saveOrgIntegration(org.id, entry, user?.id);
+    setConnections((prev) => {
       const idx = prev.findIndex((item) => item.id === saved.id);
       if (idx >= 0) {
         const next = [...prev];
@@ -261,61 +184,10 @@ export default function IntegrationsLayout({
     });
     toast.add({
       title: entry.id
-        ? `${saved.label} updated.`
-        : `${saved.label} is now connected and active.`,
+        ? `${saved.label || integration?.name} updated.`
+        : `${saved.label || integration?.name} connected.`,
       type: "success",
     });
-  };
-
-  const handleSaveProvider = async (entry: ConnectedProviderConfig) => {
-    if (!integration || integration.category === "channel") return;
-    const saved = await saveProviderIntegration(
-      org.id,
-      integration.category,
-      entry,
-      user?.id,
-    );
-    setProviderList((prev) => {
-      const idx = prev.findIndex((item) => item.id === saved.id);
-      if (idx >= 0) {
-        const next = [...prev];
-        next[idx] = saved;
-        return next;
-      }
-      return [...prev, saved];
-    });
-    toast.add({
-      title: entry.id
-        ? `${saved.label || integration.name} updated.`
-        : `${integration.name} connected.`,
-      type: "success",
-    });
-  };
-
-  const handleCreateProviderSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!integration || integration.category === "channel") return;
-    setFormError(null);
-    setSaving(true);
-    try {
-      const parsed = providerSchema.parse({ apiKey: apiKey.trim() })!;
-      await handleSaveProvider({
-        integrationId: integration.id,
-        label: providerLabel.trim() || undefined,
-        branchId: providerBranchId,
-        apiKey: parsed.apiKey,
-        apiSecret: apiSecret.trim(),
-        extraValue: extraValue.trim() || undefined,
-        sandbox,
-      });
-      resetProviderForm();
-    } catch (err) {
-      setFormError(
-        err instanceof Error ? err.message : "Could not save settings",
-      );
-    } finally {
-      setSaving(false);
-    }
   };
 
   const handleConfirmDisconnect = async () => {
@@ -323,16 +195,10 @@ export default function IntegrationsLayout({
     setDisconnecting(true);
     try {
       await disconnectOrgIntegration(disconnectTarget.id);
-      if (integration.category === "channel") {
-        setChannelList((prev) =>
-          prev.filter((item) => item.id !== disconnectTarget.id),
-        );
-      } else {
-        setProviderList((prev) =>
-          prev.filter((item) => item.id !== disconnectTarget.id),
-        );
-      }
-      if (editTarget?.entry.id === disconnectTarget.id) {
+      setConnections((prev) =>
+        prev.filter((item) => item.id !== disconnectTarget.id),
+      );
+      if (editTarget?.id === disconnectTarget.id) {
         setEditTarget(null);
       }
       toast.add({
@@ -369,11 +235,11 @@ export default function IntegrationsLayout({
   };
 
   const handleFacebookPagesConnected = (
-    connections: ConnectedChannelConfig[],
+    savedList: ConnectedIntegrationConfig[],
   ) => {
-    setChannelList((prev) => {
+    setConnections((prev) => {
       const next = [...prev];
-      for (const saved of connections) {
+      for (const saved of savedList) {
         const idx = next.findIndex((item) => item.id === saved.id);
         if (idx >= 0) next[idx] = saved;
         else next.push(saved);
@@ -381,10 +247,6 @@ export default function IntegrationsLayout({
       return next;
     });
   };
-
-  const categoryLabel = integration
-    ? INTEGRATION_CATEGORY_SINGULAR_LABELS[integration.category]
-    : "";
 
   const statusText = isConnected
     ? `${connectionsCount} active ${connectionsCount === 1 ? "connection" : "connections"}`
@@ -396,8 +258,8 @@ export default function IntegrationsLayout({
         ? `${window.location.origin}/api/webhooks/meta`
         : "/api/webhooks/meta"
       : typeof window !== "undefined"
-        ? `${window.location.origin}/api/webhooks/${integration.category}/${integration.id}/${org.oid}`
-        : `/api/webhooks/${integration.category}/${integration.id}/${org.oid}`
+        ? `${window.location.origin}/api/webhooks/${integration.id}/${org.oid}`
+        : `/api/webhooks/${integration.id}/${org.oid}`
     : "";
 
   return (
@@ -408,10 +270,10 @@ export default function IntegrationsLayout({
           variant="ghost"
           size="sm"
           className="h-8 gap-1.5 px-2 text-muted-foreground"
-          onClick={() => navigate(backTarget.href)}
+          onClick={() => navigate(catalogHref)}
         >
           <ArrowLeft className="size-3.5" />
-          <span>Back to {backTarget.label}</span>
+          <span>Back to Integrations</span>
         </Button>
       </div>
 
@@ -430,10 +292,10 @@ export default function IntegrationsLayout({
             <Button
               type="button"
               variant="outline"
-              onClick={() => navigate(backTarget.href)}
+              onClick={() => navigate(catalogHref)}
             >
               <ArrowLeft data-icon="inline-start" />
-              Back to {backTarget.label}
+              Back to Integrations
             </Button>
           </EmptyContent>
         </Empty>
@@ -472,15 +334,7 @@ export default function IntegrationsLayout({
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                      <span>
-                        {
-                          INTEGRATION_CATEGORY_SINGULAR_LABELS[
-                            integration.category
-                          ]
-                        }
-                      </span>
-                      <span>·</span>
-                      <span>{categoryLabel}</span>
+                      <span>{getIntegrationCategoryLabel(integration.category)}</span>
                       <span>·</span>
                       <span className="truncate font-mono">{statusText}</span>
                     </div>
@@ -513,7 +367,6 @@ export default function IntegrationsLayout({
             </div>
           </div>
 
-          {/* Connected Instances */}
           {fbOAuthError && (
             <Alert variant="destructive">
               <AlertCircleIcon />
@@ -532,162 +385,87 @@ export default function IntegrationsLayout({
                 </CardDescription>
               </CardHeader>
               <CardContent className="flex flex-col gap-3">
-                {integration.category === "channel"
-                  ? channelList.map((entry) => {
-                      const branchName = formatIntegrationBranchName(
-                        entry.branchId,
-                        branches,
-                      );
-                      return (
-                        <div
-                          key={entry.id}
-                          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3"
-                        >
-                          <div className="flex min-w-0 items-center gap-3">
-                            <Avatar className="size-10 shrink-0 border">
-                              {(entry.logo || entry.config.pictureUrl) && (
-                                <AvatarImage
-                                  src={entry.logo || entry.config.pictureUrl}
-                                  alt={entry.label}
-                                />
-                              )}
-                              <AvatarFallback className="bg-transparent">
-                                <IntegrationLogo
-                                  integration={integration}
-                                  className="size-6 shrink-0"
-                                />
-                              </AvatarFallback>
-                            </Avatar>
+                {connections.map((entry) => {
+                  const branchName = formatIntegrationBranchName(
+                    entry.branchId,
+                    branches,
+                  );
+                  const avatarSrc = entry.logo || entry.config.pictureUrl;
+                  return (
+                    <div
+                      key={entry.id}
+                      className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3"
+                    >
+                      <div className="flex min-w-0 items-center gap-3">
+                        <Avatar className="size-10 shrink-0 border">
+                          {avatarSrc && (
+                            <AvatarImage
+                              src={avatarSrc}
+                              alt={entry.label || integration.name}
+                            />
+                          )}
+                          <AvatarFallback className="bg-transparent">
+                            <IntegrationLogo
+                              integration={integration}
+                              className="size-6 shrink-0"
+                            />
+                          </AvatarFallback>
+                        </Avatar>
 
-                            <div className="flex min-w-0 flex-col gap-1">
-                              <div className="flex flex-wrap items-center gap-2">
-                                <span className="font-medium text-sm">
-                                  {entry.label}
-                                </span>
-                                <Badge variant="outline" className="text-xs">
-                                  {branchName}
-                                </Badge>
-                              </div>
-                              <span className="truncate font-mono text-xs text-muted-foreground">
-                                {entry.identifier}
-                              </span>
-                            </div>
-                          </div>
-
-                          <div className="flex shrink-0 items-center gap-1.5">
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="outline"
-                              onClick={() =>
-                                setEditTarget({ kind: "channel", entry })
-                              }
-                            >
-                              <Pencil data-icon="inline-start" />
-                              Edit
-                            </Button>
-                            {entry.id && (
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant="ghost"
-                                className="text-destructive hover:text-destructive"
-                                onClick={() =>
-                                  entry.id &&
-                                  setDisconnectTarget({
-                                    id: entry.id,
-                                    label: entry.label || integration.name,
-                                  })
-                                }
-                              >
-                                <Trash2 data-icon="inline-start" />
-                                Disconnect
-                              </Button>
+                        <div className="flex min-w-0 flex-col gap-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-sm font-medium">
+                              {entry.label || integration.name}
+                            </span>
+                            <Badge variant="outline" className="text-xs">
+                              {branchName}
+                            </Badge>
+                            {entry.sandbox && (
+                              <Badge variant="outline" className="text-xs">
+                                Sandbox
+                              </Badge>
                             )}
                           </div>
+                          {entry.identifier && (
+                            <span className="truncate font-mono text-xs text-muted-foreground">
+                              {entry.identifier}
+                            </span>
+                          )}
                         </div>
-                      );
-                    })
-                  : providerList.map((entry) => {
-                      const branchName = formatIntegrationBranchName(
-                        entry.branchId,
-                        branches,
-                      );
-                      return (
-                        <div
-                          key={entry.id}
-                          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3"
+                      </div>
+
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => setEditTarget(entry)}
                         >
-                          <div className="flex min-w-0 items-center gap-3">
-                            <Avatar className="size-10 shrink-0 border">
-                              {entry.logo && (
-                                <AvatarImage
-                                  src={entry.logo}
-                                  alt={entry.label || integration.name}
-                                />
-                              )}
-                              <AvatarFallback className="bg-transparent">
-                                <IntegrationLogo
-                                  integration={integration}
-                                  className="size-6 shrink-0"
-                                />
-                              </AvatarFallback>
-                            </Avatar>
-
-                            <div className="flex min-w-0 flex-col gap-1">
-                              <div className="flex flex-wrap items-center gap-2">
-                                <span className="font-medium text-sm">
-                                  {entry.label || integration.name}
-                                </span>
-                                <Badge variant="outline" className="text-xs">
-                                  {branchName}
-                                </Badge>
-                                {entry.sandbox && (
-                                  <Badge variant="outline" className="text-xs">
-                                    Sandbox
-                                  </Badge>
-                                )}
-                              </div>
-                              <span className="truncate font-mono text-xs text-muted-foreground">
-                                {entry.apiKey}
-                              </span>
-                            </div>
-                          </div>
-
-                          <div className="flex shrink-0 items-center gap-1.5">
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="outline"
-                              onClick={() =>
-                                setEditTarget({ kind: "provider", entry })
-                              }
-                            >
-                              <Pencil data-icon="inline-start" />
-                              Edit
-                            </Button>
-                            {entry.id && (
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant="ghost"
-                                className="text-destructive hover:text-destructive"
-                                onClick={() =>
-                                  entry.id &&
-                                  setDisconnectTarget({
-                                    id: entry.id,
-                                    label: entry.label || integration.name,
-                                  })
-                                }
-                              >
-                                <Trash2 data-icon="inline-start" />
-                                Disconnect
-                              </Button>
-                            )}
-                          </div>
-                        </div>
-                      );
-                    })}
+                          <Pencil data-icon="inline-start" />
+                          Edit
+                        </Button>
+                        {entry.id && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            className="text-destructive hover:text-destructive"
+                            onClick={() =>
+                              entry.id &&
+                              setDisconnectTarget({
+                                id: entry.id,
+                                label: entry.label || integration.name,
+                              })
+                            }
+                          >
+                            <Trash2 data-icon="inline-start" />
+                            Disconnect
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
               </CardContent>
             </Card>
           )}
@@ -696,134 +474,6 @@ export default function IntegrationsLayout({
           <Card className="shadow-none">
             <CardContent className="pt-6">{children}</CardContent>
           </Card>
-
-          {/* Configuration Section (Add new connection) */}
-          <div id="integration-configuration" className="scroll-mt-36">
-            {integration.category === "channel" ? (
-              <ChannelConfigForm
-                channel={integration}
-                existing={null}
-                branches={branches}
-                defaultBranchId={String(branch.id)}
-                onSave={handleSaveChannel}
-                onDisconnect={async () => {}}
-              />
-            ) : (
-              <form onSubmit={handleCreateProviderSubmit}>
-                <Card className="shadow-none">
-                  <CardHeader>
-                    <CardTitle className="text-base">
-                      Add {integration.name} Connection
-                    </CardTitle>
-                    <CardDescription>
-                      Save credentials for {org.name} to enable{" "}
-                      {integration.name}.
-                    </CardDescription>
-                  </CardHeader>
-
-                  <CardContent className="flex flex-col gap-4">
-                    {formError && (
-                      <Alert variant="destructive">
-                        <AlertCircleIcon />
-                        <AlertDescription>{formError}</AlertDescription>
-                      </Alert>
-                    )}
-
-                    <div className="grid gap-4 sm:grid-cols-2">
-                      <div className="flex flex-col gap-1.5">
-                        <Label htmlFor="integration-account-label">
-                          Account label (optional)
-                        </Label>
-                        <Input
-                          id="integration-account-label"
-                          className="w-full"
-                          value={providerLabel}
-                          onChange={(e) => setProviderLabel(e.target.value)}
-                          placeholder={`e.g. Main ${integration.name}`}
-                        />
-                      </div>
-
-                      <IntegrationBranchSelect
-                        label="Branch"
-                        value={providerBranchId}
-                        onChange={setProviderBranchId}
-                        branches={branches}
-                      />
-                    </div>
-
-                    <div className="flex flex-col gap-1.5">
-                      <Label htmlFor="integration-api-key">
-                        API Key / Client ID
-                      </Label>
-                      <Input
-                        id="integration-api-key"
-                        className="w-full"
-                        value={apiKey}
-                        onChange={(e) => setApiKey(e.target.value)}
-                        placeholder="Enter key or ID"
-                        required
-                      />
-                    </div>
-
-                    <div className="flex flex-col gap-1.5">
-                      <Label htmlFor="integration-api-secret">
-                        Secret Key
-                      </Label>
-                      <Input
-                        id="integration-api-secret"
-                        type="password"
-                        className="w-full"
-                        value={apiSecret}
-                        onChange={(e) => setApiSecret(e.target.value)}
-                        placeholder="••••••••"
-                      />
-                    </div>
-
-                    <div className="flex flex-col gap-1.5">
-                      <Label htmlFor="integration-extra-value">
-                        Account / Extra ID (optional)
-                      </Label>
-                      <Input
-                        id="integration-extra-value"
-                        className="w-full"
-                        value={extraValue}
-                        onChange={(e) => setExtraValue(e.target.value)}
-                        placeholder="Optional"
-                      />
-                    </div>
-
-                    <div className="flex items-center justify-between gap-4 rounded-lg border p-3.5">
-                      <div className="flex flex-col gap-0.5">
-                        <Label htmlFor="integration-sandbox">
-                          Sandbox / Test mode
-                        </Label>
-                        <span className="text-xs text-muted-foreground">
-                          Use staging credentials before going live.
-                        </span>
-                      </div>
-                      <Switch
-                        id="integration-sandbox"
-                        checked={sandbox}
-                        onCheckedChange={setSandbox}
-                      />
-                    </div>
-                  </CardContent>
-
-                  <CardFooter className="justify-end border-t">
-                    <Button type="submit" disabled={saving}>
-                      {saving && (
-                        <Loader2
-                          data-icon="inline-start"
-                          className="animate-spin"
-                        />
-                      )}
-                      Connect Integration
-                    </Button>
-                  </CardFooter>
-                </Card>
-              </form>
-            )}
-          </div>
 
           {/* Webhook / Callback Endpoint */}
           <Card className="shadow-none">
@@ -853,8 +503,7 @@ export default function IntegrationsLayout({
             onOpenChange={(nextOpen) => {
               if (!nextOpen) setEditTarget(null);
             }}
-            onSaveChannel={handleSaveChannel}
-            onSaveProvider={handleSaveProvider}
+            onSave={handleSaveConnection}
             onRequestDisconnect={(info) => setDisconnectTarget(info)}
           />
 

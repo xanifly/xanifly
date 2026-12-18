@@ -6,9 +6,9 @@ const config: IntegrationConfig = {
   name: "DHL Express",
   description:
     "Global cross-border air express with commercial invoice & customs paperwork.",
-  category: "courier",
   badge: "Popular",
   color: "#f59e0b",
+  category: "shipping",
   order: 70,
   onGetStarted({ scrollToConfig }) {
     scrollToConfig();

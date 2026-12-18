@@ -1,5 +1,6 @@
 import { Users } from "lucide-react";
 import type { AppConfig } from "xanos";
+import { CustomersDocs } from "./docs";
 
 const config: AppConfig = {
   type: "app",
@@ -8,6 +9,7 @@ const config: AppConfig = {
   description: "Customer profiles, loyalty balances, and purchase history.",
   icon: Users,
   color: "#06b6d4",
+  category: "crm",
   audience: "organization",
   businessTypes: [
     "retail_ecommerce",
@@ -26,6 +28,7 @@ const config: AppConfig = {
     "other",
   ],
   order: 50,
+  appdocs: CustomersDocs,
   onUninstall: {
     message:
       "Uninstalling Customers will permanently delete customer profiles, contact notes, and loyalty balances.",

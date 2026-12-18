@@ -6,9 +6,9 @@ const config: IntegrationConfig = {
   name: "Telegram Bot",
   description:
     "Connect a Telegram Bot to provide real-time support, notifications, and order updates.",
-  category: "channel",
   icon: "telegram",
   color: "#26a5e4",
+  category: "messaging",
   order: 80,
   requirements: [
     "Telegram account with access to @BotFather",

@@ -3,23 +3,15 @@ import {
   AlertCircleIcon,
   ArrowLeft,
   ArrowUpRight,
-  Database,
   LayoutGrid,
   Lock,
-  ShieldCheck,
 } from "lucide-react";
 import { navigate, pathname } from "xanix";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { toast } from "@/components/ui/toast";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import {
   Empty,
   EmptyContent,
@@ -28,11 +20,9 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@/components/ui/empty";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Auth } from "@/auth/session";
-import { getBusinessTypeDefinition } from "@/config/businessApps";
 import { useUserBranchWorkspace } from "@/hooks";
-import { getRegisteredApps } from "@/lib/appRegistry";
+import { getAppCategoryLabel, getRegisteredApps } from "@/lib/appRegistry";
 import { orgBranchHref } from "@/lib/utils";
 import {
   AppActionDialogs,
@@ -41,7 +31,6 @@ import {
 import {
   buildOrgAppCatalog,
   getRequiredAppSet,
-  resolveUninstallInfo,
 } from "@/partials/user/settings/appsCatalog";
 import { OrganizationAppModel } from "xanos/db";
 
@@ -119,9 +108,9 @@ export default function AppDetailPage() {
   }
 
   const Icon = item.icon;
+  const AppDocs = item.appdocs;
   const isRequired = requiredSet.has(item.id);
   const isInstalled = isRequired || installedApps.includes(item.id);
-  const uninstallInfo = resolveUninstallInfo(item);
 
   const handleConfirmAction = async () => {
     if (!pendingAction) return;
@@ -228,9 +217,7 @@ export default function AppDetailPage() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-              <span>Business module</span>
-              <span>·</span>
-              <span>{item.permissions.length} permissions</span>
+              <span>{getAppCategoryLabel(item.category)}</span>
               <span>·</span>
               <span>
                 {isRequired
@@ -311,93 +298,13 @@ export default function AppDetailPage() {
         </Alert>
       )}
 
-      <Tabs defaultValue="overview" className="flex flex-col gap-5">
-        <div className="border-b">
-          <TabsList variant="line">
-            <TabsTrigger value="overview" className="px-3">
-              Overview
-            </TabsTrigger>
-            <TabsTrigger value="permissions" className="px-3">
-              Permissions ({item.permissions.length})
-            </TabsTrigger>
-          </TabsList>
-        </div>
-
-        <TabsContent value="overview" className="flex flex-col gap-4">
-          <div className="grid gap-4 md:grid-cols-2">
-            <Card size="sm" className="shadow-none">
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2 text-base">
-                  <ShieldCheck className="size-4 text-muted-foreground" />
-                  Compatible Business Types
-                </CardTitle>
-                <CardDescription>
-                  Organizations that include or support {item.name}.
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="flex flex-wrap gap-1.5">
-                {item.businessTypes && item.businessTypes.length > 0 ? (
-                  item.businessTypes.map((bt) => (
-                    <Badge key={bt} variant="outline">
-                      {getBusinessTypeDefinition(bt)?.label ?? bt}
-                    </Badge>
-                  ))
-                ) : (
-                  <span className="text-sm text-muted-foreground">
-                    Available across all business types.
-                  </span>
-                )}
-              </CardContent>
-            </Card>
-
-            <Card size="sm" className="shadow-none">
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2 text-base">
-                  <Database className="size-4 text-muted-foreground" />
-                  Uninstall Impact
-                </CardTitle>
-                <CardDescription>{uninstallInfo.message}</CardDescription>
-              </CardHeader>
-            </Card>
-          </div>
-        </TabsContent>
-
-        <TabsContent value="permissions">
-          <Card size="sm" className="shadow-none">
-            <CardHeader>
-              <CardTitle className="text-base">Module Permissions</CardTitle>
-              <CardDescription>
-                Granular permissions you can assign per team member after
-                installing {item.name}.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="flex flex-col gap-2.5">
-              {item.permissions.length === 0 ? (
-                <p className="text-sm text-muted-foreground">
-                  Permissions will be available once this module is enabled.
-                </p>
-              ) : (
-                item.permissions.map((permDef) => (
-                  <div
-                    key={permDef.key}
-                    className="flex flex-col gap-0.5 rounded-lg border p-3 sm:flex-row sm:items-center sm:justify-between"
-                  >
-                    <div>
-                      <div className="text-sm font-medium">{permDef.label}</div>
-                      <div className="text-xs text-muted-foreground">
-                        {permDef.description}
-                      </div>
-                    </div>
-                    <Badge variant="secondary" className="w-fit font-mono">
-                      {permDef.key}
-                    </Badge>
-                  </div>
-                ))
-              )}
-            </CardContent>
-          </Card>
-        </TabsContent>
-      </Tabs>
+      {AppDocs && (
+        <Card className="shadow-none">
+          <CardContent className="pt-6">
+            <AppDocs />
+          </CardContent>
+        </Card>
+      )}
 
       <AppActionDialogs
         orgName={org.name}

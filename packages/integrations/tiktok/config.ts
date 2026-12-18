@@ -6,10 +6,10 @@ const config: IntegrationConfig = {
   name: "TikTok Business",
   description:
     "Connect TikTok Business Messaging to engage new shoppers and respond to direct inquiries.",
-  category: "channel",
   badge: "Beta",
   icon: "tiktok",
   color: "#25f4ee",
+  category: "messaging",
   order: 70,
   requirements: [
     "Approved TikTok Business Account in an eligible region",

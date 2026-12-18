@@ -6,9 +6,9 @@ const config: IntegrationConfig = {
   name: "Business Email (SMTP / IMAP)",
   description:
     "Connect your support email address to receive and reply to customer threads centrally.",
-  category: "channel",
   icon: "email",
   color: "#f59e0b",
+  category: "messaging",
   order: 110,
   requirements: [
     "Business support email address (e.g. support@yourstore.com)",

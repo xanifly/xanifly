@@ -1,11 +1,45 @@
 import xanosConfigs from "virtual:xanos-configs";
 import { Layers } from "lucide-react";
 import { getRequiredAppIdsForBusinessType } from "@/config/businessApps";
+import { collectCategoryTabs, formatCategoryLabel } from "@/lib/utils";
 import type {
   AppAudience,
+  AppCategory,
   AppConfig,
   AppIconComponent,
 } from "@/types/app";
+
+export const APP_CATEGORY_LABELS: Record<string, string> = {
+  sales: "Sales",
+  inventory: "Inventory",
+  finance: "Finance",
+  crm: "CRM",
+  hr: "HR",
+  operations: "Operations",
+  analytics: "Analytics",
+  other: "Others",
+};
+
+const APP_CATEGORY_ORDER = [
+  "sales",
+  "inventory",
+  "crm",
+  "finance",
+  "operations",
+  "hr",
+  "analytics",
+  "other",
+] as const;
+
+export function getAppCategoryLabel(category?: AppCategory | null): string {
+  return formatCategoryLabel(category, APP_CATEGORY_LABELS);
+}
+
+export function getAppCategoryTabs(
+  items: readonly { category?: AppCategory | null }[],
+): Array<{ key: string; label: string }> {
+  return collectCategoryTabs(items, APP_CATEGORY_LABELS, APP_CATEGORY_ORDER);
+}
 
 export type RegisteredAppEntry = AppConfig & {
   order: number;
@@ -49,12 +83,14 @@ export function getRegisteredApps(
       description: cfg.description ?? "",
       icon: resolveAppIcon(cfg.icon),
       color: cfg.color,
+      category: cfg.category ?? "other",
       audience: cfg.audience,
       businessTypes: cfg.businessTypes,
       order: cfg.order ?? 100,
       required: cfg.required,
       badge: cfg.badge,
       onUninstall: cfg.onUninstall,
+      appdocs: cfg.appdocs,
       permissions: cfg.permissions ?? [],
       href: `/${entry.slug || cfg.id}`,
     });

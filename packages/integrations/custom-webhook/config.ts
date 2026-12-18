@@ -6,9 +6,9 @@ const config: IntegrationConfig = {
   name: "Custom Channel",
   description:
     "Connect any custom social platform or external messaging system using signed webhooks.",
-  category: "channel",
   icon: "custom_webhook",
   color: "#f97316",
+  category: "webhook",
   order: 120,
   requirements: [
     "Public HTTPS endpoint capable of receiving JSON webhooks",

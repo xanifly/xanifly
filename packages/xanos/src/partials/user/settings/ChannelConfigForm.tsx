@@ -21,16 +21,16 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import type { WorkspaceBranch } from "@/hooks";
-import type { ConnectedChannelConfig } from "@/lib/integrationRegistry";
+import type { ConnectedIntegrationConfig } from "@/lib/integrationRegistry";
 import { IntegrationBranchSelect } from "@/partials/user/settings/IntegrationBranchSelect";
 import type { IntegrationConfig } from "@/types/integration";
 
 type ChannelConfigFormProps = {
   channel: IntegrationConfig;
-  existing: ConnectedChannelConfig | null;
+  existing: ConnectedIntegrationConfig | null;
   branches: WorkspaceBranch[];
   defaultBranchId: string;
-  onSave: (entry: ConnectedChannelConfig) => void | Promise<void>;
+  onSave: (entry: ConnectedIntegrationConfig) => void | Promise<void>;
   onDisconnect: (connectionId: number) => void | Promise<void>;
   onCancelEdit?: () => void;
 };
@@ -155,7 +155,7 @@ export function ChannelConfigForm({
 
         await onSave({
           id: existing?.id,
-          channelId: channel.id,
+          integrationId: channel.id,
           label: parsed.label,
           identifier: callerId.trim()
             ? `${callerId.trim()} · ${parsed.host}`
@@ -178,7 +178,7 @@ export function ChannelConfigForm({
 
         await onSave({
           id: existing?.id,
-          channelId: channel.id,
+          integrationId: channel.id,
           label: parsed.label,
           identifier: parsed.identifier,
           branchId,

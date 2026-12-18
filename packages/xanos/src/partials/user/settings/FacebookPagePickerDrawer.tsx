@@ -17,7 +17,7 @@ import {
 } from "@/components/ui/sheet";
 import { toast } from "@/components/ui/toast";
 import type { WorkspaceBranch } from "@/hooks";
-import type { ConnectedChannelConfig } from "@/lib/integrationRegistry";
+import type { ConnectedIntegrationConfig } from "@/lib/integrationRegistry";
 import { IntegrationBranchSelect } from "@/partials/user/settings/IntegrationBranchSelect";
 
 type OAuthFacebookPage = {
@@ -40,7 +40,7 @@ type FacebookPagePickerDrawerProps = {
   branches: WorkspaceBranch[];
   defaultBranchId: string;
   onClose: () => void;
-  onConnected: (connections: ConnectedChannelConfig[]) => void;
+  onConnected: (connections: ConnectedIntegrationConfig[]) => void;
 };
 
 export function FacebookPagePickerDrawer({
@@ -149,7 +149,7 @@ export function FacebookPagePickerDrawer({
 
       const json = (await res.json()) as {
         ok?: boolean;
-        connections?: ConnectedChannelConfig[];
+        connections?: ConnectedIntegrationConfig[];
         warnings?: string[];
         error?: string;
       };

@@ -1,5 +1,10 @@
 import { extractRelationId } from "xanos";
-import { BranchModel, UserModel } from "xanos/db";
+import {
+  BranchModel,
+  NotificationModel,
+  OrganizationModel,
+  UserModel,
+} from "xanos/db";
 import {
   ProductCategoryModel,
   ProductModel,
@@ -9,6 +14,8 @@ import {
 import {
   InventoryMovementModel,
   InventoryStockModel,
+  StockAuditItemModel,
+  StockAuditModel,
   StockTransferItemModel,
   StockTransferModel,
   type InventoryMovementType,
@@ -16,16 +23,22 @@ import {
 } from "../db";
 import {
   computeStockHealth,
+  generateAuditNumber,
   generateTransferNumber,
+  mapAuditItemRow,
+  mapAuditRow,
   mapBranchOption,
   mapMovementRow,
   mapStockRow,
   mapTransferItemRow,
   mapTransferRow,
+  matchesVariantSearch,
   unwrapMutationRow,
   type BranchOption,
   type InventoryMovementRow,
   type InventoryStockRow,
+  type StockAuditItemRow,
+  type StockAuditRow,
   type StockTransferItemRow,
   type StockTransferRow,
   type StockViewRow,
@@ -394,6 +407,49 @@ export async function adjustVariantStock({
     });
   }
 
+  // Trigger an in-app low/out-of-stock notification when stock crosses below alert point
+  const crossedThreshold = before > nextReorder && after <= nextReorder;
+  const hitZero = before > 0 && after <= 0;
+  if (crossedThreshold || hitZero) {
+    try {
+      const [orgRow, branchRow, prodRow, varRow] = await Promise.all([
+        OrganizationModel.findById(orgId),
+        BranchModel.findById(branchId),
+        ProductModel.findById(productId),
+        ProductVariantModel.findById(variantId),
+      ]);
+      const ownerId = orgRow ? extractRelationId(orgRow.owner) : 0;
+      if (ownerId) {
+        const prodName = String(prodRow?.name ?? `Product #${productId}`);
+        const varTitle =
+          prodRow?.hasVariants && varRow?.title
+            ? ` · ${String(varRow.title)}`
+            : "";
+        const branchName = String(branchRow?.name ?? `Branch #${branchId}`);
+        const oid = orgRow?.oid ? String(orgRow.oid) : "";
+        const bid = branchRow?.bid ? String(branchRow.bid) : "";
+        await NotificationModel.create({
+          data: {
+            user: ownerId,
+            organization: orgId,
+            branch: branchId,
+            type: after <= 0 ? "inventory_out_of_stock" : "inventory_low_stock",
+            channel: "in_app",
+            title:
+              after <= 0
+                ? `Out of stock: ${prodName}${varTitle}`
+                : `Low stock alert: ${prodName}${varTitle}`,
+            message: `${branchName} has ${after} remaining (alert threshold ≤ ${nextReorder}).`,
+            actionUrl: oid && bid ? `/${oid}/${bid}/inventory/stock` : null,
+            metadata: { productId, variantId, branchId, after, nextReorder },
+          },
+        });
+      }
+    } catch {
+      // Best-effort notification: never fail stock adjustments
+    }
+  }
+
   const fresh = stockId ? await InventoryStockModel.findById(stockId) : null;
   return mapStockRow(
     fresh ?? {
@@ -423,21 +479,47 @@ export const EMPTY_PAGINATED_MOVEMENTS: PaginatedMovementsResult = {
   pages: 1,
 };
 
+export type MovementDirectionTab =
+  | "all"
+  | "in"
+  | "out"
+  | "loss"
+  | "adjustment"
+  | "transfers";
+
+export type MovementSortField = "id" | "createdAt" | "quantityChange" | "type";
+
+const DIRECTION_TAB_TYPES: Record<
+  Exclude<MovementDirectionTab, "all">,
+  InventoryMovementType[]
+> = {
+  in: ["stock_in", "opening", "return", "transfer_in"],
+  out: ["sale", "transfer_out"],
+  loss: ["damage", "lost", "expired"],
+  adjustment: ["adjustment"],
+  transfers: ["transfer_in", "transfer_out"],
+};
+
 function buildMovementWhere({
   orgId,
   branchFilter,
   typeFilter,
+  directionTab = "all",
   matchedVariantIds,
 }: {
   orgId: number;
   branchFilter: string;
   typeFilter: string;
+  directionTab?: MovementDirectionTab;
   matchedVariantIds?: number[];
 }): Record<string, any> {
   const andClauses: Record<string, any>[] = [{ organization: orgId }];
 
   if (branchFilter !== "all") {
     andClauses.push({ branch: Number(branchFilter) });
+  }
+  if (directionTab !== "all") {
+    andClauses.push({ type: { in: DIRECTION_TAB_TYPES[directionTab] } });
   }
   if (typeFilter !== "all") {
     andClauses.push({ type: typeFilter });
@@ -458,29 +540,29 @@ export async function fetchPaginatedMovements({
   pageSize,
   branchFilter,
   typeFilter,
+  directionTab = "all",
   searchQuery,
   allVariants,
+  sortField = "id",
+  sortDirection = "desc",
 }: {
   orgId: number;
   page: number;
   pageSize: number;
   branchFilter: string;
   typeFilter: string;
+  directionTab?: MovementDirectionTab;
   searchQuery: string;
   allVariants: readonly TrackedVariantMeta[];
+  sortField?: MovementSortField;
+  sortDirection?: "asc" | "desc";
 }): Promise<PaginatedMovementsResult> {
   if (!orgId) return EMPTY_PAGINATED_MOVEMENTS;
 
-  const needle = searchQuery.trim().toLowerCase();
+  const needle = searchQuery.trim();
   const matchedVariantIds = needle
     ? allVariants
-        .filter(
-          (v) =>
-            v.productName.toLowerCase().includes(needle) ||
-            v.variantTitle.toLowerCase().includes(needle) ||
-            (v.sku ?? "").toLowerCase().includes(needle) ||
-            (v.barcode ?? "").toLowerCase().includes(needle),
-        )
+        .filter((v) => matchesVariantSearch(v, needle))
         .map((v) => v.variantId)
     : undefined;
 
@@ -488,12 +570,13 @@ export async function fetchPaginatedMovements({
     orgId,
     branchFilter,
     typeFilter,
+    directionTab,
     matchedVariantIds,
   });
 
   const paged = await InventoryMovementModel.paginate({
     where,
-    order: { id: "desc" },
+    order: { [sortField]: sortDirection },
     page,
     perpage: pageSize,
   });
@@ -514,6 +597,7 @@ export async function exportMovements({
   format,
   branchFilter,
   typeFilter,
+  directionTab = "all",
   searchQuery,
   allVariants,
 }: {
@@ -522,19 +606,14 @@ export async function exportMovements({
   format: InventoryExportFormat;
   branchFilter: string;
   typeFilter: string;
+  directionTab?: MovementDirectionTab;
   searchQuery: string;
   allVariants: readonly TrackedVariantMeta[];
 }) {
-  const needle = searchQuery.trim().toLowerCase();
+  const needle = searchQuery.trim();
   const matchedVariantIds = needle
     ? allVariants
-        .filter(
-          (v) =>
-            v.productName.toLowerCase().includes(needle) ||
-            v.variantTitle.toLowerCase().includes(needle) ||
-            (v.sku ?? "").toLowerCase().includes(needle) ||
-            (v.barcode ?? "").toLowerCase().includes(needle),
-        )
+        .filter((v) => matchesVariantSearch(v, needle))
         .map((v) => v.variantId)
     : undefined;
 
@@ -542,6 +621,7 @@ export async function exportMovements({
     orgId,
     branchFilter,
     typeFilter,
+    directionTab,
     matchedVariantIds,
   });
   const safeSlug = orgName
@@ -1327,6 +1407,270 @@ export async function cancelStockTransfer({
 
   await StockTransferModel.update({
     where: { id: transfer.id },
+    data: { status: "cancelled" },
+  });
+}
+
+export async function bulkReceiveStock({
+  orgId,
+  branchId,
+  userId,
+  type,
+  reason,
+  items,
+}: {
+  orgId: number;
+  branchId: number;
+  userId: number;
+  type: "stock_in" | "opening" | "return";
+  reason?: string;
+  items: ReadonlyArray<{
+    productId: number;
+    variantId: number;
+    quantity: number;
+    unitCost?: number | null;
+  }>;
+}) {
+  if (items.length === 0) {
+    throw new Error("Add at least one item to receive.");
+  }
+
+  for (const item of items) {
+    await adjustVariantStock({
+      orgId,
+      branchId,
+      productId: item.productId,
+      variantId: item.variantId,
+      userId,
+      mode: "add",
+      type,
+      quantityInput: item.quantity,
+      unitCost: item.unitCost ?? null,
+      reason,
+      referenceType: type === "stock_in" ? "purchase" : "manual",
+    });
+  }
+}
+
+export async function fetchAuditsBundle(orgId: number): Promise<{
+  audits: StockAuditRow[];
+  items: StockAuditItemRow[];
+}> {
+  if (!orgId) return { audits: [], items: [] };
+
+  const [auditsRaw, itemsRaw] = await Promise.all([
+    StockAuditModel.find({
+      where: { organization: orgId },
+      order: { id: "desc" },
+    }),
+    StockAuditItemModel.find({
+      where: { organization: orgId },
+      order: { id: "asc" },
+    }),
+  ]);
+
+  return {
+    audits: auditsRaw.map(mapAuditRow),
+    items: itemsRaw.map(mapAuditItemRow),
+  };
+}
+
+export async function createStockAudit({
+  orgId,
+  branchId,
+  scopeLabel,
+  note,
+  userId,
+  items,
+}: {
+  orgId: number;
+  branchId: number;
+  scopeLabel: string;
+  note?: string;
+  userId: number;
+  items: ReadonlyArray<{
+    productId: number;
+    variantId: number;
+    expectedQty: number;
+    countedQty: number | null;
+    unitCost: number;
+  }>;
+}): Promise<StockAuditRow> {
+  const auditNumber = generateAuditNumber();
+  const created = await StockAuditModel.create({
+    data: {
+      organization: orgId,
+      branch: branchId,
+      auditNumber,
+      scopeLabel: scopeLabel.trim() || "All Items",
+      status: "in_progress",
+      note: note?.trim() || null,
+      createdBy: userId || null,
+    },
+  });
+
+  const row = unwrapMutationRow(created);
+  const auditId = Number(row?.id ?? 0);
+  if (!auditId) {
+    throw new Error("Failed to create stock audit.");
+  }
+
+  for (const item of items) {
+    await StockAuditItemModel.create({
+      data: {
+        organization: orgId,
+        audit: auditId,
+        product: item.productId,
+        variant: item.variantId,
+        expectedQty: item.expectedQty,
+        countedQty: item.countedQty,
+        unitCost: item.unitCost,
+      },
+    });
+  }
+
+  const fresh = await StockAuditModel.findById(auditId);
+  return mapAuditRow(
+    fresh ?? {
+      id: auditId,
+      branch: branchId,
+      auditNumber,
+      scopeLabel,
+      status: "in_progress",
+      note: note ?? null,
+      createdBy: userId,
+    },
+  );
+}
+
+export async function saveStockAuditCounts({
+  orgId,
+  auditId,
+  note,
+  updates,
+  newItems,
+}: {
+  orgId: number;
+  auditId: number;
+  note?: string;
+  updates: ReadonlyArray<{ itemId: number; countedQty: number | null }>;
+  newItems?: ReadonlyArray<{
+    productId: number;
+    variantId: number;
+    expectedQty: number;
+    countedQty: number | null;
+    unitCost: number;
+  }>;
+}) {
+  await StockAuditModel.update({
+    where: { id: auditId },
+    data: { note: note?.trim() || null },
+  });
+
+  for (const upd of updates) {
+    await StockAuditItemModel.update({
+      where: { id: upd.itemId },
+      data: { countedQty: upd.countedQty },
+    });
+  }
+
+  if (newItems && newItems.length > 0) {
+    for (const item of newItems) {
+      await StockAuditItemModel.create({
+        data: {
+          organization: orgId,
+          audit: auditId,
+          product: item.productId,
+          variant: item.variantId,
+          expectedQty: item.expectedQty,
+          countedQty: item.countedQty,
+          unitCost: item.unitCost,
+        },
+      });
+    }
+  }
+}
+
+export async function completeStockAudit({
+  orgId,
+  audit,
+  userId,
+  note,
+  itemsToReconcile,
+}: {
+  orgId: number;
+  audit: StockAuditRow;
+  userId: number;
+  note?: string;
+  itemsToReconcile: ReadonlyArray<{
+    itemId?: number;
+    productId: number;
+    variantId: number;
+    expectedQty: number;
+    countedQty: number;
+    unitCost: number;
+  }>;
+}): Promise<number> {
+  if (audit.status !== "in_progress") {
+    throw new Error("Only in-progress audits can be completed.");
+  }
+
+  let adjustedCount = 0;
+  for (const item of itemsToReconcile) {
+    if (item.itemId) {
+      await StockAuditItemModel.update({
+        where: { id: item.itemId },
+        data: { countedQty: item.countedQty },
+      });
+    } else {
+      await StockAuditItemModel.create({
+        data: {
+          organization: orgId,
+          audit: audit.id,
+          product: item.productId,
+          variant: item.variantId,
+          expectedQty: item.expectedQty,
+          countedQty: item.countedQty,
+          unitCost: item.unitCost,
+        },
+      });
+    }
+
+    const diff = Number((item.countedQty - item.expectedQty).toFixed(3));
+    if (diff !== 0) {
+      await adjustVariantStock({
+        orgId,
+        branchId: audit.branchId,
+        productId: item.productId,
+        variantId: item.variantId,
+        userId,
+        mode: "set",
+        type: "adjustment",
+        quantityInput: item.countedQty,
+        unitCost: item.unitCost,
+        reason: `Stock Audit ${audit.auditNumber}${note?.trim() ? ` · ${note.trim()}` : ""}`,
+        referenceType: "manual",
+        referenceId: audit.id,
+      });
+      adjustedCount += 1;
+    }
+  }
+
+  await StockAuditModel.update({
+    where: { id: audit.id },
+    data: {
+      status: "completed",
+      note: note?.trim() || null,
+      completedAt: new Date(),
+    },
+  });
+
+  return adjustedCount;
+}
+
+export async function cancelStockAudit(auditId: number) {
+  await StockAuditModel.update({
+    where: { id: auditId },
     data: { status: "cancelled" },
   });
 }

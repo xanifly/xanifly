@@ -50,10 +50,8 @@ export function CardSparkline({
       const x = (idx / (usable.length - 1)) * WIDTH;
       let y: number;
       if (!anyNonZero) {
-        // Flat baseline at bottom when there is no recorded activity yet
         y = HEIGHT - PAD_BOTTOM;
       } else if (span === 0) {
-        // Constant non-zero value stays suspended nicely mid-height
         y = PAD_TOP + usableHeight * 0.45;
       } else {
         const normalized = (val - minVal) / span;

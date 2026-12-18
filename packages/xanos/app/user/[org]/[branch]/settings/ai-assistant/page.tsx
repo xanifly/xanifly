@@ -8,6 +8,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { xv } from "xanv";
+import { SectionPageHeader } from "@/components/layout/SectionSidebarLayout";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { toast } from "@/components/ui/toast";
 import { Badge } from "@/components/ui/badge";
@@ -191,18 +192,21 @@ export default function OrganizationAiAssistantSettingsPage() {
 
   return (
     <form onSubmit={handleSave} className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-col gap-0.5">
-          <h2 className="text-lg font-semibold tracking-tight">AI Assistant</h2>
-          <p className="text-sm text-muted-foreground">
+      <SectionPageHeader
+        title="AI Assistant"
+        headingAs="h2"
+        description={
+          <>
             Set up an AI assistant for {org.name} to answer customer messages
             and PBX voice calls.
-          </p>
-        </div>
-        <Badge variant={config.enabled ? "default" : "secondary"}>
-          {config.enabled ? "Active" : "Paused"}
-        </Badge>
-      </div>
+          </>
+        }
+        actions={
+          <Badge variant={config.enabled ? "default" : "secondary"}>
+            {config.enabled ? "Active" : "Paused"}
+          </Badge>
+        }
+      />
 
       {error && (
         <Alert variant="destructive">

@@ -1,9 +1,11 @@
 export { IntegrationLogo } from "./components/brand/IntegrationLogo";
+export * from "./components/layout/SectionSidebarLayout";
 export * from "./components/ui/alert";
 export * from "./components/ui/avatar";
 export * from "./components/ui/badge";
 export * from "./components/ui/button";
 export * from "./components/ui/card";
+export * from "./components/ui/card-sparkline";
 export * from "./components/ui/chart";
 export * from "./components/ui/checkbox";
 export * from "./components/ui/data-table";

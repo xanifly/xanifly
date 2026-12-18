@@ -3,7 +3,9 @@ import {
   Boxes,
   Download,
   Package,
+  PackagePlus,
   Plus,
+  Printer,
   Search,
   SlidersHorizontal,
 } from "lucide-react";
@@ -22,6 +24,7 @@ import {
   EmptyMedia,
   EmptyTitle,
   Input,
+  SectionPageHeader,
   Select,
   SelectContent,
   SelectItem,
@@ -43,10 +46,12 @@ import {
 import {
   formatMoney,
   formatQty,
+  matchesVariantSearch,
   type StockHealthStatus,
   type StockViewRow,
 } from "../../lib/inventoryUtils";
 import { useDebouncedValue } from "../../lib/useDebouncedValue";
+import { BulkReceiveDrawer } from "../../partials/BulkReceiveDrawer";
 import { RowActionsMenu } from "../../partials/RowActionsMenu";
 import { StockAdjustDrawer } from "../../partials/StockAdjustDrawer";
 import { inventoryPermission } from "../../permission";
@@ -62,6 +67,14 @@ const HEALTH_BADGE_MAP: Record<
   low_stock: { label: "Low Stock", variant: "warning" },
   out_of_stock: { label: "Out of Stock", variant: "destructive" },
 };
+
+function escapeHtml(value: unknown): string {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
 
 function escapeCsvCell(value: unknown): string {
   const str = String(value ?? "");
@@ -92,6 +105,7 @@ export default function InventoryPage() {
 
   const [adjustOpen, setAdjustOpen] = useState(false);
   const [adjustVariantId, setAdjustVariantId] = useState<number | null>(null);
+  const [bulkReceiveOpen, setBulkReceiveOpen] = useState(false);
 
   useEffect(() => {
     if (activeBranchId && branchFilter === "all") {
@@ -149,10 +163,7 @@ export default function InventoryPage() {
       }
       if (!needle) return true;
       return (
-        row.productName.toLowerCase().includes(needle) ||
-        row.variantTitle.toLowerCase().includes(needle) ||
-        (row.sku ?? "").toLowerCase().includes(needle) ||
-        (row.barcode ?? "").toLowerCase().includes(needle) ||
+        matchesVariantSearch(row, needle) ||
         (row.binLocation ?? "").toLowerCase().includes(needle)
       );
     });
@@ -233,6 +244,133 @@ export default function InventoryPage() {
       title: `Exported ${filteredRows.length} stock rows to CSV.`,
       type: "success",
     });
+  };
+
+  const lowStockRows = useMemo(
+    () =>
+      allViewRows
+        .filter((r) => r.healthStatus !== "in_stock")
+        .sort((a, b) => a.available - b.available),
+    [allViewRows],
+  );
+
+  const handlePrintRestockSheet = () => {
+    if (lowStockRows.length === 0) {
+      toast.add({
+        title: "All tracked items are well-stocked — nothing to restock.",
+        type: "info",
+      });
+      return;
+    }
+
+    const win = window.open("", "_blank", "width=960,height=720");
+    if (!win) {
+      toast.add({
+        title: "Please allow popups to print the restock sheet.",
+        type: "error",
+      });
+      return;
+    }
+
+    const branchLabel =
+      branchFilter === "all"
+        ? "All Branches"
+        : (meta.branches.find((b) => String(b.id) === branchFilter)?.name ??
+          "Branch");
+    const printedAt = new Date().toLocaleString("en-US", {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+    });
+
+    const totalSuggestedUnits = lowStockRows.reduce(
+      (sum, r) =>
+        sum + Math.max(1, Math.ceil(r.reorderPoint * 2 - r.available)),
+      0,
+    );
+    const estCost = lowStockRows.reduce((sum, r) => {
+      const sug = Math.max(1, Math.ceil(r.reorderPoint * 2 - r.available));
+      return sum + sug * r.costPrice;
+    }, 0);
+
+    const rowsHtml = lowStockRows
+      .map((r, i) => {
+        const suggested = Math.max(
+          1,
+          Math.ceil(r.reorderPoint * 2 - r.available),
+        );
+        const name = r.hasVariants
+          ? `${r.productName} (${r.variantTitle})`
+          : r.productName;
+        const status =
+          r.healthStatus === "out_of_stock" ? "Out of Stock" : "Low Stock";
+        return `<tr>
+          <td>${i + 1}</td>
+          <td><strong>${escapeHtml(name)}</strong><div class="sub">${escapeHtml(r.sku ?? r.barcode ?? "—")}${r.binLocation ? ` · Bin ${escapeHtml(r.binLocation)}` : ""}</div></td>
+          <td>${escapeHtml(r.branchName)}</td>
+          <td class="num">${escapeHtml(formatQty(r.available, r.allowDecimal))} ${escapeHtml(r.unitShortName)}</td>
+          <td class="num">${escapeHtml(formatQty(r.reorderPoint, r.allowDecimal))} ${escapeHtml(r.unitShortName)}</td>
+          <td class="num"><strong>+${suggested} ${escapeHtml(r.unitShortName)}</strong></td>
+          <td class="num">${escapeHtml(formatMoney(suggested * r.costPrice, currency))}</td>
+          <td>${status}</td>
+        </tr>`;
+      })
+      .join("");
+
+    win.document.write(`<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Restock Sheet — ${escapeHtml(workspace?.org.name ?? "Inventory")}</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #111; margin: 28px; font-size: 12px; }
+    .hdr { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 2px solid #111; padding-bottom: 12px; margin-bottom: 16px; }
+    h1 { margin: 0 0 4px; font-size: 18px; }
+    .meta { color: #555; font-size: 12px; }
+    .summary { display: flex; gap: 24px; margin-bottom: 16px; font-size: 12px; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { border-bottom: 1px solid #ddd; padding: 8px 6px; text-align: left; vertical-align: top; }
+    th { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: #444; border-bottom: 1px solid #999; }
+    td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .sub { font-size: 11px; color: #666; margin-top: 2px; font-family: ui-monospace, monospace; }
+    @media print { body { margin: 12mm; } }
+  </style>
+</head>
+<body>
+  <div class="hdr">
+    <div>
+      <h1>Restock Order Sheet</h1>
+      <div class="meta">${escapeHtml(workspace?.org.name ?? "")} · ${escapeHtml(branchLabel)}</div>
+    </div>
+    <div class="meta">Generated ${escapeHtml(printedAt)}</div>
+  </div>
+  <div class="summary">
+    <div><strong>Items to Restock:</strong> ${lowStockRows.length}</div>
+    <div><strong>Suggested Units:</strong> ${totalSuggestedUnits}</div>
+    <div><strong>Est. Restock Cost:</strong> ${escapeHtml(formatMoney(estCost, currency))}</div>
+  </div>
+  <table>
+    <thead>
+      <tr>
+        <th>#</th>
+        <th>Product / SKU</th>
+        <th>Branch</th>
+        <th class="num">Available</th>
+        <th class="num">Reorder At</th>
+        <th class="num">Suggested Order</th>
+        <th class="num">Est. Cost</th>
+        <th>Status</th>
+      </tr>
+    </thead>
+    <tbody>${rowsHtml}</tbody>
+  </table>
+  <script>window.onload = function() { window.print(); };</script>
+</body>
+</html>`);
+    win.document.close();
   };
 
   const columns = useMemo<ColumnDef<StockViewRow>[]>(() => {
@@ -404,38 +542,72 @@ export default function InventoryPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-col gap-0.5">
-          <h1 className="text-lg font-semibold tracking-tight">Stock Levels</h1>
-          <p className="text-sm text-muted-foreground">
+      <SectionPageHeader
+        title="Stock Levels"
+        description={
+          <>
             Monitor live quantities, reorder alerts, and branch valuation for{" "}
             {org.name}.
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            disabled={filteredRows.length === 0}
-            onClick={handleExportCsv}
-          >
-            <Download data-icon="inline-start" />
-            Export CSV
-          </Button>
-          {canAdjust && (
+          </>
+        }
+        actions={
+          <>
             <Button
               type="button"
               size="sm"
-              onClick={() => openAdjustDrawer(null)}
+              variant="outline"
+              responsiveIcon
+              aria-label="Print Restock Sheet"
+              title="Print Restock Sheet"
+              disabled={lowStockRows.length === 0}
+              onClick={handlePrintRestockSheet}
             >
-              <Plus data-icon="inline-start" />
-              Adjust Stock
+              <Printer data-icon="inline-start" />
+              <span className="hidden sm:inline">Restock Sheet</span>
             </Button>
-          )}
-        </div>
-      </div>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              responsiveIcon
+              aria-label="Export CSV"
+              title="Export CSV"
+              disabled={filteredRows.length === 0}
+              onClick={handleExportCsv}
+            >
+              <Download data-icon="inline-start" />
+              <span className="hidden sm:inline">Export CSV</span>
+            </Button>
+            {canAdjust && (
+              <>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  responsiveIcon
+                  aria-label="Bulk Receive"
+                  title="Bulk Receive"
+                  onClick={() => setBulkReceiveOpen(true)}
+                >
+                  <PackagePlus data-icon="inline-start" />
+                  <span className="hidden sm:inline">Bulk Receive</span>
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  responsiveIcon
+                  aria-label="Adjust Stock"
+                  title="Adjust Stock"
+                  onClick={() => openAdjustDrawer(null)}
+                >
+                  <Plus data-icon="inline-start" />
+                  <span className="hidden sm:inline">Adjust Stock</span>
+                </Button>
+              </>
+            )}
+          </>
+        }
+      />
 
       <DataTable
         columns={columns}
@@ -599,6 +771,21 @@ export default function InventoryPage() {
         stocks={stocks}
         initialVariantId={adjustVariantId}
         onOpenChange={setAdjustOpen}
+        onSaved={() => void reloadStocks()}
+      />
+
+      <BulkReceiveDrawer
+        open={bulkReceiveOpen}
+        orgId={org.id}
+        userId={user.id}
+        currency={org.currency}
+        defaultBranchId={
+          branchFilter !== "all" ? Number(branchFilter) : activeBranchId
+        }
+        branches={meta.branches}
+        variants={meta.variants}
+        stocks={stocks}
+        onOpenChange={setBulkReceiveOpen}
         onSaved={() => void reloadStocks()}
       />
     </div>

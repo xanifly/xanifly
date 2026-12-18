@@ -2,6 +2,7 @@ import { extractRelationId } from "xanos";
 import type {
   InventoryMovementType,
   InventoryReferenceType,
+  StockAuditStatus,
   StockTransferStatus,
 } from "../db";
 
@@ -118,6 +119,40 @@ export type StockTransferItemRow = {
   receivedQuantity: number | null;
 };
 
+export type StockAuditRow = {
+  id: number;
+  branchId: number;
+  auditNumber: string;
+  scopeLabel: string;
+  status: StockAuditStatus;
+  note: string | null;
+  completedAt: string | null;
+  createdById: number | null;
+  createdAt: string | null;
+};
+
+export type StockAuditItemRow = {
+  id: number;
+  auditId: number;
+  productId: number;
+  variantId: number;
+  expectedQty: number;
+  countedQty: number | null;
+  unitCost: number;
+};
+
+export const AUDIT_STATUS_META: Record<
+  StockAuditStatus,
+  {
+    label: string;
+    variant: "default" | "secondary" | "success" | "destructive";
+  }
+> = {
+  in_progress: { label: "In Progress", variant: "default" },
+  completed: { label: "Completed", variant: "success" },
+  cancelled: { label: "Cancelled", variant: "destructive" },
+};
+
 export const MOVEMENT_TYPE_META: Record<
   InventoryMovementType,
   {
@@ -207,6 +242,15 @@ export function generateTransferNumber(): string {
   return `TRF-${y}${m}${d}-${rand}`;
 }
 
+export function generateAuditNumber(): string {
+  const now = new Date();
+  const y = String(now.getFullYear()).slice(-2);
+  const m = String(now.getMonth() + 1).padStart(2, "0");
+  const d = String(now.getDate()).padStart(2, "0");
+  const rand = Math.floor(1000 + Math.random() * 9000);
+  return `AUD-${y}${m}${d}-${rand}`;
+}
+
 export function unwrapMutationRow(result: unknown): Record<string, any> | null {
   if (Array.isArray(result)) {
     const first = result[0];
@@ -294,4 +338,55 @@ export function mapTransferItemRow(raw: any): StockTransferItemRow {
         ? Number(raw.receivedQuantity)
         : null,
   };
+}
+
+export function mapAuditRow(raw: any): StockAuditRow {
+  return {
+    id: Number(raw.id),
+    branchId: extractRelationId(raw.branch),
+    auditNumber: String(raw.auditNumber ?? ""),
+    scopeLabel: String(raw.scopeLabel ?? "All Items"),
+    status: raw.status ?? "in_progress",
+    note: raw.note ? String(raw.note) : null,
+    completedAt: raw.completedAt ? String(raw.completedAt) : null,
+    createdById: raw.createdBy ? extractRelationId(raw.createdBy) || null : null,
+    createdAt: raw.createdAt ? String(raw.createdAt) : null,
+  };
+}
+
+export function mapAuditItemRow(raw: any): StockAuditItemRow {
+  return {
+    id: Number(raw.id),
+    auditId: extractRelationId(raw.audit),
+    productId: extractRelationId(raw.product),
+    variantId: extractRelationId(raw.variant),
+    expectedQty: Number(raw.expectedQty ?? 0),
+    countedQty:
+      raw.countedQty !== null && raw.countedQty !== undefined
+        ? Number(raw.countedQty)
+        : null,
+    unitCost: Number(raw.unitCost ?? 0),
+  };
+}
+
+/** Match whitespace-separated tokens across product name, variant title, SKU, barcode, and category. */
+export function matchesVariantSearch(
+  v: Pick<
+    TrackedVariantMeta,
+    "productName" | "variantTitle" | "sku" | "barcode" | "categoryName"
+  >,
+  rawQuery: string,
+): boolean {
+  const tokens = rawQuery.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (tokens.length === 0) return true;
+  const haystack = [
+    v.productName,
+    v.variantTitle,
+    v.sku ?? "",
+    v.barcode ?? "",
+    v.categoryName ?? "",
+  ]
+    .join(" ")
+    .toLowerCase();
+  return tokens.every((tok) => haystack.includes(tok));
 }

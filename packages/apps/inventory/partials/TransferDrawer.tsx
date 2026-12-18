@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircleIcon,
   ArrowRight,
@@ -41,6 +41,7 @@ import {
 import {
   formatDateTime,
   formatQty,
+  matchesVariantSearch,
   TRANSFER_STATUS_META,
   type BranchOption,
   type InventoryStockRow,
@@ -89,6 +90,7 @@ export function TransferDrawer({
   const [lines, setLines] = useState<DraftLine[]>([]);
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const wasOpenRef = useRef(false);
 
   const branchMap = useMemo(
     () => new Map(branches.map((b) => [b.id, b])),
@@ -100,7 +102,10 @@ export function TransferDrawer({
   );
 
   useEffect(() => {
-    if (!open) return;
+    const justOpened = open && !wasOpenRef.current;
+    wasOpenRef.current = open;
+    if (!justOpened) return;
+
     setError(null);
     setItemSearch("");
     if (transfer) {
@@ -135,19 +140,20 @@ export function TransferDrawer({
 
   const availableToAdd = useMemo(() => {
     const used = new Set(lines.map((l) => l.variantId));
-    const needle = itemSearch.trim().toLowerCase();
+    const hasNeedle = itemSearch.trim().length > 0;
     return variants
       .filter((v) => !used.has(v.variantId))
       .filter((v) => {
-        if (!needle) return (sourceStockMap.get(v.variantId) ?? 0) > 0;
-        return (
-          v.productName.toLowerCase().includes(needle) ||
-          v.variantTitle.toLowerCase().includes(needle) ||
-          (v.sku ?? "").toLowerCase().includes(needle) ||
-          (v.barcode ?? "").toLowerCase().includes(needle)
-        );
+        if (!hasNeedle) return (sourceStockMap.get(v.variantId) ?? 0) > 0;
+        return matchesVariantSearch(v, itemSearch);
       })
-      .slice(0, 10);
+      .sort((a, b) => {
+        const aAvail = sourceStockMap.get(a.variantId) ?? 0;
+        const bAvail = sourceStockMap.get(b.variantId) ?? 0;
+        if ((aAvail > 0) !== (bAvail > 0)) return bAvail > 0 ? 1 : -1;
+        return b.productId - a.productId;
+      })
+      .slice(0, 40);
   }, [variants, lines, itemSearch, sourceStockMap]);
 
   const handleCreate = async (dispatchNow: boolean) => {
@@ -275,9 +281,9 @@ export function TransferDrawer({
     >
       <SheetContent
         side="right"
-        className="flex w-full flex-col gap-0 p-0 sm:max-w-xl data-[side=right]:sm:max-w-xl"
+        className="flex w-full flex-col gap-0 p-0 sm:max-w-xl"
       >
-        <SheetHeader className="border-b px-6 py-4">
+        <SheetHeader className="border-b px-4 py-3.5 pr-12 sm:px-6 sm:py-4">
           <div className="flex items-center gap-2 pr-8">
             <SheetTitle>
               {transfer ? transfer.transferNumber : "New Stock Transfer"}
@@ -296,7 +302,7 @@ export function TransferDrawer({
         </SheetHeader>
 
         <ScrollArea className="min-h-0 flex-1">
-          <div className="flex flex-col gap-5 p-6">
+          <div className="flex min-w-0 flex-col gap-5 p-4 sm:p-6">
             {error && (
               <Alert variant="destructive">
                 <AlertCircleIcon />
@@ -444,14 +450,14 @@ export function TransferDrawer({
                 {lines.length > 0 && (
                   <div className="flex flex-col gap-2">
                     <Label>Transfer Items ({lines.length})</Label>
-                    <div className="divide-y rounded-xl border bg-card">
+                    <div className="divide-y border-y">
                       {lines.map((line) => {
                         const v = variantMap.get(line.variantId);
                         const avail = sourceStockMap.get(line.variantId) ?? 0;
                         return (
                           <div
                             key={line.variantId}
-                            className="flex items-center justify-between gap-3 px-3.5 py-2.5"
+                            className="flex items-center justify-between gap-3 py-2.5"
                           >
                             <div className="flex min-w-0 flex-1 flex-col">
                               <span className="truncate text-sm font-medium">
@@ -519,9 +525,9 @@ export function TransferDrawer({
                       className="pl-8"
                     />
                   </div>
-                  <div className="flex max-h-44 flex-col divide-y overflow-y-auto rounded-xl border bg-card">
+                  <div className="flex max-h-56 flex-col divide-y overflow-y-auto border-y">
                     {availableToAdd.length === 0 ? (
-                      <div className="p-4 text-center text-xs text-muted-foreground">
+                      <div className="py-6 text-center text-xs text-muted-foreground">
                         {itemSearch.trim()
                           ? "No matching products found."
                           : "No in-stock items found in source branch. Search to add any tracked item."}
@@ -543,7 +549,7 @@ export function TransferDrawer({
                                 },
                               ])
                             }
-                            className="flex items-center justify-between gap-2 px-3 py-2 text-left transition-colors hover:bg-muted/50"
+                            className="flex items-center justify-between gap-2 py-2.5 text-left transition-colors hover:bg-muted/40"
                           >
                             <div className="flex min-w-0 flex-col">
                               <span className="truncate text-xs font-medium">
@@ -586,7 +592,7 @@ export function TransferDrawer({
           </div>
         </ScrollArea>
 
-        <SheetFooter className="flex-row flex-wrap items-center justify-between gap-2 border-t px-6 py-4">
+        <SheetFooter className="flex-row flex-wrap items-center justify-between gap-2 border-t px-4 py-3.5 sm:px-6 sm:py-4">
           {transfer ? (
             <>
               <div>

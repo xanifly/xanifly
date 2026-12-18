@@ -29,10 +29,15 @@ const buttonVariants = cva(
         "icon-sm": "size-7",
         "icon-lg": "size-9",
       },
+      responsiveIcon: {
+        true: "max-sm:size-8 max-sm:gap-0 max-sm:px-0 max-sm:has-data-[icon=inline-start]:pl-0 max-sm:has-data-[icon=inline-end]:pr-0",
+        false: "",
+      },
     },
     defaultVariants: {
       variant: "default",
       size: "default",
+      responsiveIcon: false,
     },
   }
 )
@@ -41,12 +46,13 @@ function Button({
   className,
   variant = "default",
   size = "default",
+  responsiveIcon = false,
   ...props
 }: ButtonPrimitive.Props & VariantProps<typeof buttonVariants>) {
   return (
     <ButtonPrimitive
       data-slot="button"
-      className={cn(buttonVariants({ variant, size, className }))}
+      className={cn(buttonVariants({ variant, size, responsiveIcon, className }))}
       {...props}
     />
   )

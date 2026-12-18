@@ -137,9 +137,9 @@ export function BrandDrawer({
     >
       <SheetContent
         side="right"
-        className="flex w-full flex-col gap-0 p-0 sm:max-w-md data-[side=right]:sm:max-w-md"
+        className="flex w-full flex-col gap-0 p-0 sm:max-w-md"
       >
-        <SheetHeader className="border-b px-6 py-4">
+        <SheetHeader className="border-b px-4 py-3.5 pr-12 sm:px-6 sm:py-4">
           <SheetTitle>{brand ? "Edit Brand" : "New Brand"}</SheetTitle>
           <SheetDescription>
             Manage manufacturers, labels, and product brands.
@@ -148,7 +148,7 @@ export function BrandDrawer({
 
         <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
           <ScrollArea className="min-h-0 flex-1">
-            <div className="flex flex-col gap-4 p-6">
+            <div className="flex min-w-0 flex-col gap-4 p-4 sm:p-6">
               {error && (
                 <Alert variant="destructive">
                   <AlertCircleIcon />
@@ -237,7 +237,7 @@ export function BrandDrawer({
             </div>
           </ScrollArea>
 
-          <SheetFooter className="flex-row items-center justify-end gap-2 border-t px-6 py-4">
+          <SheetFooter className="flex-row flex-wrap items-center justify-end gap-2 border-t px-4 py-3.5 sm:px-6 sm:py-4">
             <Button
               type="button"
               variant="outline"

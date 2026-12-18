@@ -940,9 +940,9 @@ export function ProductDrawer({
       >
         <SheetContent
           side="right"
-          className="flex w-full flex-col gap-0 p-0 sm:max-w-xl data-[side=right]:sm:max-w-xl"
+          className="flex w-full flex-col gap-0 p-0 sm:max-w-xl"
         >
-          <SheetHeader className="border-b px-6 py-4">
+          <SheetHeader className="border-b px-4 py-3.5 pr-12 sm:px-6 sm:py-4">
             <SheetTitle>
               {view === "variants"
                 ? `Variants${name.trim() ? ` · ${name.trim()}` : ""}`
@@ -965,7 +965,7 @@ export function ProductDrawer({
           <ScrollArea className="min-h-0 flex-1">
             <fieldset
               disabled={readOnly || saving}
-              className="flex flex-col gap-6 p-6"
+              className="flex min-w-0 flex-col gap-5 p-4 sm:gap-6 sm:p-6"
             >
               {error && (
                 <Alert variant="destructive">
@@ -2415,7 +2415,7 @@ export function ProductDrawer({
             </fieldset>
           </ScrollArea>
 
-          <SheetFooter className="flex-row items-center justify-between gap-2 border-t px-6 py-4">
+          <SheetFooter className="flex-row flex-wrap items-center justify-between gap-2 border-t px-4 py-3.5 sm:px-6 sm:py-4">
             {view === "variants" ? (
               <>
                 <Button

@@ -74,6 +74,13 @@ export type DataTablePaginationConfig = {
   pageSizeOptions?: readonly number[];
 };
 
+function getColumnLabel<TData, TValue>(col: Column<TData, TValue>): string {
+  const meta = col.columnDef.meta as DataTableColumnMeta | undefined;
+  if (meta?.label) return meta.label;
+  if (typeof col.columnDef.header === "string") return col.columnDef.header;
+  return col.id;
+}
+
 function getVisiblePages(current: number, total: number): (number | "dots")[] {
   if (total <= 5) {
     return Array.from({ length: total }, (_, i) => i + 1);
@@ -106,8 +113,8 @@ export function DataTablePagination({
   const visiblePages = getVisiblePages(safePage, totalPages);
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 border-t px-4 py-2.5 text-xs text-muted-foreground">
-      <div className="flex items-center gap-3">
+    <div className="flex flex-col justify-between gap-2.5 border-t px-3.5 py-2.5 text-xs text-muted-foreground sm:flex-row sm:items-center sm:px-4">
+      <div className="flex items-center justify-between gap-3 sm:justify-start">
         <span>
           Showing{" "}
           <span className="font-medium text-foreground">
@@ -140,7 +147,7 @@ export function DataTablePagination({
       </div>
 
       {totalPages > 1 && (
-        <div className="flex items-center gap-1">
+        <div className="flex items-center justify-end gap-1">
           <Button
             type="button"
             variant="outline"
@@ -378,9 +385,9 @@ export function DataTable<TData, TValue = unknown>({
     .filter((col) => col.getCanHide());
 
   return (
-    <div className={cn("flex flex-col gap-3", className)}>
+    <div className={cn("flex min-w-0 flex-col gap-3", className)}>
       {(toolbar || (enableColumnVisibility && hideableColumns.length > 0)) && (
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
+        <div className="flex flex-wrap items-end justify-between gap-2.5">
           <div className="min-w-0 flex-1">{toolbar}</div>
 
           {enableColumnVisibility && hideableColumns.length > 0 && (
@@ -391,26 +398,22 @@ export function DataTable<TData, TValue = unknown>({
                     type="button"
                     size="sm"
                     variant="outline"
+                    responsiveIcon
+                    aria-label="Toggle columns"
+                    title="Toggle columns"
                     className="shrink-0 self-end"
                   />
                 }
               >
                 <SlidersHorizontal data-icon="inline-start" />
-                Columns
+                <span className="hidden sm:inline">Columns</span>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-44">
                 <DropdownMenuGroup>
                   <DropdownMenuLabel>Toggle columns</DropdownMenuLabel>
                   <DropdownMenuSeparator />
                   {hideableColumns.map((col) => {
-                    const meta = col.columnDef.meta as
-                      | DataTableColumnMeta
-                      | undefined;
-                    const label =
-                      meta?.label ??
-                      (typeof col.columnDef.header === "string"
-                        ? col.columnDef.header
-                        : col.id);
+                    const label = getColumnLabel(col);
                     return (
                       <DropdownMenuCheckboxItem
                         key={col.id}
@@ -431,7 +434,7 @@ export function DataTable<TData, TValue = unknown>({
       )}
 
       {enableRowSelection && selectedRows.length > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/25 bg-card px-4 py-2.5 shadow-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-primary/25 bg-card px-3.5 py-2.5 shadow-xs sm:px-4">
           <div className="flex items-center gap-2.5">
             <span className="inline-flex h-6 min-w-6 items-center justify-center rounded-md bg-primary/10 px-1.5 font-mono text-xs font-semibold text-primary tabular-nums">
               {selectedRows.length}
@@ -467,7 +470,7 @@ export function DataTable<TData, TValue = unknown>({
           </div>
         )
       ) : (
-        <div className="overflow-hidden rounded-xl border bg-card">
+        <div className="min-w-0 overflow-hidden rounded-xl border bg-card">
           <Table className="[&_th:first-child]:pl-4 [&_td:first-child]:pl-4 [&_th:last-child]:pr-4 [&_td:last-child]:pr-4">
             <TableHeader>
               {table.getHeaderGroups().map((headerGroup) => (
@@ -559,8 +562,8 @@ export function DataTable<TData, TValue = unknown>({
                       })}
                     </TableRow>
                   ))}
-            </TableBody>
-          </Table>
+              </TableBody>
+            </Table>
 
           {!isLoading && pagination && <DataTablePagination {...pagination} />}
         </div>

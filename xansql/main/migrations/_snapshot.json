@@ -3239,5 +3239,227 @@
       "defaultNow": true,
       "onUpdate": true
     }
+  },
+  "inventory_audits": {
+    "id": {
+      "kind": "id",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "primary": true
+    },
+    "organization": {
+      "kind": "one",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "references": {
+        "table": "organizations",
+        "column": "id",
+        "onDelete": "CASCADE",
+        "onUpdate": "CASCADE"
+      }
+    },
+    "branch": {
+      "kind": "one",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "references": {
+        "table": "branches",
+        "column": "id",
+        "onDelete": "CASCADE",
+        "onUpdate": "CASCADE"
+      }
+    },
+    "auditNumber": {
+      "kind": "string",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "length": 60
+    },
+    "scopeLabel": {
+      "kind": "string",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultValue": "All Items",
+      "length": 120
+    },
+    "status": {
+      "kind": "enum",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": true,
+      "defaultValue": "in_progress",
+      "enumValues": [
+        "in_progress",
+        "completed",
+        "cancelled"
+      ]
+    },
+    "note": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 500
+    },
+    "completedAt": {
+      "kind": "date",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false
+    },
+    "createdBy": {
+      "kind": "one",
+      "nullable": true,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "references": {
+        "table": "users",
+        "column": "id",
+        "onDelete": "SET NULL",
+        "onUpdate": "CASCADE"
+      }
+    },
+    "createdAt": {
+      "kind": "date",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultNow": true
+    },
+    "updatedAt": {
+      "kind": "date",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultNow": true,
+      "onUpdate": true
+    }
+  },
+  "inventory_audit_items": {
+    "id": {
+      "kind": "id",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "primary": true
+    },
+    "organization": {
+      "kind": "one",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "references": {
+        "table": "organizations",
+        "column": "id",
+        "onDelete": "CASCADE",
+        "onUpdate": "CASCADE"
+      }
+    },
+    "audit": {
+      "kind": "one",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "references": {
+        "table": "inventory_audits",
+        "column": "id",
+        "onDelete": "CASCADE",
+        "onUpdate": "CASCADE"
+      }
+    },
+    "product": {
+      "kind": "one",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "references": {
+        "table": "products",
+        "column": "id",
+        "onDelete": "CASCADE",
+        "onUpdate": "CASCADE"
+      }
+    },
+    "variant": {
+      "kind": "one",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "references": {
+        "table": "product_variants",
+        "column": "id",
+        "onDelete": "CASCADE",
+        "onUpdate": "CASCADE"
+      }
+    },
+    "expectedQty": {
+      "kind": "number",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultValue": 0,
+      "precision": 14,
+      "scale": 3,
+      "numericMode": "decimal"
+    },
+    "countedQty": {
+      "kind": "number",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "precision": 14,
+      "scale": 3,
+      "numericMode": "decimal"
+    },
+    "unitCost": {
+      "kind": "number",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultValue": 0,
+      "precision": 14,
+      "scale": 2,
+      "numericMode": "decimal"
+    },
+    "createdAt": {
+      "kind": "date",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultNow": true
+    },
+    "updatedAt": {
+      "kind": "date",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultNow": true,
+      "onUpdate": true
+    }
   }
 }

@@ -14,6 +14,7 @@ import {
   EmptyMedia,
   EmptyTitle,
   Input,
+  SectionPageHeader,
   toast,
   type ColumnDef,
   type SortingState,
@@ -227,27 +228,28 @@ export default function ProductBrandsPage() {
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-col gap-0.5">
-          <h1 className="text-lg font-semibold tracking-tight">Brands</h1>
-          <p className="text-sm text-muted-foreground">
-            Manage product brands, labels, and manufacturers.
-          </p>
-        </div>
-        {canCreate && (
-          <Button
-            type="button"
-            size="sm"
-            onClick={() => {
-              setEditing(null);
-              setDrawerOpen(true);
-            }}
-          >
-            <Plus data-icon="inline-start" />
-            Add Brand
-          </Button>
-        )}
-      </div>
+      <SectionPageHeader
+        title="Brands"
+        description="Manage product brands, labels, and manufacturers."
+        actions={
+          canCreate ? (
+            <Button
+              type="button"
+              size="sm"
+              responsiveIcon
+              aria-label="Add Brand"
+              title="Add Brand"
+              onClick={() => {
+                setEditing(null);
+                setDrawerOpen(true);
+              }}
+            >
+              <Plus data-icon="inline-start" />
+              <span className="hidden sm:inline">Add Brand</span>
+            </Button>
+          ) : undefined
+        }
+      />
 
       <DataTable
         columns={columns}

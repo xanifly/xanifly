@@ -11,6 +11,7 @@ import {
 import { navigate } from "xanix";
 import { useSync } from "xansync";
 import { xv } from "xanv";
+import { SectionPageHeader } from "@/components/layout/SectionSidebarLayout";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { toast } from "@/components/ui/toast";
 import { Badge } from "@/components/ui/badge";
@@ -129,21 +130,24 @@ export default function AccountWalletPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-col gap-1">
-          <h1 className="text-2xl font-semibold tracking-tight">
-            Wallet &amp; Billing
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            Manage your prepaid balance, low-balance alerts, and active metered
-            rates.
-          </p>
-        </div>
-        <Button type="button" size="sm" onClick={() => setRechargeOpen(true)}>
-          <CreditCard data-icon="inline-start" />
-          Add Credit
-        </Button>
-      </div>
+      <SectionPageHeader
+        title={<>Wallet &amp; Billing</>}
+        titleClassName="text-2xl font-semibold tracking-tight"
+        description="Manage your prepaid balance, low-balance alerts, and active metered rates."
+        actions={
+          <Button
+            type="button"
+            size="sm"
+            responsiveIcon
+            aria-label="Add Credit"
+            title="Add Credit"
+            onClick={() => setRechargeOpen(true)}
+          >
+            <CreditCard data-icon="inline-start" />
+            <span className="hidden sm:inline">Add Credit</span>
+          </Button>
+        }
+      />
 
       {error && (
         <Alert variant="destructive">

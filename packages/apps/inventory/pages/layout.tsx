@@ -2,13 +2,13 @@ import type { ReactNode } from "react";
 import {
   ArrowLeftRight,
   Boxes,
+  ClipboardCheck,
   History,
   LayoutDashboard,
 } from "lucide-react";
-import { navigate, pathname } from "xanix";
-import { cn, orgBranchHref } from "xanos";
+import { orgBranchHref } from "xanos";
 import { useUserBranchWorkspace } from "xanos/hooks";
-import { Button, ScrollArea } from "xanos/ui";
+import { SectionSidebarLayout, type SectionSidebarGroup } from "xanos/ui";
 
 export default function InventoryLayout({
   children,
@@ -16,31 +16,36 @@ export default function InventoryLayout({
   children: ReactNode;
 }) {
   const workspace = useUserBranchWorkspace();
-  const currentPath = pathname();
 
   if (!workspace) return null;
 
   const { org, branch } = workspace;
   const baseHref = `${orgBranchHref(org.oid, branch.bid)}/inventory`;
 
-  const navGroups = [
+  const navGroups: SectionSidebarGroup[] = [
     {
       label: "Inventory",
       items: [
         {
           label: "Overview",
+          title: "Inventory Overview",
+          description: "Stock flow, alerts & warehouse health",
           href: baseHref,
           icon: LayoutDashboard,
           exact: true,
         },
         {
           label: "Stock Levels",
+          title: "Stock Levels",
+          description: "Quantities & stock status per branch",
           href: `${baseHref}/stock`,
           icon: Boxes,
           exact: false,
         },
         {
           label: "Movements",
+          title: "Stock Movements",
+          description: "Stock in, deductions & audit history",
           href: `${baseHref}/movements`,
           icon: History,
           exact: false,
@@ -52,8 +57,18 @@ export default function InventoryLayout({
       items: [
         {
           label: "Transfers",
+          title: "Branch Transfers",
+          description: "Move inventory between branches",
           href: `${baseHref}/transfers`,
           icon: ArrowLeftRight,
+          exact: false,
+        },
+        {
+          label: "Stock Audits",
+          title: "Stock Audits",
+          description: "Physical counts & stock reconciliation",
+          href: `${baseHref}/audits`,
+          icon: ClipboardCheck,
           exact: false,
         },
       ],
@@ -61,59 +76,13 @@ export default function InventoryLayout({
   ];
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col md:flex-row">
-      <aside className="w-full shrink-0 border-b bg-card md:h-full md:w-60 md:border-r md:border-b-0">
-        <ScrollArea className="w-full md:h-full">
-          <div className="flex flex-col gap-4 px-3 py-3 md:py-4">
-            {navGroups.map((group) => (
-              <div key={group.label} className="flex flex-col gap-1">
-                <div className="hidden px-2.5 pb-1 text-xs font-medium text-muted-foreground/75 md:block">
-                  {group.label}
-                </div>
-                <nav className="flex flex-row gap-1 overflow-x-auto no-scrollbar md:flex-col md:overflow-visible">
-                  {group.items.map((item) => {
-                    const Icon = item.icon;
-                    const active = currentPath.is(item.href, {
-                      exact: item.exact,
-                    });
-                    return (
-                      <Button
-                        key={item.href}
-                        type="button"
-                        variant={active ? "secondary" : "ghost"}
-                        size="sm"
-                        onClick={() => navigate(item.href)}
-                        className={cn(
-                          "shrink-0 justify-start md:w-full",
-                          active
-                            ? "font-medium text-foreground"
-                            : "text-muted-foreground hover:text-foreground",
-                        )}
-                      >
-                        <Icon
-                          data-icon="inline-start"
-                          className={cn(
-                            active
-                              ? "text-foreground"
-                              : "text-muted-foreground/80",
-                          )}
-                        />
-                        {item.label}
-                      </Button>
-                    );
-                  })}
-                </nav>
-              </div>
-            ))}
-          </div>
-        </ScrollArea>
-      </aside>
-
-      <ScrollArea className="min-h-0 min-w-0 flex-1">
-        <div className="p-4 md:p-6">
-          <div className="flex w-full flex-col gap-6">{children}</div>
-        </div>
-      </ScrollArea>
-    </div>
+    <SectionSidebarLayout
+      navGroups={navGroups}
+      drawerTitle="Inventory"
+      drawerDescription="Inventory navigation & tools"
+      defaultTitle="Inventory Overview"
+    >
+      {children}
+    </SectionSidebarLayout>
   );
 }

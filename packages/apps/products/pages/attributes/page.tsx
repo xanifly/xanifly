@@ -21,6 +21,7 @@ import {
   EmptyMedia,
   EmptyTitle,
   Input,
+  SectionPageHeader,
   toast,
   type ColumnDef,
   type SortingState,
@@ -299,28 +300,28 @@ export default function ProductAttributesPage() {
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-col gap-0.5">
-          <h1 className="text-lg font-semibold tracking-tight">Attributes</h1>
-          <p className="text-sm text-muted-foreground">
-            Define reusable variant options like Size, Color, and Material with
-            preset values.
-          </p>
-        </div>
-        {canCreate && (
-          <Button
-            type="button"
-            size="sm"
-            onClick={() => {
-              setEditing(null);
-              setDrawerOpen(true);
-            }}
-          >
-            <Plus data-icon="inline-start" />
-            Add Attribute
-          </Button>
-        )}
-      </div>
+      <SectionPageHeader
+        title="Attributes"
+        description="Define reusable variant options like Size, Color, and Material with preset values."
+        actions={
+          canCreate ? (
+            <Button
+              type="button"
+              size="sm"
+              responsiveIcon
+              aria-label="Add Attribute"
+              title="Add Attribute"
+              onClick={() => {
+                setEditing(null);
+                setDrawerOpen(true);
+              }}
+            >
+              <Plus data-icon="inline-start" />
+              <span className="hidden sm:inline">Add Attribute</span>
+            </Button>
+          ) : undefined
+        }
+      />
 
       <DataTable
         columns={columns}

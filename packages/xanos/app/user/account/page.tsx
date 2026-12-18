@@ -9,6 +9,7 @@ import {
 import { refresh } from "xanix";
 import { useSync } from "xansync";
 import { xv } from "xanv";
+import { SectionPageHeader } from "@/components/layout/SectionSidebarLayout";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { toast } from "@/components/ui/toast";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -232,14 +233,11 @@ export default function AccountProfilePage() {
 
   return (
     <form onSubmit={handleSave} className="flex flex-col gap-6">
-      <div className="flex flex-col gap-1">
-        <h1 className="text-2xl font-semibold tracking-tight">
-          Profile &amp; Account
-        </h1>
-        <p className="text-sm text-muted-foreground">
-          Manage your personal information, avatar, and regional preferences.
-        </p>
-      </div>
+      <SectionPageHeader
+        title={<>Profile &amp; Account</>}
+        titleClassName="text-2xl font-semibold tracking-tight"
+        description="Manage your personal information, avatar, and regional preferences."
+      />
 
       {error && (
         <Alert variant="destructive">

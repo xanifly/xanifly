@@ -1,6 +1,7 @@
 import { ArrowUpRight, LayoutGrid, Plus } from "lucide-react";
 import { navigate, pathname } from "xanix";
 import { useSync } from "xansync";
+import { cn } from "cn";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
   DropdownMenu,
@@ -31,6 +32,8 @@ type UserOrgSwitcherProps = {
   activeOrg: WorkspaceOrg;
   side: "right" | "top";
   onCreateOrg: () => void;
+  triggerClassName?: string;
+  avatarClassName?: string;
 };
 
 type QuickOrgEntry = {
@@ -56,6 +59,8 @@ export function UserOrgSwitcher({
   activeOrg,
   side,
   onCreateOrg,
+  triggerClassName,
+  avatarClassName,
 }: UserOrgSwitcherProps) {
   const currentPath = pathname();
   const { data: orgs, isLoading } = useSync(async (): Promise<QuickOrgEntry[]> => {
@@ -147,11 +152,14 @@ export function UserOrgSwitcher({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        className="flex size-8 cursor-pointer items-center justify-center rounded-full ring-1 ring-border transition hover:ring-foreground/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className={cn(
+          "flex size-8 cursor-pointer items-center justify-center rounded-full ring-1 ring-border transition hover:ring-foreground/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          triggerClassName,
+        )}
         aria-label={`${activeOrg.name} — Switch organization`}
         title={activeOrg.name}
       >
-        <Avatar className="size-8">
+        <Avatar className={cn("size-8", avatarClassName)}>
           {activeOrg.logo && (
             <AvatarImage src={activeOrg.logo} alt={activeOrg.name} />
           )}

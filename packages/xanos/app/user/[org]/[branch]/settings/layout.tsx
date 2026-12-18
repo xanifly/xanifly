@@ -10,8 +10,10 @@ import {
 } from "lucide-react";
 import { cn } from "cn";
 import { navigate, pathname } from "xanix";
-import { Button } from "@/components/ui/button";
-import { ScrollArea } from "@/components/ui/scroll-area";
+import {
+  SectionSidebarLayout,
+  type SectionSidebarItem,
+} from "@/components/layout/SectionSidebarLayout";
 import { useUserBranchWorkspace } from "@/hooks";
 import { integrationsCatalogHref } from "@/lib/integrationRegistry";
 import { orgBranchHref } from "@/lib/utils";
@@ -47,19 +49,15 @@ export default function OrganizationSettingsLayout({
 
   const rawNavGroups: Array<{
     label: string;
-    items: Array<{
-      label: string;
-      href: string;
-      icon: typeof Building2;
-      exact: boolean;
-      ownerOnly: boolean;
-    }>;
+    items: Array<SectionSidebarItem & { ownerOnly: boolean }>;
   }> = [
     {
       label: "General",
       items: [
         {
           label: "General",
+          title: "General Settings",
+          description: "Organization profile & workspace info",
           href: baseHref,
           icon: Building2,
           exact: true,
@@ -67,6 +65,8 @@ export default function OrganizationSettingsLayout({
         },
         {
           label: "Branches",
+          title: "Branches",
+          description: "Manage locations & store branches",
           href: `${baseHref}/branches`,
           icon: GitBranch,
           exact: false,
@@ -74,6 +74,8 @@ export default function OrganizationSettingsLayout({
         },
         {
           label: "Team",
+          title: "Team & Access",
+          description: "Members, invitations & permissions",
           href: `${baseHref}/team`,
           icon: Users,
           exact: false,
@@ -86,6 +88,8 @@ export default function OrganizationSettingsLayout({
       items: [
         {
           label: "Apps",
+          title: "Installed Apps",
+          description: "Enable or configure branch apps",
           href: `${baseHref}/apps`,
           icon: LayoutGrid,
           exact: false,
@@ -93,6 +97,8 @@ export default function OrganizationSettingsLayout({
         },
         {
           label: "Integrations",
+          title: "Integrations",
+          description: "Connected third-party services",
           href: integrationsCatalogHref(org.oid, branch.bid),
           icon: Plug,
           exact: false,
@@ -105,6 +111,8 @@ export default function OrganizationSettingsLayout({
       items: [
         {
           label: "AI Assistant",
+          title: "AI Assistant",
+          description: "Automation & assistant settings",
           href: `${baseHref}/ai-assistant`,
           icon: Bot,
           exact: false,
@@ -117,6 +125,8 @@ export default function OrganizationSettingsLayout({
       items: [
         {
           label: "Activity",
+          title: "Activity Logs",
+          description: "Audit trail of workspace events",
           href: `${baseHref}/activity`,
           icon: Activity,
           exact: false,
@@ -134,68 +144,19 @@ export default function OrganizationSettingsLayout({
     .filter((group) => group.items.length > 0);
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col md:flex-row">
-      {org.isOwner && (
-        <aside className="w-full shrink-0 border-b bg-card md:h-full md:w-60 md:border-r md:border-b-0">
-          <ScrollArea className="w-full md:h-full">
-            <div className="flex flex-col gap-4 px-3 py-3 md:py-4">
-              {navGroups.map((group) => (
-                <div key={group.label} className="flex flex-col gap-1">
-                  <div className="hidden px-2.5 pb-1 text-xs font-medium text-muted-foreground/75 md:block">
-                    {group.label}
-                  </div>
-                  <nav className="flex flex-row gap-1 overflow-x-auto no-scrollbar md:flex-col md:overflow-visible">
-                    {group.items.map((item) => {
-                      const Icon = item.icon;
-                      const active = currentPath.is(item.href, {
-                        exact: item.exact,
-                      });
-                      return (
-                        <Button
-                          key={item.href}
-                          type="button"
-                          variant={active ? "secondary" : "ghost"}
-                          size="sm"
-                          onClick={() => navigate(item.href)}
-                          className={cn(
-                            "shrink-0 justify-start md:w-full",
-                            active
-                              ? "font-medium text-foreground"
-                              : "text-muted-foreground hover:text-foreground",
-                          )}
-                        >
-                          <Icon
-                            data-icon="inline-start"
-                            className={cn(
-                              active
-                                ? "text-foreground"
-                                : "text-muted-foreground/80",
-                            )}
-                          />
-                          {item.label}
-                        </Button>
-                      );
-                    })}
-                  </nav>
-                </div>
-              ))}
-            </div>
-          </ScrollArea>
-        </aside>
+    <SectionSidebarLayout
+      navGroups={navGroups}
+      showSidebar={org.isOwner}
+      drawerTitle="Settings"
+      drawerDescription="Organization & branch settings"
+      defaultTitle="Settings"
+      scrollContainerClassName="p-4 md:p-8"
+      contentClassName={cn(
+        "mx-auto flex w-full flex-col gap-6",
+        org.isOwner ? "max-w-6xl" : "max-w-4xl",
       )}
-
-      <ScrollArea className="min-h-0 min-w-0 flex-1">
-        <div className="p-4 md:p-8">
-          <div
-            className={cn(
-              "mx-auto flex w-full flex-col gap-6",
-              org.isOwner ? "max-w-6xl" : "max-w-4xl",
-            )}
-          >
-            {children}
-          </div>
-        </div>
-      </ScrollArea>
-    </div>
+    >
+      {children}
+    </SectionSidebarLayout>
   );
 }

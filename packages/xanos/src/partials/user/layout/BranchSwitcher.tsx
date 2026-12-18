@@ -80,13 +80,15 @@ export function BranchSwitcher({
             type="button"
             variant="ghost"
             size="sm"
-            className="h-8 gap-1.5 px-2 text-sm font-medium"
+            className="h-8 min-w-0 max-w-full gap-1.5 px-2 text-sm font-medium"
           />
         }
       >
-        <GitBranch className="size-3.5 text-muted-foreground" />
-        <span className="max-w-[160px] truncate">{activeBranch.name}</span>
-        <ChevronsUpDown className="size-3.5 text-muted-foreground" />
+        <GitBranch className="size-3.5 shrink-0 text-muted-foreground" />
+        <span className="max-w-[110px] truncate sm:max-w-[160px]">
+          {activeBranch.name}
+        </span>
+        <ChevronsUpDown className="size-3.5 shrink-0 text-muted-foreground" />
       </DropdownMenuTrigger>
 
       <DropdownMenuContent

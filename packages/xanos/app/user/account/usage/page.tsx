@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { Activity, Cpu, Database } from "lucide-react";
 import { useSync } from "xansync";
+import { SectionPageHeader } from "@/components/layout/SectionSidebarLayout";
 import { Badge } from "@/components/ui/badge";
 import {
   Card,
@@ -84,12 +85,11 @@ export default function AccountUsagePage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-col gap-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Usage</h1>
-        <p className="text-sm text-muted-foreground">
-          Monitor database queries and AI consumption billed every 15 minutes.
-        </p>
-      </div>
+      <SectionPageHeader
+        title="Usage"
+        titleClassName="text-2xl font-semibold tracking-tight"
+        description="Monitor database queries and AI consumption billed every 15 minutes."
+      />
 
       <div className="grid gap-4 sm:grid-cols-3">
         <Card className="shadow-none">

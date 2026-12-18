@@ -107,7 +107,7 @@ export default function UserLayout({
 
   const content = (
       <div className="flex h-dvh w-full flex-col overflow-hidden bg-background text-foreground">
-        <header className="z-30 flex h-[50px] w-full shrink-0 items-center justify-between gap-3 border-b bg-card px-3 md:px-4">
+        <header className="z-30 flex h-14 w-full shrink-0 items-center justify-between gap-3 border-b bg-card px-3.5 md:h-[50px] md:px-4">
           <div className="flex min-w-0 items-center gap-3">
             <button
               type="button"
@@ -183,7 +183,7 @@ export default function UserLayout({
         <div
           className={cn(
             "flex min-h-0 min-w-0 flex-1",
-            showDock ? "pb-[50px] md:pb-0" : "",
+            showDock ? "pb-16 md:pb-0" : "",
           )}
         >
           {inBranch && workspaceLoading && !branchWorkspace && (

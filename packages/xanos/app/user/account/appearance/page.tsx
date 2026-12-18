@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Check, Monitor, Moon, Palette, Sun } from "lucide-react";
 import { cn } from "cn";
 import { ACTIVE_CARD_RING_CLASS } from "@/lib/utils";
+import { SectionPageHeader } from "@/components/layout/SectionSidebarLayout";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -46,12 +47,11 @@ export default function AccountAppearancePage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-col gap-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Appearance</h1>
-        <p className="text-sm text-muted-foreground">
-          Customize how Xanifly looks and feels on this device.
-        </p>
-      </div>
+      <SectionPageHeader
+        title="Appearance"
+        titleClassName="text-2xl font-semibold tracking-tight"
+        description="Customize how Xanifly looks and feels on this device."
+      />
 
       <Card className="shadow-none">
         <CardHeader>

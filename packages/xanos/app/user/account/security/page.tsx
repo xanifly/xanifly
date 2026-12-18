@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { useSync } from "xansync";
 import { xv } from "xanv";
+import { SectionPageHeader } from "@/components/layout/SectionSidebarLayout";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { toast } from "@/components/ui/toast";
 import { Badge } from "@/components/ui/badge";
@@ -128,15 +129,11 @@ export default function AccountSecurityPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-col gap-1">
-        <h1 className="text-2xl font-semibold tracking-tight">
-          Security &amp; Sessions
-        </h1>
-        <p className="text-sm text-muted-foreground">
-          Manage your verification status, account password, and active device
-          sessions.
-        </p>
-      </div>
+      <SectionPageHeader
+        title={<>Security &amp; Sessions</>}
+        titleClassName="text-2xl font-semibold tracking-tight"
+        description="Manage your verification status, account password, and active device sessions."
+      />
 
       {error && (
         <Alert variant="destructive">

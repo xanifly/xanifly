@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { ArrowDownLeft, ArrowUpRight, CreditCard } from "lucide-react";
 import { useSync } from "xansync";
+import { SectionPageHeader } from "@/components/layout/SectionSidebarLayout";
 import { Badge } from "@/components/ui/badge";
 import {
   Card,
@@ -69,13 +70,11 @@ export default function AccountTransactionsPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-col gap-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Transactions</h1>
-        <p className="text-sm text-muted-foreground">
-          Review wallet recharges, starter credits, refunds, and metered
-          deductions.
-        </p>
-      </div>
+      <SectionPageHeader
+        title="Transactions"
+        titleClassName="text-2xl font-semibold tracking-tight"
+        description="Review wallet recharges, starter credits, refunds, and metered deductions."
+      />
 
       <Card className="shadow-none">
       <CardHeader className="flex flex-wrap items-center justify-between gap-3 sm:flex-row">

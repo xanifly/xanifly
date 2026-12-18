@@ -113,14 +113,14 @@ export function NotificationMenu({ userId }: { userId: number }) {
             type="button"
             variant="ghost"
             size="icon"
-            className="relative size-8"
+            className="relative size-10 md:size-8"
             aria-label="Notifications"
           />
         }
       >
-        <Bell className="size-4" />
+        <Bell className="size-5 md:size-4" />
         {unreadCount > 0 && (
-          <span className="absolute top-1.5 right-1.5 size-1.5 rounded-full bg-primary" />
+          <span className="absolute top-2 right-2 size-2 rounded-full bg-primary md:top-1.5 md:right-1.5 md:size-1.5" />
         )}
       </SheetTrigger>
 

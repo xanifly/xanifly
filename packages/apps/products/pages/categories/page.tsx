@@ -14,6 +14,7 @@ import {
   EmptyMedia,
   EmptyTitle,
   Input,
+  SectionPageHeader,
   toast,
   type ColumnDef,
   type SortingState,
@@ -279,27 +280,28 @@ export default function ProductCategoriesPage() {
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-col gap-0.5">
-          <h1 className="text-lg font-semibold tracking-tight">Categories</h1>
-          <p className="text-sm text-muted-foreground">
-            Organize products into categories and nested subcategories.
-          </p>
-        </div>
-        {canCreate && (
-          <Button
-            type="button"
-            size="sm"
-            onClick={() => {
-              setEditing(null);
-              setDrawerOpen(true);
-            }}
-          >
-            <Plus data-icon="inline-start" />
-            Add Category
-          </Button>
-        )}
-      </div>
+      <SectionPageHeader
+        title="Categories"
+        description="Organize products into categories and nested subcategories."
+        actions={
+          canCreate ? (
+            <Button
+              type="button"
+              size="sm"
+              responsiveIcon
+              aria-label="Add Category"
+              title="Add Category"
+              onClick={() => {
+                setEditing(null);
+                setDrawerOpen(true);
+              }}
+            >
+              <Plus data-icon="inline-start" />
+              <span className="hidden sm:inline">Add Category</span>
+            </Button>
+          ) : undefined
+        }
+      />
 
       <DataTable
         columns={columns}

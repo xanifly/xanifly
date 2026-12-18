@@ -11,6 +11,7 @@ import {
   Flame,
   History,
   Package,
+  PackagePlus,
   Plus,
   ShieldAlert,
   SlidersHorizontal,
@@ -33,6 +34,7 @@ import {
   CardContent,
   CardDescription,
   CardHeader,
+  CardSparkline,
   CardTitle,
   CartesianGrid,
   Cell,
@@ -49,6 +51,7 @@ import {
   LabelList,
   Pie,
   PieChart,
+  SectionPageHeader,
   Select,
   SelectContent,
   SelectItem,
@@ -90,13 +93,13 @@ import {
   type StockTransferItemRow,
   type StockTransferRow,
 } from "../lib/inventoryUtils";
-import { CardSparkline } from "../partials/CardSparkline";
 import {
   DateRangeFilter,
   formatDateRangeLabel,
   makeDateRangePreset,
   type DateRangeValue,
 } from "../partials/DateRangeFilter";
+import { BulkReceiveDrawer } from "../partials/BulkReceiveDrawer";
 import { StockAdjustDrawer } from "../partials/StockAdjustDrawer";
 import { TransferDrawer } from "../partials/TransferDrawer";
 import { inventoryPermission } from "../permission";
@@ -197,6 +200,7 @@ export default function InventoryDashboardPage() {
   const [transferOpen, setTransferOpen] = useState(false);
   const [selectedTransfer, setSelectedTransfer] =
     useState<StockTransferRow | null>(null);
+  const [bulkReceiveOpen, setBulkReceiveOpen] = useState(false);
 
   useEffect(() => {
     if (activeBranchId && branchFilter === "all") {
@@ -527,46 +531,23 @@ export default function InventoryDashboardPage() {
   return (
     <div className="flex flex-col gap-6">
       {/* Header + Filters + Quick Actions */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-col gap-0.5">
-          <h1 className="text-lg font-semibold tracking-tight">
-            Inventory Overview
-          </h1>
-          <p className="text-sm text-muted-foreground">
+      <SectionPageHeader
+        title="Inventory Overview"
+        description={
+          <>
             {scopeLabel} · {rangeLabel}
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <Select
-            value={branchFilter}
-            onValueChange={(v) => setBranchFilter(v ?? "all")}
-          >
-            <SelectTrigger size="sm" className="w-40 bg-card">
-              <SelectValue>
-                {branchFilter === "all"
-                  ? "All Branches"
-                  : (branchMap.get(Number(branchFilter))?.name ?? "Branch")}
-              </SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All Branches</SelectItem>
-              {meta.branches.map((b) => (
-                <SelectItem key={b.id} value={String(b.id)}>
-                  {b.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-
-          <DateRangeFilter value={dateRange} onChange={setDateRange} />
-
-          {canAdjust && (
+          </>
+        }
+        actions={
+          canAdjust ? (
             <>
               <Button
                 type="button"
                 size="sm"
                 variant="outline"
+                responsiveIcon
+                aria-label="Report Damage"
+                title="Report Damage"
                 onClick={() => {
                   setAdjustPreset({
                     variantId: null,
@@ -577,11 +558,26 @@ export default function InventoryDashboardPage() {
                 }}
               >
                 <ShieldAlert data-icon="inline-start" />
-                Report Damage
+                <span className="hidden sm:inline">Report Damage</span>
               </Button>
               <Button
                 type="button"
                 size="sm"
+                variant="outline"
+                responsiveIcon
+                aria-label="Bulk Receive"
+                title="Bulk Receive"
+                onClick={() => setBulkReceiveOpen(true)}
+              >
+                <PackagePlus data-icon="inline-start" />
+                <span className="hidden sm:inline">Bulk Receive</span>
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                responsiveIcon
+                aria-label="Stock In"
+                title="Stock In"
                 onClick={() => {
                   setAdjustPreset({
                     variantId: null,
@@ -592,12 +588,35 @@ export default function InventoryDashboardPage() {
                 }}
               >
                 <Plus data-icon="inline-start" />
-                Stock In
+                <span className="hidden sm:inline">Stock In</span>
               </Button>
             </>
-          )}
-        </div>
-      </div>
+          ) : undefined
+        }
+      >
+        <Select
+          value={branchFilter}
+          onValueChange={(v) => setBranchFilter(v ?? "all")}
+        >
+          <SelectTrigger size="sm" className="w-[140px] bg-card sm:w-40">
+            <SelectValue>
+              {branchFilter === "all"
+                ? "All Branches"
+                : (branchMap.get(Number(branchFilter))?.name ?? "Branch")}
+            </SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All Branches</SelectItem>
+            {meta.branches.map((b) => (
+              <SelectItem key={b.id} value={String(b.id)}>
+                {b.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+
+        <DateRangeFilter value={dateRange} onChange={setDateRange} />
+      </SectionPageHeader>
 
       {!isLoading && stocks.length === 0 && meta.variants.length > 0 && (
         <Alert>
@@ -611,25 +630,25 @@ export default function InventoryDashboardPage() {
       )}
 
       {/* Section 1A: 6 Financial Flow Cards (Opening + In - Out +- Adj - Loss = Closing) */}
-      <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6">
-        <Card className="relative gap-2 pb-7">
+      <div className="grid grid-cols-2 gap-3 sm:gap-3.5 lg:grid-cols-3 2xl:grid-cols-6">
+        <Card className="relative gap-1.5 pb-6 [--card-spacing:--spacing(3.5)] sm:gap-2 sm:pb-7 sm:[--card-spacing:--spacing(5)]">
           <CardHeader className="relative z-10 flex flex-row items-center justify-between gap-2 pb-1">
             <CardTitle className="text-xs font-medium text-muted-foreground">
               Opening Stock Value
             </CardTitle>
-            <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-slate-500/10 text-slate-600 dark:text-slate-300">
-              <Package className="size-4" />
+            <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-slate-500/10 text-slate-600 dark:text-slate-300 sm:size-8">
+              <Package className="size-3.5 sm:size-4" />
             </span>
           </CardHeader>
           <CardContent className="relative z-10">
             {isLoading ? (
-              <Skeleton className="h-7 w-24" />
+              <Skeleton className="h-6 w-20 sm:h-7 sm:w-24" />
             ) : (
-              <div className="font-mono text-xl font-semibold">
+              <div className="font-mono text-base font-semibold tracking-tight sm:text-xl">
                 {formatMoney(openingStockValue, currency)}
               </div>
             )}
-            <p className="mt-1 text-xs text-muted-foreground">
+            <p className="mt-1 text-[11px] leading-snug text-muted-foreground sm:text-xs">
               At start of selected range
             </p>
           </CardContent>
@@ -641,24 +660,24 @@ export default function InventoryDashboardPage() {
           )}
         </Card>
 
-        <Card className="relative gap-2 pb-7">
+        <Card className="relative gap-1.5 pb-6 [--card-spacing:--spacing(3.5)] sm:gap-2 sm:pb-7 sm:[--card-spacing:--spacing(5)]">
           <CardHeader className="relative z-10 flex flex-row items-center justify-between gap-2 pb-1">
             <CardTitle className="text-xs font-medium text-muted-foreground">
               Stock In Value
             </CardTitle>
-            <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-emerald-500/12 text-emerald-600 dark:text-emerald-400">
-              <ArrowDown className="size-4" />
+            <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 sm:size-8">
+              <ArrowDown className="size-3.5 sm:size-4" />
             </span>
           </CardHeader>
           <CardContent className="relative z-10">
             {isLoading ? (
-              <Skeleton className="h-7 w-24" />
+              <Skeleton className="h-6 w-20 sm:h-7 sm:w-24" />
             ) : (
-              <div className="font-mono text-xl font-semibold">
+              <div className="font-mono text-base font-semibold tracking-tight sm:text-xl">
                 {formatMoney(movementStats.stockInValue, currency)}
               </div>
             )}
-            <p className="mt-1 text-xs text-muted-foreground">
+            <p className="mt-1 text-[11px] leading-snug text-muted-foreground sm:text-xs">
               {movementStats.stockInCount} in-movement
               {movementStats.stockInCount === 1 ? "" : "s"} (+
               {formatQty(movementStats.stockInQty, true)})
@@ -672,24 +691,24 @@ export default function InventoryDashboardPage() {
           )}
         </Card>
 
-        <Card className="relative gap-2 pb-7">
+        <Card className="relative gap-1.5 pb-6 [--card-spacing:--spacing(3.5)] sm:gap-2 sm:pb-7 sm:[--card-spacing:--spacing(5)]">
           <CardHeader className="relative z-10 flex flex-row items-center justify-between gap-2 pb-1">
             <CardTitle className="text-xs font-medium text-muted-foreground">
               Stock Out Value
             </CardTitle>
-            <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-rose-500/12 text-rose-600 dark:text-rose-400">
-              <ArrowUp className="size-4" />
+            <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-rose-500/12 text-rose-600 dark:text-rose-400 sm:size-8">
+              <ArrowUp className="size-3.5 sm:size-4" />
             </span>
           </CardHeader>
           <CardContent className="relative z-10">
             {isLoading ? (
-              <Skeleton className="h-7 w-24" />
+              <Skeleton className="h-6 w-20 sm:h-7 sm:w-24" />
             ) : (
-              <div className="font-mono text-xl font-semibold">
+              <div className="font-mono text-base font-semibold tracking-tight sm:text-xl">
                 {formatMoney(movementStats.stockOutValue, currency)}
               </div>
             )}
-            <p className="mt-1 text-xs text-muted-foreground">
+            <p className="mt-1 text-[11px] leading-snug text-muted-foreground sm:text-xs">
               {movementStats.stockOutCount} out-movement
               {movementStats.stockOutCount === 1 ? "" : "s"} (−
               {formatQty(movementStats.stockOutQty, true)})
@@ -703,24 +722,24 @@ export default function InventoryDashboardPage() {
           )}
         </Card>
 
-        <Card className="relative gap-2 pb-7">
+        <Card className="relative gap-1.5 pb-6 [--card-spacing:--spacing(3.5)] sm:gap-2 sm:pb-7 sm:[--card-spacing:--spacing(5)]">
           <CardHeader className="relative z-10 flex flex-row items-center justify-between gap-2 pb-1">
             <CardTitle className="text-xs font-medium text-muted-foreground">
               Closing Stock Value
             </CardTitle>
-            <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-violet-500/12 text-violet-600 dark:text-violet-400">
-              <Warehouse className="size-4" />
+            <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-violet-500/12 text-violet-600 dark:text-violet-400 sm:size-8">
+              <Warehouse className="size-3.5 sm:size-4" />
             </span>
           </CardHeader>
           <CardContent className="relative z-10">
             {isLoading ? (
-              <Skeleton className="h-7 w-24" />
+              <Skeleton className="h-6 w-20 sm:h-7 sm:w-24" />
             ) : (
-              <div className="font-mono text-xl font-semibold">
+              <div className="font-mono text-base font-semibold tracking-tight sm:text-xl">
                 {formatMoney(closingStockValue, currency)}
               </div>
             )}
-            <p className="mt-1 text-xs text-muted-foreground">
+            <p className="mt-1 text-[11px] leading-snug text-muted-foreground sm:text-xs">
               Retail {formatMoney(stockStats.totalRetailValue, currency)} ·{" "}
               {stockStats.marginPct}% margin
             </p>
@@ -733,25 +752,25 @@ export default function InventoryDashboardPage() {
           )}
         </Card>
 
-        <Card className="relative gap-2 pb-7">
+        <Card className="relative gap-1.5 pb-6 [--card-spacing:--spacing(3.5)] sm:gap-2 sm:pb-7 sm:[--card-spacing:--spacing(5)]">
           <CardHeader className="relative z-10 flex flex-row items-center justify-between gap-2 pb-1">
             <CardTitle className="text-xs font-medium text-muted-foreground">
               Adjustment Value
             </CardTitle>
-            <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-amber-500/12 text-amber-600 dark:text-amber-400">
-              <SlidersHorizontal className="size-4" />
+            <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-amber-500/12 text-amber-600 dark:text-amber-400 sm:size-8">
+              <SlidersHorizontal className="size-3.5 sm:size-4" />
             </span>
           </CardHeader>
           <CardContent className="relative z-10">
             {isLoading ? (
-              <Skeleton className="h-7 w-24" />
+              <Skeleton className="h-6 w-20 sm:h-7 sm:w-24" />
             ) : (
-              <div className="font-mono text-xl font-semibold">
+              <div className="font-mono text-base font-semibold tracking-tight sm:text-xl">
                 {movementStats.adjustmentValue < 0 ? "−" : ""}
                 {formatMoney(Math.abs(movementStats.adjustmentValue), currency)}
               </div>
             )}
-            <p className="mt-1 text-xs text-muted-foreground">
+            <p className="mt-1 text-[11px] leading-snug text-muted-foreground sm:text-xs">
               {movementStats.adjustmentCount} manual adjustment
               {movementStats.adjustmentCount === 1 ? "" : "s"}
             </p>
@@ -764,30 +783,30 @@ export default function InventoryDashboardPage() {
           )}
         </Card>
 
-        <Card className="relative gap-2 pb-7">
+        <Card className="relative gap-1.5 pb-6 [--card-spacing:--spacing(3.5)] sm:gap-2 sm:pb-7 sm:[--card-spacing:--spacing(5)]">
           <CardHeader className="relative z-10 flex flex-row items-center justify-between gap-2 pb-1">
             <CardTitle className="text-xs font-medium text-muted-foreground">
               Damage / Lost Value
             </CardTitle>
-            <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-orange-500/12 text-orange-600 dark:text-orange-400">
-              <Flame className="size-4" />
+            <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-orange-500/12 text-orange-600 dark:text-orange-400 sm:size-8">
+              <Flame className="size-3.5 sm:size-4" />
             </span>
           </CardHeader>
           <CardContent className="relative z-10">
             {isLoading ? (
-              <Skeleton className="h-7 w-24" />
+              <Skeleton className="h-6 w-20 sm:h-7 sm:w-24" />
             ) : (
               <div
                 className={
                   movementStats.damageLoss > 0
-                    ? "font-mono text-xl font-semibold text-destructive"
-                    : "font-mono text-xl font-semibold"
+                    ? "font-mono text-base font-semibold tracking-tight text-destructive sm:text-xl"
+                    : "font-mono text-base font-semibold tracking-tight sm:text-xl"
                 }
               >
                 {formatMoney(movementStats.damageLoss, currency)}
               </div>
             )}
-            <p className="mt-1 text-xs text-muted-foreground">
+            <p className="mt-1 text-[11px] leading-snug text-muted-foreground sm:text-xs">
               {movementStats.damageCount} write-off entr
               {movementStats.damageCount === 1 ? "y" : "ies"} (−
               {formatQty(movementStats.damagedQty, true)})
@@ -803,7 +822,7 @@ export default function InventoryDashboardPage() {
       </div>
 
       {/* Section 1B: 4 Operational & Risk Alert Cards (Click to Inspect) */}
-      <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-3.5 lg:grid-cols-4">
         <Card
           role="button"
           tabIndex={0}
@@ -814,25 +833,25 @@ export default function InventoryDashboardPage() {
               jumpToTab("alerts");
             }
           }}
-          className="cursor-pointer gap-2 transition-colors hover:ring-foreground/15"
+          className="cursor-pointer gap-1.5 [--card-spacing:--spacing(3.5)] transition-colors hover:ring-foreground/15 sm:gap-2 sm:[--card-spacing:--spacing(5)]"
         >
           <CardHeader className="flex flex-row items-center justify-between gap-2 pb-1">
             <CardTitle className="text-xs font-medium text-muted-foreground">
               Low Stock Products
             </CardTitle>
-            <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-amber-500/12 text-amber-600 dark:text-amber-400">
-              <AlertTriangle className="size-4" />
+            <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-amber-500/12 text-amber-600 dark:text-amber-400 sm:size-8">
+              <AlertTriangle className="size-3.5 sm:size-4" />
             </span>
           </CardHeader>
           <CardContent>
             {isLoading ? (
-              <Skeleton className="h-7 w-14" />
+              <Skeleton className="h-6 w-12 sm:h-7 sm:w-14" />
             ) : (
-              <div className="font-mono text-2xl font-semibold">
+              <div className="font-mono text-xl font-semibold sm:text-2xl">
                 {stockStats.lowStockCount}
               </div>
             )}
-            <p className="mt-1 text-xs text-muted-foreground">
+            <p className="mt-1 text-[11px] leading-snug text-muted-foreground sm:text-xs">
               At or below alert quantity
             </p>
           </CardContent>
@@ -848,25 +867,25 @@ export default function InventoryDashboardPage() {
               jumpToTab("alerts");
             }
           }}
-          className="cursor-pointer gap-2 transition-colors hover:ring-foreground/15"
+          className="cursor-pointer gap-1.5 [--card-spacing:--spacing(3.5)] transition-colors hover:ring-foreground/15 sm:gap-2 sm:[--card-spacing:--spacing(5)]"
         >
           <CardHeader className="flex flex-row items-center justify-between gap-2 pb-1">
             <CardTitle className="text-xs font-medium text-muted-foreground">
               Stockout Risk
             </CardTitle>
-            <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-rose-500/12 text-rose-600 dark:text-rose-400">
-              <ShieldAlert className="size-4" />
+            <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-rose-500/12 text-rose-600 dark:text-rose-400 sm:size-8">
+              <ShieldAlert className="size-3.5 sm:size-4" />
             </span>
           </CardHeader>
           <CardContent>
             {isLoading ? (
-              <Skeleton className="h-7 w-14" />
+              <Skeleton className="h-6 w-12 sm:h-7 sm:w-14" />
             ) : (
-              <div className="font-mono text-2xl font-semibold">
+              <div className="font-mono text-xl font-semibold sm:text-2xl">
                 {stockoutRiskCount}
               </div>
             )}
-            <p className="mt-1 text-xs text-muted-foreground">
+            <p className="mt-1 text-[11px] leading-snug text-muted-foreground sm:text-xs">
               Out of stock ({stockStats.outOfStockCount}) or selling fast
             </p>
           </CardContent>
@@ -890,25 +909,25 @@ export default function InventoryDashboardPage() {
               );
             }
           }}
-          className="cursor-pointer gap-2 transition-colors hover:ring-foreground/15"
+          className="cursor-pointer gap-1.5 [--card-spacing:--spacing(3.5)] transition-colors hover:ring-foreground/15 sm:gap-2 sm:[--card-spacing:--spacing(5)]"
         >
           <CardHeader className="flex flex-row items-center justify-between gap-2 pb-1">
             <CardTitle className="text-xs font-medium text-muted-foreground">
               Fast Moving SKUs
             </CardTitle>
-            <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-emerald-500/12 text-emerald-600 dark:text-emerald-400">
-              <TrendingUp className="size-4" />
+            <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 sm:size-8">
+              <TrendingUp className="size-3.5 sm:size-4" />
             </span>
           </CardHeader>
           <CardContent>
             {isLoading ? (
-              <Skeleton className="h-7 w-14" />
+              <Skeleton className="h-6 w-12 sm:h-7 sm:w-14" />
             ) : (
-              <div className="font-mono text-2xl font-semibold">
+              <div className="font-mono text-xl font-semibold sm:text-2xl">
                 {movementStats.fastMovingVariantIds.length}
               </div>
             )}
-            <p className="mt-1 text-xs text-muted-foreground">
+            <p className="mt-1 text-[11px] leading-snug text-muted-foreground sm:text-xs">
               10+ units out in range · {stockStats.inTransitCount} transfers
               active
             </p>
@@ -931,25 +950,25 @@ export default function InventoryDashboardPage() {
               );
             }
           }}
-          className="cursor-pointer gap-2 transition-colors hover:ring-foreground/15"
+          className="cursor-pointer gap-1.5 [--card-spacing:--spacing(3.5)] transition-colors hover:ring-foreground/15 sm:gap-2 sm:[--card-spacing:--spacing(5)]"
         >
           <CardHeader className="flex flex-row items-center justify-between gap-2 pb-1">
             <CardTitle className="text-xs font-medium text-muted-foreground">
               High Adjustment Alerts
             </CardTitle>
-            <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-purple-500/12 text-purple-600 dark:text-purple-400">
-              <Zap className="size-4" />
+            <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-purple-500/12 text-purple-600 dark:text-purple-400 sm:size-8">
+              <Zap className="size-3.5 sm:size-4" />
             </span>
           </CardHeader>
           <CardContent>
             {isLoading ? (
-              <Skeleton className="h-7 w-14" />
+              <Skeleton className="h-6 w-12 sm:h-7 sm:w-14" />
             ) : (
-              <div className="font-mono text-2xl font-semibold">
+              <div className="font-mono text-xl font-semibold sm:text-2xl">
                 {movementStats.highAdjustmentVariantIds.length}
               </div>
             )}
-            <p className="mt-1 text-xs text-muted-foreground">
+            <p className="mt-1 text-[11px] leading-snug text-muted-foreground sm:text-xs">
               3+ manual adjustments or write-offs in range
             </p>
           </CardContent>
@@ -1186,10 +1205,11 @@ export default function InventoryDashboardPage() {
 
       {/* Section 3: Clean Single Tabbed Action Table */}
       <Card ref={tableSectionRef} className="gap-0 pb-0">
-        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 border-b pb-3">
+        <CardHeader className="flex flex-col items-stretch justify-between gap-2.5 border-b pb-3 sm:flex-row sm:items-center">
           <Tabs
             value={activityTab}
             onValueChange={(v) => setActivityTab(v as ActivityTab)}
+            className="min-w-0 flex-1"
           >
             <TabsList variant="line">
               <TabsTrigger value="recent" className="px-3">
@@ -1217,7 +1237,7 @@ export default function InventoryDashboardPage() {
             type="button"
             size="sm"
             variant="ghost"
-            className="h-7 gap-1 px-2 text-xs text-muted-foreground"
+            className="h-7 shrink-0 self-end gap-1 px-2 text-xs text-muted-foreground sm:self-auto"
             onClick={() => navigate(tabMoreHref)}
           >
             {tabMoreLabel}
@@ -1696,6 +1716,19 @@ export default function InventoryDashboardPage() {
         }
         canTransfer={canTransfer}
         onOpenChange={setTransferOpen}
+        onSaved={reloadAll}
+      />
+
+      <BulkReceiveDrawer
+        open={bulkReceiveOpen}
+        orgId={orgId}
+        userId={user.id}
+        currency={currency}
+        defaultBranchId={selectedBranchId ?? activeBranchId}
+        branches={meta.branches}
+        variants={meta.variants}
+        stocks={stocks}
+        onOpenChange={setBulkReceiveOpen}
         onSaved={reloadAll}
       />
     </div>

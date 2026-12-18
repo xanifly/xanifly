@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { useSync } from "xansync";
 import { xv } from "xanv";
+import { SectionPageHeader } from "@/components/layout/SectionSidebarLayout";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { toast } from "@/components/ui/toast";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -671,21 +672,24 @@ export default function OrganizationTeamSettingsPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-col gap-0.5">
-          <h2 className="text-lg font-semibold tracking-tight">
-            Team &amp; Access Control
-          </h2>
-          <p className="text-sm text-muted-foreground">
-            Manage members, assign branches, and set granular app permissions.
-          </p>
-        </div>
-
-        <Button type="button" size="sm" onClick={openInviteDialog}>
-          <UserPlus data-icon="inline-start" />
-          Invite Member
-        </Button>
-      </div>
+      <SectionPageHeader
+        title={<>Team &amp; Access Control</>}
+        headingAs="h2"
+        description="Manage members, assign branches, and set granular app permissions."
+        actions={
+          <Button
+            type="button"
+            size="sm"
+            responsiveIcon
+            aria-label="Invite Member"
+            title="Invite Member"
+            onClick={openInviteDialog}
+          >
+            <UserPlus data-icon="inline-start" />
+            <span className="hidden sm:inline">Invite Member</span>
+          </Button>
+        }
+      />
 
       {error && (
         <Alert variant="destructive">
@@ -1022,9 +1026,9 @@ export default function OrganizationTeamSettingsPage() {
       >
         <SheetContent
           side="right"
-          className="w-full p-0 data-[side=right]:sm:max-w-2xl"
+          className="w-full p-0 sm:max-w-2xl"
         >
-          <SheetHeader className="border-b px-6 py-4">
+          <SheetHeader className="border-b px-4 py-3.5 pr-12 sm:px-6 sm:py-4">
             <SheetTitle>Invite Team Member</SheetTitle>
             <SheetDescription>
               Send an email or phone invitation with branch access and app
@@ -1037,7 +1041,7 @@ export default function OrganizationTeamSettingsPage() {
             className="flex min-h-0 flex-1 flex-col"
           >
             <ScrollArea className="min-h-0 flex-1">
-              <div className="flex flex-col gap-5 p-6">
+              <div className="flex min-w-0 flex-col gap-5 p-4 sm:p-6">
                 {sheetError && (
                   <Alert variant="destructive">
                     <AlertCircleIcon />
@@ -1092,7 +1096,7 @@ export default function OrganizationTeamSettingsPage() {
               </div>
             </ScrollArea>
 
-            <SheetFooter className="flex-row justify-end gap-2 border-t px-6 py-4">
+            <SheetFooter className="flex-row flex-wrap justify-end gap-2 border-t px-4 py-3.5 sm:px-6 sm:py-4">
               <Button
                 type="button"
                 variant="outline"
@@ -1121,9 +1125,9 @@ export default function OrganizationTeamSettingsPage() {
       >
         <SheetContent
           side="right"
-          className="w-full p-0 data-[side=right]:sm:max-w-2xl"
+          className="w-full p-0 sm:max-w-2xl"
         >
-          <SheetHeader className="border-b px-6 py-4">
+          <SheetHeader className="border-b px-4 py-3.5 pr-12 sm:px-6 sm:py-4">
             <SheetTitle>Edit Member Access</SheetTitle>
             <SheetDescription>
               Update branch assignment, status, and permissions for{" "}
@@ -1136,7 +1140,7 @@ export default function OrganizationTeamSettingsPage() {
             className="flex min-h-0 flex-1 flex-col"
           >
             <ScrollArea className="min-h-0 flex-1">
-              <div className="flex flex-col gap-5 p-6">
+              <div className="flex min-w-0 flex-col gap-5 p-4 sm:p-6">
                 {sheetError && (
                   <Alert variant="destructive">
                     <AlertCircleIcon />
@@ -1194,7 +1198,7 @@ export default function OrganizationTeamSettingsPage() {
               </div>
             </ScrollArea>
 
-            <SheetFooter className="flex-row justify-end gap-2 border-t px-6 py-4">
+            <SheetFooter className="flex-row flex-wrap justify-end gap-2 border-t px-4 py-3.5 sm:px-6 sm:py-4">
               <Button
                 type="button"
                 variant="outline"

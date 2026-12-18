@@ -21,6 +21,7 @@ import {
   EmptyMedia,
   EmptyTitle,
   Input,
+  SectionPageHeader,
   toast,
   type ColumnDef,
   type SortingState,
@@ -261,27 +262,28 @@ export default function ProductUnitsPage() {
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-col gap-0.5">
-          <h1 className="text-lg font-semibold tracking-tight">Units</h1>
-          <p className="text-sm text-muted-foreground">
-            Manage measurement units such as pcs, kg, box, and liter.
-          </p>
-        </div>
-        {canCreate && (
-          <Button
-            type="button"
-            size="sm"
-            onClick={() => {
-              setEditing(null);
-              setDrawerOpen(true);
-            }}
-          >
-            <Plus data-icon="inline-start" />
-            Add Unit
-          </Button>
-        )}
-      </div>
+      <SectionPageHeader
+        title="Units"
+        description="Manage measurement units such as pcs, kg, box, and liter."
+        actions={
+          canCreate ? (
+            <Button
+              type="button"
+              size="sm"
+              responsiveIcon
+              aria-label="Add Unit"
+              title="Add Unit"
+              onClick={() => {
+                setEditing(null);
+                setDrawerOpen(true);
+              }}
+            >
+              <Plus data-icon="inline-start" />
+              <span className="hidden sm:inline">Add Unit</span>
+            </Button>
+          ) : undefined
+        }
+      />
 
       <DataTable
         columns={columns}

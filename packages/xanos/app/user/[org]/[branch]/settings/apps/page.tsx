@@ -6,6 +6,7 @@ import {
   Search,
 } from "lucide-react";
 import { navigate } from "xanix";
+import { SectionPageHeader } from "@/components/layout/SectionSidebarLayout";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { toast } from "@/components/ui/toast";
 import { Badge } from "@/components/ui/badge";
@@ -201,16 +202,14 @@ export default function OrganizationAppsSettingsPage() {
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-col gap-0.5">
-          <h2 className="text-lg font-semibold tracking-tight">Apps</h2>
-          <p className="text-sm text-muted-foreground">
-            Browse, install, or manage business modules for {org.name}.
-          </p>
-        </div>
-
-        <Badge variant="secondary">{installedCount} installed</Badge>
-      </div>
+      <SectionPageHeader
+        title="Apps"
+        headingAs="h2"
+        description={
+          <>Browse, install, or manage business modules for {org.name}.</>
+        }
+        actions={<Badge variant="secondary">{installedCount} installed</Badge>}
+      />
 
       {error && (
         <Alert variant="destructive">

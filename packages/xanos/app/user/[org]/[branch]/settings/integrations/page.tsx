@@ -7,6 +7,7 @@ import {
 } from "lucide-react";
 import { navigate } from "xanix";
 import { IntegrationLogo } from "@/components/brand/IntegrationLogo";
+import { SectionPageHeader } from "@/components/layout/SectionSidebarLayout";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -172,15 +173,14 @@ export default function OrganizationIntegrationsSettingsPage() {
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-col gap-0.5">
-          <h2 className="text-lg font-semibold tracking-tight">Integrations</h2>
-          <p className="text-sm text-muted-foreground">
-            Connect external apps, channels, and services for {org.name}.
-          </p>
-        </div>
-        <Badge variant="secondary">{connections.length} connected</Badge>
-      </div>
+      <SectionPageHeader
+        title="Integrations"
+        headingAs="h2"
+        description={
+          <>Connect external apps, channels, and services for {org.name}.</>
+        }
+        actions={<Badge variant="secondary">{connections.length} connected</Badge>}
+      />
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <Tabs value={subTab} onValueChange={setSubTab}>

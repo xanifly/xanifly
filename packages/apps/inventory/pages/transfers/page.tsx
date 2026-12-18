@@ -16,6 +16,7 @@ import {
   EmptyMedia,
   EmptyTitle,
   Input,
+  SectionPageHeader,
   Skeleton,
   Tabs,
   TabsList,
@@ -217,28 +218,26 @@ export default function InventoryTransfersPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-col gap-0.5">
-          <h1 className="text-lg font-semibold tracking-tight">
-            Stock Transfers
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            Dispatch and receive inventory between branches cleanly.
-          </p>
-        </div>
-
-        {canTransfer && (
-          <Button
-            type="button"
-            size="sm"
-            disabled={!hasMultipleBranches}
-            onClick={openCreate}
-          >
-            <Plus data-icon="inline-start" />
-            New Transfer
-          </Button>
-        )}
-      </div>
+      <SectionPageHeader
+        title="Stock Transfers"
+        description="Dispatch and receive inventory between branches cleanly."
+        actions={
+          canTransfer ? (
+            <Button
+              type="button"
+              size="sm"
+              responsiveIcon
+              aria-label="New Transfer"
+              title="New Transfer"
+              disabled={!hasMultipleBranches}
+              onClick={openCreate}
+            >
+              <Plus data-icon="inline-start" />
+              <span className="hidden sm:inline">New Transfer</span>
+            </Button>
+          ) : undefined
+        }
+      />
 
       {!isMetaLoading && !hasMultipleBranches && (
         <Alert>

@@ -90,7 +90,7 @@ export function UserMenu({ user, settingsHref, onCreateOrg }: UserMenuProps) {
           />
         }
       >
-        <Avatar className="size-7">
+        <Avatar className="size-9 md:size-7">
           {user.avatar && (
             <AvatarImage src={user.avatar} alt={user.name ?? "User"} />
           )}

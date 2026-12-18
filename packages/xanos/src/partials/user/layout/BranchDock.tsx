@@ -140,17 +140,17 @@ export default function BranchDock({
       </aside>
 
       {/* Mobile Bottom Dock (only shown inside /[org]/[branch]) */}
-      <nav className="md:hidden fixed inset-x-0 bottom-0 z-40 flex h-[50px] items-center justify-between gap-1 border-t bg-card px-2">
-        <div className="flex flex-1 items-center gap-1 overflow-x-auto px-1 no-scrollbar">
+      <nav className="md:hidden fixed inset-x-0 bottom-0 z-40 flex h-16 items-center justify-between gap-1.5 border-t bg-card px-2.5 shadow-sm">
+        <div className="flex flex-1 items-center gap-1.5 overflow-x-auto px-1 no-scrollbar">
           <Button
             type="button"
             variant="ghost"
             size="icon-lg"
             onClick={() => navigate(branchBaseHref)}
-            className={dockButtonClass(isDashboardActive, "shrink-0")}
+            className={dockButtonClass(isDashboardActive, "size-11 shrink-0 rounded-xl")}
             aria-label="Dashboard"
           >
-            <LayoutDashboard className="size-5" />
+            <LayoutDashboard className="size-6" />
           </Button>
 
           {visibleApps.map((app) => {
@@ -164,31 +164,33 @@ export default function BranchDock({
                 variant="ghost"
                 size="icon-lg"
                 onClick={() => navigate(appHref)}
-                className={dockButtonClass(active, "shrink-0")}
+                className={dockButtonClass(active, "size-11 shrink-0 rounded-xl")}
                 aria-label={app.name}
               >
-                <Icon className="size-5" />
+                <Icon className="size-6" />
               </Button>
             );
           })}
         </div>
 
-        <div className="flex shrink-0 items-center gap-1">
+        <div className="flex shrink-0 items-center gap-1.5">
           <Button
             type="button"
             variant="ghost"
             size="icon-lg"
             onClick={() => navigate(`${branchBaseHref}/settings`)}
-            className={dockButtonClass(isSettingsActive, "shrink-0")}
+            className={dockButtonClass(isSettingsActive, "size-11 shrink-0 rounded-xl")}
             aria-label="Settings"
           >
-            <Settings className="size-5" />
+            <Settings className="size-6" />
           </Button>
           <UserOrgSwitcher
             userId={userId}
             activeOrg={branchWorkspace.org}
             side="top"
             onCreateOrg={() => navigate("/create-org")}
+            triggerClassName="size-10"
+            avatarClassName="size-10"
           />
         </div>
       </nav>

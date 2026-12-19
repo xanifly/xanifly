@@ -1,0 +1,24 @@
+{
+  "name": "@xanos/shipments",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./config.ts",
+    "./config": "./config.ts",
+    "./db": "./db.ts",
+    "./permission": "./permission.ts"
+  },
+  "dependencies": {
+    "@xanos/orders": "*",
+    "@xanos/customers": "*",
+    "@xanos/inventory": "*"
+  },
+  "peerDependencies": {
+    "xanos": "*"
+  },
+  "xanos": {
+    "kind": "app",
+    "slug": "shipments"
+  }
+}

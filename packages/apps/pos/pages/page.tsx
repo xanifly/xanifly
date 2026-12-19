@@ -358,7 +358,13 @@ export default function PosRegisterPage() {
           customers={catalog.customers}
           value={customerId}
           currency={currency}
+          orgId={orgId}
+          branchId={branchId}
+          userId={user.id}
           onChange={setCustomerId}
+          onCustomerCreated={() => {
+            void reloadCatalog();
+          }}
         />
       </div>
 

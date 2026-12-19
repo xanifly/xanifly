@@ -165,19 +165,55 @@ export async function fetchOrderMeta(
   };
 }
 
-export async function fetchAllOrdersSummary(
-  orgId: number,
-  branchId?: number,
-): Promise<OrderRow[]> {
+export async function fetchOrdersInRange({
+  orgId,
+  branchId,
+  allowedBranchIds,
+  from,
+  to,
+}: {
+  orgId: number;
+  branchId?: number;
+  allowedBranchIds?: readonly number[];
+  from?: string;
+  to?: string;
+}): Promise<OrderRow[]> {
   if (!orgId) return [];
-  const where: Record<string, any> = { organization: orgId };
-  if (branchId) where.branch = branchId;
+  const andClauses: Record<string, any>[] = [{ organization: orgId }];
+
+  if (branchId) {
+    if (allowedBranchIds && !allowedBranchIds.includes(branchId)) return [];
+    andClauses.push({ branch: branchId });
+  } else if (allowedBranchIds) {
+    if (allowedBranchIds.length === 0) return [];
+    andClauses.push({ branch: { in: [...allowedBranchIds] } });
+  }
+
+  if (from) {
+    andClauses.push({
+      createdAt: { gte: new Date(`${from}T00:00:00.000`) },
+    });
+  }
+  if (to) {
+    andClauses.push({
+      createdAt: { lte: new Date(`${to}T23:59:59.999`) },
+    });
+  }
+
+  const where = andClauses.length === 1 ? andClauses[0]! : { AND: andClauses };
   const rows = await OrderModel.find({
     where,
     order: { id: "desc" },
-    limit: 500,
   });
   return rows.map(mapOrderRow);
+}
+
+export async function fetchAllOrdersSummary(
+  orgId: number,
+  branchId?: number,
+  allowedBranchIds?: readonly number[],
+): Promise<OrderRow[]> {
+  return fetchOrdersInRange({ orgId, branchId, allowedBranchIds });
 }
 
 export type PaginatedOrdersResult = {
@@ -194,26 +230,42 @@ export const EMPTY_PAGINATED_ORDERS: PaginatedOrdersResult = {
   pages: 1,
 };
 
+export type OrderSortField = "id" | "orderNumber" | "customerName" | "grandTotal" | "status";
+
 export async function fetchPaginatedOrders({
   orgId,
   branchId,
+  allowedBranchIds,
   page,
   pageSize,
   statusTab,
   sourceFilter,
   searchQuery,
+  sortField = "id",
+  sortDirection = "desc",
 }: {
   orgId: number;
   branchId?: number;
+  allowedBranchIds?: readonly number[];
   page: number;
   pageSize: number;
   statusTab: string;
   sourceFilter: string;
   searchQuery: string;
+  sortField?: OrderSortField;
+  sortDirection?: "asc" | "desc";
 }): Promise<PaginatedOrdersResult> {
   if (!orgId) return EMPTY_PAGINATED_ORDERS;
   const where: Record<string, any> = { organization: orgId };
-  if (branchId) where.branch = branchId;
+  if (branchId) {
+    if (allowedBranchIds && !allowedBranchIds.includes(branchId)) {
+      return EMPTY_PAGINATED_ORDERS;
+    }
+    where.branch = branchId;
+  } else if (allowedBranchIds) {
+    if (allowedBranchIds.length === 0) return EMPTY_PAGINATED_ORDERS;
+    where.branch = { in: [...allowedBranchIds] };
+  }
   if (statusTab !== "all") where.status = statusTab;
   if (sourceFilter !== "all") where.source = sourceFilter;
   const needle = searchQuery.trim();
@@ -222,12 +274,11 @@ export async function fetchPaginatedOrders({
       { orderNumber: { contains: needle } },
       { customerName: { contains: needle } },
       { customerPhone: { contains: needle } },
-      { trackingCode: { contains: needle } },
     ];
   }
   const paged = await OrderModel.paginate({
     where,
-    order: { id: "desc" },
+    order: { [sortField]: sortDirection },
     page,
     perpage: pageSize,
   });
@@ -398,16 +449,12 @@ export async function createOrder({
   customerId,
   customerName,
   customerPhone,
-  shippingAddress,
-  shippingCity,
   source,
   status,
   paymentMethod,
   paidAmount,
   discountAmount,
   shippingFee,
-  courierName,
-  trackingCode,
   note,
   lines,
 }: {
@@ -417,16 +464,12 @@ export async function createOrder({
   customerId: number | null;
   customerName: string;
   customerPhone?: string;
-  shippingAddress?: string;
-  shippingCity?: string;
   source: OrderSource;
   status: OrderStatus;
   paymentMethod: OrderPaymentMethod;
   paidAmount: number;
   discountAmount: number;
   shippingFee: number;
-  courierName?: string;
-  trackingCode?: string;
   note?: string;
   lines: readonly CreateOrderLineInput[];
 }): Promise<OrderRow> {
@@ -472,8 +515,6 @@ export async function createOrder({
       source,
       customerName: customerName.trim() || "Walk-in Customer",
       customerPhone: customerPhone?.trim() || null,
-      shippingAddress: shippingAddress?.trim() || null,
-      shippingCity: shippingCity?.trim() || null,
       subtotal,
       discountAmount: safeDiscount,
       shippingFee: safeShipping,
@@ -484,11 +525,8 @@ export async function createOrder({
       paymentStatus,
       paymentMethod,
       status,
-      courierName: courierName?.trim() || null,
-      trackingCode: trackingCode?.trim() || null,
       stockReserved: shouldReserve,
       stockDeducted: shouldDeduct,
-      posSaleId: null,
       itemsCount,
       note: note?.trim() || null,
       createdBy: userId || null,
@@ -599,8 +637,6 @@ export async function updateOrderStatus({
   orgId,
   order,
   nextStatus,
-  courierName,
-  trackingCode,
   paidAmount,
   note,
   userId,
@@ -608,12 +644,19 @@ export async function updateOrderStatus({
   orgId: number;
   order: OrderRow;
   nextStatus: OrderStatus;
-  courierName?: string | null;
-  trackingCode?: string | null;
   paidAmount?: number;
   note?: string | null;
   userId: number;
 }): Promise<OrderRow> {
+  if (
+    nextStatus !== order.status &&
+    (order.status === "cancelled" || order.status === "returned")
+  ) {
+    throw new Error(
+      `Order ${order.orderNumber} is ${order.status} and its status cannot be changed.`,
+    );
+  }
+
   const items = await fetchOrderItems(orgId, order.id);
   let stockReserved = order.stockReserved;
   let stockDeducted = order.stockDeducted;
@@ -673,8 +716,6 @@ export async function updateOrderStatus({
       paidAmount: nextPaid,
       dueAmount: nextDue,
       paymentStatus: nextPaymentStatus,
-      courierName: courierName !== undefined ? courierName || null : order.courierName,
-      trackingCode: trackingCode !== undefined ? trackingCode || null : order.trackingCode,
       note: note !== undefined ? note || null : order.note,
     },
   });

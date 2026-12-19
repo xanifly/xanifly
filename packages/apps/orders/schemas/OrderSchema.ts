@@ -13,9 +13,12 @@ export type OrderSource =
 
 export type OrderStatus =
   | "pending"
+  | "no_response"
+  | "on_hold"
   | "confirmed"
   | "processing"
   | "shipped"
+  | "partial_delivered"
   | "delivered"
   | "cancelled"
   | "returned";
@@ -42,8 +45,6 @@ class OrderSchema extends Model {
     source: XQL.string(60).default("manual").index(),
     customerName: XQL.string(180).default("Walk-in Customer"),
     customerPhone: XQL.string(40).nullable(),
-    shippingAddress: XQL.string(400).nullable(),
-    shippingCity: XQL.string(100).nullable(),
     subtotal: XQL.number().decimal(14, 2).min(0).default(0),
     discountAmount: XQL.number().decimal(14, 2).min(0).default(0),
     shippingFee: XQL.number().decimal(14, 2).min(0).default(0),
@@ -65,20 +66,20 @@ class OrderSchema extends Model {
     ] as const).default("cod"),
     status: XQL.enum([
       "pending",
+      "no_response",
+      "on_hold",
       "confirmed",
       "processing",
       "shipped",
+      "partial_delivered",
       "delivered",
       "cancelled",
       "returned",
     ] as const)
       .default("pending")
       .index(),
-    courierName: XQL.string(100).nullable(),
-    trackingCode: XQL.string(100).nullable().index(),
     stockReserved: XQL.boolean().default(false),
     stockDeducted: XQL.boolean().default(false),
-    posSaleId: XQL.number().int().nullable().index(),
     itemsCount: XQL.number().int().min(0).default(0),
     note: XQL.string(500).nullable(),
     createdBy: XQL.one(UserSchema).onDelete("SET NULL").nullable().index(),

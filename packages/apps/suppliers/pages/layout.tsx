@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { LayoutDashboard, ReceiptText, Truck } from "lucide-react";
+import { BarChart3, Building2, LayoutDashboard, ReceiptText } from "lucide-react";
 import { orgBranchHref } from "xanos";
 import { useUserBranchWorkspace } from "xanos/hooks";
 import { SectionSidebarLayout, type SectionSidebarGroup } from "xanos/ui";
@@ -33,7 +33,7 @@ export default function SuppliersLayout({
           title: "All Suppliers",
           description: "Vendors, contacts, terms & payable balances",
           href: `${baseHref}/list`,
-          icon: Truck,
+          icon: Building2,
           exact: false,
         },
         {
@@ -43,6 +43,14 @@ export default function SuppliersLayout({
           href: `${baseHref}/ledger`,
           icon: ReceiptText,
           exact: false,
+        },
+        {
+          label: "Reports",
+          title: "Supplier Reports",
+          description: "Payables, vendor volume & payment terms",
+          href: `${baseHref}/reports`,
+          icon: BarChart3,
+          exact: true,
         },
       ],
     },

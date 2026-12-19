@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import {
   ArrowLeftRight,
+  BarChart3,
   Boxes,
   ClipboardCheck,
   History,
@@ -70,6 +71,14 @@ export default function InventoryLayout({
           href: `${baseHref}/audits`,
           icon: ClipboardCheck,
           exact: false,
+        },
+        {
+          label: "Reports",
+          title: "Inventory Reports",
+          description: "Movements, valuation, damage & low-stock reports",
+          href: `${baseHref}/reports`,
+          icon: BarChart3,
+          exact: true,
         },
       ],
     },

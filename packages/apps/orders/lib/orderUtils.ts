@@ -15,8 +15,6 @@ export type OrderRow = {
   source: OrderSource;
   customerName: string;
   customerPhone: string | null;
-  shippingAddress: string | null;
-  shippingCity: string | null;
   subtotal: number;
   discountAmount: number;
   shippingFee: number;
@@ -27,11 +25,8 @@ export type OrderRow = {
   paymentStatus: OrderPaymentStatus;
   paymentMethod: OrderPaymentMethod;
   status: OrderStatus;
-  courierName: string | null;
-  trackingCode: string | null;
   stockReserved: boolean;
   stockDeducted: boolean;
-  posSaleId: number | null;
   itemsCount: number;
   note: string | null;
   createdById: number | null;
@@ -100,6 +95,20 @@ export const ORDER_STATUS_META: Record<
     dot: "bg-amber-500",
     bar: "bg-amber-500",
   },
+  no_response: {
+    label: "No Response",
+    shortLabel: "No Resp.",
+    tone: "bg-orange-500/10 text-orange-700 dark:text-orange-400",
+    dot: "bg-orange-500",
+    bar: "bg-orange-500",
+  },
+  on_hold: {
+    label: "On Hold",
+    shortLabel: "On Hold",
+    tone: "bg-yellow-500/10 text-yellow-700 dark:text-yellow-400",
+    dot: "bg-yellow-500",
+    bar: "bg-yellow-500",
+  },
   confirmed: {
     label: "Confirmed",
     shortLabel: "Confirmed",
@@ -120,6 +129,13 @@ export const ORDER_STATUS_META: Record<
     tone: "bg-purple-500/10 text-purple-700 dark:text-purple-400",
     dot: "bg-purple-500",
     bar: "bg-purple-500",
+  },
+  partial_delivered: {
+    label: "Partial Delivered",
+    shortLabel: "Partial",
+    tone: "bg-teal-500/10 text-teal-700 dark:text-teal-400",
+    dot: "bg-teal-500",
+    bar: "bg-teal-500",
   },
   delivered: {
     label: "Delivered",
@@ -303,14 +319,11 @@ export function buildWhatsAppOrderUrl(
     digits = `88${digits}`;
   }
   const statusLabel = ORDER_STATUS_META[order.status].label;
-  const trackingLine = order.trackingCode
-    ? `\nCourier: ${order.courierName ?? "Delivery"}\nTracking: ${order.trackingCode}`
-    : "";
   const dueLine =
     order.dueAmount > 0.01
       ? `\nDue: ${formatMoney(order.dueAmount, currency)}`
       : `\nPayment: Paid`;
-  const message = `Assalamu Alaikum ${order.customerName},\nYour order ${order.orderNumber} from ${orgName} is currently *${statusLabel}*.\nTotal: ${formatMoney(order.grandTotal, currency)}${dueLine}${trackingLine}\nThank you for shopping with us!`;
+  const message = `Assalamu Alaikum ${order.customerName},\nYour order ${order.orderNumber} from ${orgName} is currently *${statusLabel}*.\nTotal: ${formatMoney(order.grandTotal, currency)}${dueLine}\nThank you for shopping with us!`;
   return `https://wa.me/${digits}?text=${encodeURIComponent(message)}`;
 }
 
@@ -324,8 +337,6 @@ export function mapOrderRow(raw: any): OrderRow {
     source: (raw.source ?? "manual") as OrderSource,
     customerName: String(raw.customerName ?? "Walk-in Customer"),
     customerPhone: raw.customerPhone ? String(raw.customerPhone) : null,
-    shippingAddress: raw.shippingAddress ? String(raw.shippingAddress) : null,
-    shippingCity: raw.shippingCity ? String(raw.shippingCity) : null,
     subtotal: Number(raw.subtotal ?? 0),
     discountAmount: Number(raw.discountAmount ?? 0),
     shippingFee: Number(raw.shippingFee ?? 0),
@@ -336,14 +347,8 @@ export function mapOrderRow(raw: any): OrderRow {
     paymentStatus: (raw.paymentStatus ?? "unpaid") as OrderPaymentStatus,
     paymentMethod: (raw.paymentMethod ?? "cod") as OrderPaymentMethod,
     status: (raw.status ?? "pending") as OrderStatus,
-    courierName: raw.courierName ? String(raw.courierName) : null,
-    trackingCode: raw.trackingCode ? String(raw.trackingCode) : null,
     stockReserved: Boolean(raw.stockReserved),
     stockDeducted: Boolean(raw.stockDeducted),
-    posSaleId:
-      raw.posSaleId !== null && raw.posSaleId !== undefined
-        ? Number(raw.posSaleId)
-        : null,
     itemsCount: Number(raw.itemsCount ?? 0),
     note: raw.note ? String(raw.note) : null,
     createdById: raw.createdBy ? extractRelationId(raw.createdBy) || null : null,
@@ -442,18 +447,14 @@ export function printOrderInvoice({
   </div>
   <div class="meta">
     <div>
-      <div class="label">Bill / Ship To</div>
+      <div class="label">Customer</div>
       <div><strong>${esc(order.customerName)}</strong></div>
       ${order.customerPhone ? `<div>${esc(order.customerPhone)}</div>` : ""}
-      ${order.shippingAddress ? `<div>${esc(order.shippingAddress)}</div>` : ""}
-      ${order.shippingCity ? `<div>${esc(order.shippingCity)}</div>` : ""}
     </div>
     <div style="text-align:right">
-      <div class="label">Fulfillment & Payment</div>
+      <div class="label">Payment</div>
       <div>Method: ${esc(ORDER_PAYMENT_METHOD_LABELS[order.paymentMethod])}</div>
       <div>Status: ${esc(ORDER_PAYMENT_STATUS_META[order.paymentStatus].label)}</div>
-      ${order.courierName ? `<div>Courier: ${esc(order.courierName)}</div>` : ""}
-      ${order.trackingCode ? `<div>Tracking: ${esc(order.trackingCode)}</div>` : ""}
     </div>
   </div>
   <table>

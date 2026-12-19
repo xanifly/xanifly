@@ -16,6 +16,12 @@ import {
 import {
   Badge,
   Button,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
   Input,
   Label,
   Popover,
@@ -32,6 +38,7 @@ import {
   Textarea,
   toast,
 } from "xanos/ui";
+import { CustomerModel } from "@xanos/customers/db";
 import type { OrderPaymentMethod, OrderSource, OrderStatus } from "../db";
 import {
   createOrder,
@@ -39,7 +46,6 @@ import {
   type OrderMetaBundle,
 } from "../lib/orderData";
 import {
-  ORDER_COURIERS,
   ORDER_PAYMENT_METHOD_LABELS,
   ORDER_STATUS_META,
   formatMoney,
@@ -81,18 +87,23 @@ export function OrderDrawer({
 }: OrderDrawerProps) {
   const [step, setStep] = useState<"cart" | "details">("cart");
   const [source, setSource] = useState<OrderSource>("online");
-  const [status, setStatus] = useState<OrderStatus>("confirmed");
+  const [status, setStatus] = useState<OrderStatus>("pending");
 
   // Customer
   const [selectedCustomer, setSelectedCustomer] =
     useState<OrderCustomerOption | null>(null);
+  const [localAddedCustomers, setLocalAddedCustomers] = useState<
+    OrderCustomerOption[]
+  >([]);
   const [custOpen, setCustOpen] = useState(false);
   const [custQuery, setCustQuery] = useState("");
   const custInputRef = useRef<HTMLInputElement | null>(null);
-  const [customerName, setCustomerName] = useState("");
-  const [customerPhone, setCustomerPhone] = useState("");
-  const [shippingAddress, setShippingAddress] = useState("");
-  const [shippingCity, setShippingCity] = useState("");
+  const [quickAddOpen, setQuickAddOpen] = useState(false);
+  const [qaName, setQaName] = useState("");
+  const [qaPhone, setQaPhone] = useState("");
+  const [qaAddress, setQaAddress] = useState("");
+  const [qaCity, setQaCity] = useState("");
+  const [qaSaving, setQaSaving] = useState(false);
 
   // Product search & cart
   const [productQuery, setProductQuery] = useState("");
@@ -107,8 +118,6 @@ export function OrderDrawer({
   // Payment & delivery
   const [paymentMethod, setPaymentMethod] = useState<OrderPaymentMethod>("cod");
   const [paidText, setPaidText] = useState("0");
-  const [courierName, setCourierName] = useState<string>("none");
-  const [trackingCode, setTrackingCode] = useState("");
   const [note, setNote] = useState("");
   const [saving, setSaving] = useState(false);
 
@@ -130,14 +139,10 @@ export function OrderDrawer({
   const resetForm = () => {
     setStep("cart");
     setSource("online");
-    setStatus("confirmed");
+    setStatus("pending");
     setSelectedCustomer(null);
     setCustOpen(false);
     setCustQuery("");
-    setCustomerName("");
-    setCustomerPhone("");
-    setShippingAddress("");
-    setShippingCity("");
     setProductQuery("");
     setLines([]);
     setDiscountType("flat");
@@ -145,20 +150,81 @@ export function OrderDrawer({
     setShippingText("60");
     setPaymentMethod("cod");
     setPaidText("0");
-    setCourierName("none");
-    setTrackingCode("");
     setNote("");
   };
 
+  const allCustomers = useMemo(() => {
+    if (localAddedCustomers.length === 0) return meta.customers;
+    const seen = new Set(meta.customers.map((c) => c.id));
+    return [
+      ...localAddedCustomers.filter((c) => !seen.has(c.id)),
+      ...meta.customers,
+    ];
+  }, [meta.customers, localAddedCustomers]);
+
   const filteredCustomers = useMemo(() => {
     const q = custQuery.trim().toLowerCase();
-    if (!q) return meta.customers;
-    return meta.customers.filter(
+    if (!q) return allCustomers;
+    return allCustomers.filter(
       (c) =>
         c.name.toLowerCase().includes(q) ||
         (c.phone ?? "").toLowerCase().includes(q),
     );
-  }, [meta.customers, custQuery]);
+  }, [allCustomers, custQuery]);
+
+  const handleQuickAddCustomer = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmedName = qaName.trim();
+    if (!trimmedName) {
+      toast.add({ title: "Enter customer name.", type: "error" });
+      return;
+    }
+    setQaSaving(true);
+    try {
+      const created = await CustomerModel.create({
+        data: {
+          organization: orgId,
+          branch: branchId || null,
+          name: trimmedName,
+          phone: qaPhone.trim() || null,
+          address: qaAddress.trim() || null,
+          city: qaCity.trim() || null,
+          customerType: "retail",
+          status: "active",
+          createdBy: userId || null,
+        },
+      });
+      const row = Array.isArray(created) ? created[0] : created;
+      const newOpt: OrderCustomerOption = {
+        id: Number(row?.id ?? 0),
+        name: trimmedName,
+        phone: qaPhone.trim() || null,
+        address: qaAddress.trim() || null,
+        city: qaCity.trim() || null,
+        customerType: "retail",
+        dueBalance: 0,
+        creditLimit: 0,
+      };
+      if (newOpt.id) {
+        setLocalAddedCustomers((prev) => [newOpt, ...prev]);
+        setSelectedCustomer(newOpt);
+      }
+      setQaName("");
+      setQaPhone("");
+      setQaAddress("");
+      setQaCity("");
+      setQuickAddOpen(false);
+      setCustOpen(false);
+      toast.add({ title: `Customer "${trimmedName}" added`, type: "success" });
+    } catch (err: any) {
+      toast.add({
+        title: err?.message || "Failed to add customer",
+        type: "error",
+      });
+    } finally {
+      setQaSaving(false);
+    }
+  };
 
   const filteredCatalog = useMemo(() => {
     const q = productQuery.trim().toLowerCase();
@@ -220,12 +286,6 @@ export function OrderDrawer({
     setSelectedCustomer(c);
     setCustOpen(false);
     setCustQuery("");
-    if (c) {
-      setCustomerName(c.name);
-      setCustomerPhone(c.phone ?? "");
-      setShippingAddress(c.address ?? "");
-      setShippingCity(c.city ?? "");
-    }
   };
 
   const addProduct = (item: OrderCatalogItem) => {
@@ -278,16 +338,12 @@ export function OrderDrawer({
         customerId: selectedCustomer?.id ?? null,
         customerName: selectedCustomer?.name || "Walk-in Customer",
         customerPhone: selectedCustomer?.phone ?? undefined,
-        shippingAddress,
-        shippingCity,
         source,
         status,
         paymentMethod,
         paidAmount: paidNum,
         discountAmount: totals.discountAmount,
         shippingFee: totals.shippingFee,
-        courierName: courierName === "none" ? undefined : courierName,
-        trackingCode,
         note,
         lines,
       });
@@ -309,6 +365,7 @@ export function OrderDrawer({
   };
 
   return (
+    <>
     <Sheet
       open={open}
       onOpenChange={(v) => {
@@ -360,8 +417,9 @@ export function OrderDrawer({
                 )}
               </div>
 
+              <div className="flex items-center gap-1.5">
               <Popover open={custOpen} onOpenChange={setCustOpen}>
-                <PopoverTrigger className="flex h-9 w-full items-center justify-between gap-2 rounded-lg border border-input bg-transparent px-3 text-left text-sm transition-colors hover:bg-muted/40 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50">
+                <PopoverTrigger className="flex h-9 min-w-0 flex-1 items-center justify-between gap-2 rounded-lg border border-input bg-transparent px-3 text-left text-sm transition-colors hover:bg-muted/40 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50">
                   <span className="flex min-w-0 flex-1 items-center gap-2">
                     <User className="size-3.5 shrink-0 text-muted-foreground" />
                     <span className="truncate">
@@ -430,6 +488,17 @@ export function OrderDrawer({
                   </ScrollArea>
                 </PopoverContent>
               </Popover>
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                title="Quick add customer"
+                className="size-9 shrink-0"
+                onClick={() => setQuickAddOpen(true)}
+              >
+                <Plus className="size-4" />
+              </Button>
+              </div>
             </div>
 
             {/* Product Search Input (below customer) */}
@@ -751,48 +820,14 @@ export function OrderDrawer({
                       </SelectTrigger>
                       <SelectContent>
                         <SelectItem value="pending">Pending</SelectItem>
-                        <SelectItem value="confirmed">
-                          Confirmed (Reserves stock)
-                        </SelectItem>
-                        <SelectItem value="processing">
-                          Processing (Reserves stock)
-                        </SelectItem>
-                        <SelectItem value="shipped">
-                          Shipped (Deducts stock)
-                        </SelectItem>
-                        <SelectItem value="delivered">
-                          Delivered (Deducts stock)
-                        </SelectItem>
+                        <SelectItem value="no_response">No Response</SelectItem>
+                        <SelectItem value="on_hold">On Hold</SelectItem>
+                        <SelectItem value="confirmed">Confirmed</SelectItem>
+                        <SelectItem value="processing">Processing</SelectItem>
+                        <SelectItem value="shipped">Shipped</SelectItem>
+                        <SelectItem value="delivered">Delivered</SelectItem>
                       </SelectContent>
                     </Select>
-                  </div>
-                </div>
-
-                {/* Delivery address only (customer already picked in step 1) */}
-                <div className="space-y-2 border-t pt-4">
-                  <div className="flex items-center justify-between gap-2">
-                    <Label className="text-xs text-muted-foreground">
-                      Delivery Address
-                    </Label>
-                    <span className="truncate text-[11px] text-muted-foreground">
-                      {selectedCustomer
-                        ? `${selectedCustomer.name}${selectedCustomer.phone ? ` · ${selectedCustomer.phone}` : ""}`
-                        : "Walk-in / Guest"}
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-3 gap-2.5">
-                    <Input
-                      value={shippingAddress}
-                      onChange={(e) => setShippingAddress(e.target.value)}
-                      placeholder="House, road, area"
-                      className="col-span-2 h-9"
-                    />
-                    <Input
-                      value={shippingCity}
-                      onChange={(e) => setShippingCity(e.target.value)}
-                      placeholder="City"
-                      className="h-9"
-                    />
                   </div>
                 </div>
 
@@ -879,39 +914,13 @@ export function OrderDrawer({
                   </div>
                 </div>
 
-                {/* Courier & Note */}
-                <div className="space-y-2.5 border-t pt-4">
+                {/* Note */}
+                <div className="space-y-2 border-t pt-4">
                   <Label className="text-xs text-muted-foreground">
-                    Courier & Note
+                    Order Note
                   </Label>
-                  <div className="grid grid-cols-2 gap-3">
-                    <Select
-                      value={courierName}
-                      onValueChange={(v) => setCourierName(v ?? "none")}
-                    >
-                      <SelectTrigger className="h-9 w-full">
-                        <SelectValue>
-                          {courierName === "none" ? "No Courier" : courierName}
-                        </SelectValue>
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="none">No Courier</SelectItem>
-                        {ORDER_COURIERS.map((c) => (
-                          <SelectItem key={c} value={c}>
-                            {c}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    <Input
-                      value={trackingCode}
-                      onChange={(e) => setTrackingCode(e.target.value)}
-                      placeholder="Tracking code"
-                      className="h-9"
-                    />
-                  </div>
                   <Textarea
-                    rows={2}
+                    rows={3}
                     value={note}
                     onChange={(e) => setNote(e.target.value)}
                     placeholder="Order note (optional)"
@@ -930,5 +939,71 @@ export function OrderDrawer({
         )}
       </SheetContent>
     </Sheet>
+
+    <Dialog open={quickAddOpen} onOpenChange={setQuickAddOpen}>
+      <DialogContent className="sm:max-w-md shadow-none">
+        <DialogHeader>
+          <DialogTitle>Quick Add Customer</DialogTitle>
+          <DialogDescription>
+            Create a customer and select them for this order.
+          </DialogDescription>
+        </DialogHeader>
+        <form onSubmit={handleQuickAddCustomer} className="space-y-3">
+          <div className="space-y-1">
+            <Label className="text-xs">Name *</Label>
+            <Input
+              value={qaName}
+              onChange={(e) => setQaName(e.target.value)}
+              placeholder="Customer name"
+              autoFocus
+              className="h-9"
+            />
+          </div>
+          <div className="space-y-1">
+            <Label className="text-xs">Phone</Label>
+            <Input
+              value={qaPhone}
+              onChange={(e) => setQaPhone(e.target.value)}
+              placeholder="017..."
+              className="h-9"
+            />
+          </div>
+          <div className="grid grid-cols-3 gap-2.5">
+            <div className="col-span-2 space-y-1">
+              <Label className="text-xs">Address</Label>
+              <Input
+                value={qaAddress}
+                onChange={(e) => setQaAddress(e.target.value)}
+                placeholder="House, road, area"
+                className="h-9"
+              />
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs">City</Label>
+              <Input
+                value={qaCity}
+                onChange={(e) => setQaCity(e.target.value)}
+                placeholder="Dhaka"
+                className="h-9"
+              />
+            </div>
+          </div>
+          <DialogFooter className="pt-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setQuickAddOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" disabled={qaSaving}>
+              {qaSaving && <Loader2 className="mr-1.5 size-3.5 animate-spin" />}
+              Save & Select
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  </>
   );
 }

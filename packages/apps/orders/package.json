@@ -7,6 +7,8 @@
     ".": "./config.ts",
     "./config": "./config.ts",
     "./db": "./db.ts",
+    "./data": "./lib/orderData.ts",
+    "./utils": "./lib/orderUtils.ts",
     "./permission": "./permission.ts"
   },
   "dependencies": {

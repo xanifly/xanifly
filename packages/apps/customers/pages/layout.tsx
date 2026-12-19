@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { BookOpenCheck, LayoutDashboard, Users } from "lucide-react";
+import { BarChart3, BookOpenCheck, LayoutDashboard, Users } from "lucide-react";
 import { orgBranchHref } from "xanos";
 import { useUserBranchWorkspace } from "xanos/hooks";
 import { SectionSidebarLayout, type SectionSidebarGroup } from "xanos/ui";
@@ -43,6 +43,14 @@ export default function CustomersLayout({
           href: `${baseHref}/ledger`,
           icon: BookOpenCheck,
           exact: false,
+        },
+        {
+          label: "Reports",
+          title: "Customer Reports",
+          description: "Due balances, top buyers & segment summaries",
+          href: `${baseHref}/reports`,
+          icon: BarChart3,
+          exact: true,
         },
       ],
     },

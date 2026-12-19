@@ -261,20 +261,27 @@ export function mapShiftRow(rawInput: any): PosShiftRow {
 
 export function mapSaleRow(rawInput: any): PosSaleRow {
   const raw = unwrapMutationRow(rawInput) ?? {};
-  const shiftId = raw.shift ? extractRelationId(raw.shift) : 0;
   const customerId = raw.customer ? extractRelationId(raw.customer) : 0;
-  const cashierId = raw.cashier ? extractRelationId(raw.cashier) : 0;
+  const cashierId = raw.createdBy
+    ? extractRelationId(raw.createdBy)
+    : raw.cashier
+      ? extractRelationId(raw.cashier)
+      : 0;
+  const isRefunded =
+    raw.status === "returned" ||
+    raw.status === "refunded" ||
+    raw.paymentStatus === "refunded";
   return {
     id: Number(raw.id),
     branchId: extractRelationId(raw.branch),
-    shiftId: shiftId > 0 ? shiftId : null,
+    shiftId: null,
     customerId: customerId > 0 ? customerId : null,
-    receiptNumber: String(raw.receiptNumber ?? ""),
+    receiptNumber: String(raw.orderNumber ?? raw.receiptNumber ?? ""),
     customerName: String(raw.customerName ?? "Walk-in Customer"),
     customerPhone: raw.customerPhone ? String(raw.customerPhone) : null,
     subtotal: Number(raw.subtotal ?? 0),
-    discountType: raw.discountType === "percent" ? "percent" : "flat",
-    discountValue: Number(raw.discountValue ?? 0),
+    discountType: "flat",
+    discountValue: Number(raw.discountAmount ?? 0),
     discountAmount: Number(raw.discountAmount ?? 0),
     taxAmount: Number(raw.taxAmount ?? 0),
     grandTotal: Number(raw.grandTotal ?? 0),
@@ -284,7 +291,7 @@ export function mapSaleRow(rawInput: any): PosSaleRow {
     paymentMethod: (raw.paymentMethod ?? "cash") as PosPaymentMethod,
     payments: parseJsonArray<PosPaymentEntry>(raw.payments),
     itemsCount: Number(raw.itemsCount ?? 0),
-    status: raw.status === "refunded" ? "refunded" : "completed",
+    status: isRefunded ? "refunded" : "completed",
     note: raw.note ? String(raw.note) : null,
     cashierId: cashierId > 0 ? cashierId : null,
     createdAt: raw.createdAt ? String(raw.createdAt) : null,
@@ -297,7 +304,7 @@ export function mapSaleItemRow(rawInput: any): PosSaleItemRow {
   const vId = raw.variant ? extractRelationId(raw.variant) : 0;
   return {
     id: Number(raw.id),
-    saleId: extractRelationId(raw.sale),
+    saleId: raw.order ? extractRelationId(raw.order) : extractRelationId(raw.sale),
     productId: pId > 0 ? pId : null,
     variantId: vId > 0 ? vId : null,
     productName: String(raw.productName ?? ""),

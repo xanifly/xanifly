@@ -1,5 +1,13 @@
 import type { ReactNode } from "react";
-import { LayoutDashboard, ShoppingBag } from "lucide-react";
+import {
+  BarChart3,
+  CheckCircle2,
+  Clock,
+  LayoutDashboard,
+  PhoneOff,
+  RotateCcw,
+  ShoppingBag,
+} from "lucide-react";
 import { orgBranchHref } from "xanos";
 import { useUserBranchWorkspace } from "xanos/hooks";
 import { SectionSidebarLayout, type SectionSidebarGroup } from "xanos/ui";
@@ -19,7 +27,7 @@ export default function OrdersLayout({ children }: { children: ReactNode }) {
         {
           label: "Overview",
           title: "Orders Overview",
-          description: "Fulfillment health, channels & action queue",
+          description: "Revenue, KPIs & sales performance",
           href: baseHref,
           icon: LayoutDashboard,
           exact: true,
@@ -30,7 +38,52 @@ export default function OrdersLayout({ children }: { children: ReactNode }) {
           description: "POS, online, phone & social orders",
           href: `${baseHref}/list`,
           icon: ShoppingBag,
-          exact: false,
+          exact: true,
+        },
+        {
+          label: "Reports",
+          title: "Order Reports",
+          description: "Sales summary, channels, profit & branch reports",
+          href: `${baseHref}/reports`,
+          icon: BarChart3,
+          exact: true,
+        },
+      ],
+    },
+    {
+      label: "Quick Views",
+      items: [
+        {
+          label: "Pending",
+          title: "Pending Orders",
+          description: "Orders waiting for confirmation",
+          href: `${baseHref}/pending`,
+          icon: Clock,
+          exact: true,
+        },
+        {
+          label: "Follow-up",
+          title: "No Response Orders",
+          description: "Calls not answered yet",
+          href: `${baseHref}/follow-up`,
+          icon: PhoneOff,
+          exact: true,
+        },
+        {
+          label: "Confirmed",
+          title: "Confirmed Orders",
+          description: "Ready for packing & shipment",
+          href: `${baseHref}/confirmed`,
+          icon: CheckCircle2,
+          exact: true,
+        },
+        {
+          label: "Returns",
+          title: "Returned Orders",
+          description: "Returned & refunded orders",
+          href: `${baseHref}/returns`,
+          icon: RotateCcw,
+          exact: true,
         },
       ],
     },

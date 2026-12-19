@@ -1,4 +1,4 @@
-import { Truck } from "lucide-react";
+import { Building2 } from "lucide-react";
 import type { AppConfig } from "xanos";
 import { SuppliersDocs } from "./docs";
 import { suppliersPermission } from "./permission";
@@ -8,7 +8,7 @@ const config: AppConfig = {
   id: "suppliers",
   name: "Suppliers",
   description: "Vendor directory, purchase terms, and payable balances.",
-  icon: Truck,
+  icon: Building2,
   color: "#14b8a6",
   category: "inventory",
   audience: "organization",

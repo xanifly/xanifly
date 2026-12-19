@@ -1,0 +1,41 @@
+-- up
+CREATE TABLE IF NOT EXISTS `shipments` (
+  `id` INT AUTO_INCREMENT PRIMARY KEY,
+  `organization` INT NOT NULL,
+  INDEX `idx_shipments_organization` (`organization`),
+  `branch` INT NOT NULL,
+  INDEX `idx_shipments_branch` (`branch`),
+  `order` INT NULL,
+  INDEX `idx_shipments_order` (`order`),
+  `shipmentNumber` VARCHAR(60) NOT NULL,
+  INDEX `idx_shipments_shipmentNumber` (`shipmentNumber`),
+  `orderNumber` VARCHAR(60) NULL,
+  INDEX `idx_shipments_orderNumber` (`orderNumber`),
+  `recipientName` VARCHAR(180) NOT NULL,
+  `recipientPhone` VARCHAR(40) NULL,
+  INDEX `idx_shipments_recipientPhone` (`recipientPhone`),
+  `address` VARCHAR(400) NULL,
+  `city` VARCHAR(100) NULL,
+  `courierName` VARCHAR(100) NULL,
+  INDEX `idx_shipments_courierName` (`courierName`),
+  `trackingCode` VARCHAR(120) NULL,
+  INDEX `idx_shipments_trackingCode` (`trackingCode`),
+  `shippingFee` DECIMAL(14, 2) NOT NULL DEFAULT 0,
+  `codAmount` DECIMAL(14, 2) NOT NULL DEFAULT 0,
+  `status` ENUM('pending', 'packed', 'dispatched', 'in_transit', 'delivered', 'returned') NOT NULL DEFAULT 'pending',
+  INDEX `idx_shipments_status` (`status`),
+  `shippedAt` DATETIME NULL,
+  `deliveredAt` DATETIME NULL,
+  `note` VARCHAR(500) NULL,
+  `createdBy` INT NULL,
+  INDEX `idx_shipments_createdBy` (`createdBy`),
+  `createdAt` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updatedAt` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  CONSTRAINT `fk_shipments_organization` FOREIGN KEY (`organization`) REFERENCES `organizations` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT `fk_shipments_branch` FOREIGN KEY (`branch`) REFERENCES `branches` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT `fk_shipments_order` FOREIGN KEY (`order`) REFERENCES `orders` (`id`) ON DELETE SET NULL ON UPDATE CASCADE,
+  CONSTRAINT `fk_shipments_createdBy` FOREIGN KEY (`createdBy`) REFERENCES `users` (`id`) ON DELETE SET NULL ON UPDATE CASCADE
+);
+
+-- down
+DROP TABLE IF EXISTS `shipments`;

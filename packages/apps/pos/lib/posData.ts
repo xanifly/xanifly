@@ -13,8 +13,6 @@ import {
   ProductVariantModel,
 } from "@xanos/products/db";
 import {
-  PosSaleItemModel,
-  PosSaleModel,
   PosShiftModel,
   type PosDiscountType,
   type PosPaymentEntry,
@@ -308,8 +306,8 @@ export async function completePosSale({
   customer,
   cart,
   subtotal,
-  discountType,
-  discountValue,
+  discountType: _discountType,
+  discountValue: _discountValue,
   discountAmount,
   taxAmount,
   grandTotal,
@@ -345,37 +343,48 @@ export async function completePosSale({
 
   const receiptNumber = generateReceiptNumber();
   const totalQty = cart.reduce((sum, l) => sum + l.quantity, 0);
+  const netPaid = Math.max(
+    0,
+    Math.min(grandTotal, Number((paidAmount - changeAmount).toFixed(2))),
+  );
+  const paymentStatus =
+    grandTotal <= 0 || netPaid >= grandTotal - 0.01
+      ? "paid"
+      : netPaid > 0.01
+        ? "partial"
+        : "unpaid";
 
-  const createdSale = await PosSaleModel.create({
+  // Save directly into unified orders table with source = "pos"
+  const createdOrder = await OrderModel.create({
     data: {
       organization: orgId,
       branch: branchId,
-      shift: shiftId || null,
       customer: customer ? customer.id : null,
-      receiptNumber,
+      orderNumber: receiptNumber,
+      source: "pos",
       customerName: customer ? customer.name : "Walk-in Customer",
       customerPhone: customer?.phone ?? null,
       subtotal: Number(subtotal.toFixed(2)),
-      discountType,
-      discountValue: Number(discountValue.toFixed(2)),
       discountAmount: Number(discountAmount.toFixed(2)),
+      shippingFee: 0,
       taxAmount: Number(taxAmount.toFixed(2)),
       grandTotal: Number(grandTotal.toFixed(2)),
-      paidAmount: Number(paidAmount.toFixed(2)),
+      paidAmount: netPaid,
       dueAmount: Number(dueAmount.toFixed(2)),
-      changeAmount: Number(changeAmount.toFixed(2)),
+      paymentStatus,
       paymentMethod,
-      payments: [...payments],
+      status: "delivered",
+      stockReserved: false,
+      stockDeducted: true,
       itemsCount: Math.max(1, Math.round(totalQty)),
-      status: "completed",
-      note: note?.trim() || null,
-      cashier: userId || null,
+      note: note?.trim() || "POS Counter Sale",
+      createdBy: userId || null,
     },
   });
 
-  const saleId = Number(unwrapMutationRow(createdSale)?.id ?? 0);
-  if (!saleId) {
-    throw new Error("Failed to save POS receipt.");
+  const orderId = Number(unwrapMutationRow(createdOrder)?.id ?? 0);
+  if (!orderId) {
+    throw new Error("Failed to save POS order.");
   }
 
   const savedItems: PosSaleItemRow[] = [];
@@ -383,10 +392,10 @@ export async function completePosSale({
   for (const line of cart) {
     const it = line.item;
     const lineTotal = Number((it.sellingPrice * line.quantity).toFixed(2));
-    const createdItem = await PosSaleItemModel.create({
+    const createdItem = await OrderItemModel.create({
       data: {
         organization: orgId,
-        sale: saleId,
+        order: orderId,
         product: it.productId,
         variant: it.variantId,
         productName: it.productName,
@@ -448,8 +457,8 @@ export async function completePosSale({
             quantityAfter: after,
             unitCost: it.costPrice,
             reason: `POS Sale ${receiptNumber}`,
-            referenceType: "pos",
-            referenceId: saleId,
+            referenceType: "order",
+            referenceId: orderId,
             createdBy: userId || null,
           },
         });
@@ -490,8 +499,8 @@ export async function completePosSale({
             pointsBefore: Number(custRaw.loyaltyPoints ?? 0),
             pointsAfter: Number(custRaw.loyaltyPoints ?? 0),
             paymentMethod: "adjustment",
-            referenceType: "pos",
-            referenceId: saleId,
+            referenceType: "order",
+            referenceId: orderId,
             referenceCode: receiptNumber,
             note: `POS Checkout due balance`,
             createdBy: userId || null,
@@ -513,7 +522,6 @@ export async function completePosSale({
         else if (p.method === "card") addCard += p.amount;
         else if (p.method === "mobile_banking") addMobile += p.amount;
       }
-      // Cash retained in drawer excludes change given back
       const netCashInDrawer = Math.max(0, Number((addCash - changeAmount).toFixed(2)));
       await PosShiftModel.update({
         where: { id: shiftId },
@@ -542,81 +550,16 @@ export async function completePosSale({
     }
   }
 
-  // Best-effort sync completed POS sale into Orders app
-  try {
-    const netPaid = Math.max(
-      0,
-      Math.min(grandTotal, Number((paidAmount - changeAmount).toFixed(2))),
-    );
-    const paymentStatus =
-      grandTotal <= 0 || netPaid >= grandTotal - 0.01
-        ? "paid"
-        : netPaid > 0.01
-          ? "partial"
-          : "unpaid";
-
-    const createdOrder = await OrderModel.create({
-      data: {
-        organization: orgId,
-        branch: branchId,
-        customer: customer ? customer.id : null,
-        orderNumber: receiptNumber,
-        source: "pos",
-        customerName: customer ? customer.name : "Walk-in Customer",
-        customerPhone: customer?.phone ?? null,
-        shippingAddress: null,
-        shippingCity: null,
-        subtotal: Number(subtotal.toFixed(2)),
-        discountAmount: Number(discountAmount.toFixed(2)),
-        shippingFee: 0,
-        taxAmount: Number(taxAmount.toFixed(2)),
-        grandTotal: Number(grandTotal.toFixed(2)),
-        paidAmount: netPaid,
-        dueAmount: Number(dueAmount.toFixed(2)),
-        paymentStatus,
-        paymentMethod,
-        status: "delivered",
-        courierName: null,
-        trackingCode: null,
-        stockReserved: false,
-        stockDeducted: true,
-        posSaleId: saleId,
-        itemsCount: Math.max(1, Math.round(totalQty)),
-        note: note?.trim() || "POS Counter Sale",
-        createdBy: userId || null,
-      },
-    });
-    const orderId = Number(unwrapMutationRow(createdOrder)?.id ?? 0);
-    if (orderId) {
-      for (const line of cart) {
-        const it = line.item;
-        const lineTotal = Number((it.sellingPrice * line.quantity).toFixed(2));
-        await OrderItemModel.create({
-          data: {
-            organization: orgId,
-            order: orderId,
-            product: it.productId,
-            variant: it.variantId,
-            productName: it.productName,
-            variantTitle: it.hasVariants ? it.variantTitle : "Default",
-            sku: it.sku,
-            unitShortName: it.unitShortName,
-            quantity: Number(line.quantity.toFixed(3)),
-            unitPrice: Number(it.sellingPrice.toFixed(2)),
-            unitCost: Number(it.costPrice.toFixed(2)),
-            taxRate: Number(it.taxRate.toFixed(2)),
-            lineTotal,
-          },
-        });
-      }
-    }
-  } catch (err) {
-    console.error("Failed to sync POS sale to Orders:", err);
-  }
-
-  const freshSale = await PosSaleModel.findById(saleId);
+  const freshOrder = await OrderModel.findById(orderId);
+  const mappedSale = mapSaleRow(freshOrder ?? createdOrder);
   return {
-    sale: mapSaleRow(freshSale ?? createdSale),
+    sale: {
+      ...mappedSale,
+      shiftId,
+      paidAmount: Number(paidAmount.toFixed(2)),
+      changeAmount: Number(changeAmount.toFixed(2)),
+      payments: [...payments],
+    },
     items: savedItems,
   };
 }
@@ -653,10 +596,12 @@ export async function fetchPaginatedPosSales({
   searchQuery: string;
 }): Promise<PaginatedPosSalesResult> {
   if (!orgId) return EMPTY_PAGINATED_POS_SALES;
-  const where: Record<string, any> = { organization: orgId };
+  const where: Record<string, any> = { organization: orgId, source: "pos" };
   if (branchId) where.branch = branchId;
-  if (statusTab === "completed" || statusTab === "refunded") {
-    where.status = statusTab;
+  if (statusTab === "completed") {
+    where.status = "delivered";
+  } else if (statusTab === "refunded") {
+    where.status = "returned";
   }
   if (methodFilter !== "all") {
     where.paymentMethod = methodFilter;
@@ -664,13 +609,13 @@ export async function fetchPaginatedPosSales({
   const needle = searchQuery.trim();
   if (needle) {
     where.OR = [
-      { receiptNumber: { contains: needle } },
+      { orderNumber: { contains: needle } },
       { customerName: { contains: needle } },
       { customerPhone: { contains: needle } },
     ];
   }
 
-  const paged = await PosSaleModel.paginate({
+  const paged = await OrderModel.paginate({
     where,
     order: { id: "desc" },
     page,
@@ -690,8 +635,8 @@ export async function fetchPosSaleItems(
   saleId: number,
 ): Promise<PosSaleItemRow[]> {
   if (!orgId || !saleId) return [];
-  const rows = await PosSaleItemModel.find({
-    where: { organization: orgId, sale: saleId },
+  const rows = await OrderItemModel.find({
+    where: { organization: orgId, order: saleId },
     order: { id: "asc" },
   });
   return rows.map(mapSaleItemRow);
@@ -739,7 +684,7 @@ export async function refundPosSale({
         quantityAfter: after,
         unitCost: it.unitCost,
         reason: `POS Refund ${sale.receiptNumber}`,
-        referenceType: "pos",
+        referenceType: "order",
         referenceId: sale.id,
         createdBy: userId || null,
       },
@@ -778,7 +723,7 @@ export async function refundPosSale({
             pointsBefore: Number(cust.loyaltyPoints ?? 0),
             pointsAfter: Number(cust.loyaltyPoints ?? 0),
             paymentMethod: "adjustment",
-            referenceType: "pos",
+            referenceType: "order",
             referenceId: sale.id,
             referenceCode: sale.receiptNumber,
             note: `POS Refund reversal`,
@@ -789,27 +734,12 @@ export async function refundPosSale({
     }
   }
 
-  await PosSaleModel.update({
+  await OrderModel.update({
     where: { id: sale.id },
-    data: { status: "refunded" },
+    data: {
+      status: "returned",
+      paymentStatus: "refunded",
+      stockDeducted: false,
+    },
   });
-
-  // Best-effort sync refund into linked Order
-  try {
-    const linkedOrder = await OrderModel.findOne({
-      where: { organization: orgId, posSaleId: sale.id },
-    });
-    if (linkedOrder) {
-      await OrderModel.update({
-        where: { id: Number(linkedOrder.id) },
-        data: {
-          status: "returned",
-          paymentStatus: "refunded",
-          stockDeducted: false,
-        },
-      });
-    }
-  } catch (err) {
-    console.error("Failed to sync POS refund to Orders:", err);
-  }
 }

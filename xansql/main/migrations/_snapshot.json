@@ -3970,22 +3970,6 @@
       "hasDefault": false,
       "length": 40
     },
-    "shippingAddress": {
-      "kind": "string",
-      "nullable": true,
-      "unique": false,
-      "indexed": false,
-      "hasDefault": false,
-      "length": 400
-    },
-    "shippingCity": {
-      "kind": "string",
-      "nullable": true,
-      "unique": false,
-      "indexed": false,
-      "hasDefault": false,
-      "length": 100
-    },
     "subtotal": {
       "kind": "number",
       "nullable": false,
@@ -4103,29 +4087,16 @@
       "defaultValue": "pending",
       "enumValues": [
         "pending",
+        "no_response",
+        "on_hold",
         "confirmed",
         "processing",
         "shipped",
+        "partial_delivered",
         "delivered",
         "cancelled",
         "returned"
       ]
-    },
-    "courierName": {
-      "kind": "string",
-      "nullable": true,
-      "unique": false,
-      "indexed": false,
-      "hasDefault": false,
-      "length": 100
-    },
-    "trackingCode": {
-      "kind": "string",
-      "nullable": true,
-      "unique": false,
-      "indexed": true,
-      "hasDefault": false,
-      "length": 100
     },
     "stockReserved": {
       "kind": "boolean",
@@ -4142,14 +4113,6 @@
       "indexed": false,
       "hasDefault": true,
       "defaultValue": false
-    },
-    "posSaleId": {
-      "kind": "number",
-      "nullable": true,
-      "unique": false,
-      "indexed": true,
-      "hasDefault": false,
-      "numericMode": "int"
     },
     "itemsCount": {
       "kind": "number",
@@ -4569,7 +4532,7 @@
       "hasDefault": false
     }
   },
-  "pos_sales": {
+  "shipments": {
     "id": {
       "kind": "id",
       "nullable": false,
@@ -4604,33 +4567,20 @@
         "onUpdate": "CASCADE"
       }
     },
-    "shift": {
+    "order": {
       "kind": "one",
       "nullable": true,
       "unique": false,
       "indexed": true,
       "hasDefault": false,
       "references": {
-        "table": "pos_shifts",
+        "table": "orders",
         "column": "id",
         "onDelete": "SET NULL",
         "onUpdate": "CASCADE"
       }
     },
-    "customer": {
-      "kind": "one",
-      "nullable": true,
-      "unique": false,
-      "indexed": true,
-      "hasDefault": false,
-      "references": {
-        "table": "customers",
-        "column": "id",
-        "onDelete": "SET NULL",
-        "onUpdate": "CASCADE"
-      }
-    },
-    "receiptNumber": {
+    "shipmentNumber": {
       "kind": "string",
       "nullable": false,
       "unique": false,
@@ -4638,167 +4588,31 @@
       "hasDefault": false,
       "length": 60
     },
-    "customerName": {
-      "kind": "string",
-      "nullable": false,
-      "unique": false,
-      "indexed": false,
-      "hasDefault": true,
-      "defaultValue": "Walk-in Customer",
-      "length": 180
-    },
-    "customerPhone": {
+    "orderNumber": {
       "kind": "string",
       "nullable": true,
       "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "length": 60
+    },
+    "recipientName": {
+      "kind": "string",
+      "nullable": false,
+      "unique": false,
       "indexed": false,
+      "hasDefault": false,
+      "length": 180
+    },
+    "recipientPhone": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": true,
       "hasDefault": false,
       "length": 40
     },
-    "subtotal": {
-      "kind": "number",
-      "nullable": false,
-      "unique": false,
-      "indexed": false,
-      "hasDefault": true,
-      "defaultValue": 0,
-      "precision": 14,
-      "scale": 2,
-      "numericMode": "decimal"
-    },
-    "discountType": {
-      "kind": "enum",
-      "nullable": false,
-      "unique": false,
-      "indexed": false,
-      "hasDefault": true,
-      "defaultValue": "flat",
-      "enumValues": [
-        "flat",
-        "percent"
-      ]
-    },
-    "discountValue": {
-      "kind": "number",
-      "nullable": false,
-      "unique": false,
-      "indexed": false,
-      "hasDefault": true,
-      "defaultValue": 0,
-      "precision": 14,
-      "scale": 2,
-      "numericMode": "decimal"
-    },
-    "discountAmount": {
-      "kind": "number",
-      "nullable": false,
-      "unique": false,
-      "indexed": false,
-      "hasDefault": true,
-      "defaultValue": 0,
-      "precision": 14,
-      "scale": 2,
-      "numericMode": "decimal"
-    },
-    "taxAmount": {
-      "kind": "number",
-      "nullable": false,
-      "unique": false,
-      "indexed": false,
-      "hasDefault": true,
-      "defaultValue": 0,
-      "precision": 14,
-      "scale": 2,
-      "numericMode": "decimal"
-    },
-    "grandTotal": {
-      "kind": "number",
-      "nullable": false,
-      "unique": false,
-      "indexed": false,
-      "hasDefault": true,
-      "defaultValue": 0,
-      "precision": 14,
-      "scale": 2,
-      "numericMode": "decimal"
-    },
-    "paidAmount": {
-      "kind": "number",
-      "nullable": false,
-      "unique": false,
-      "indexed": false,
-      "hasDefault": true,
-      "defaultValue": 0,
-      "precision": 14,
-      "scale": 2,
-      "numericMode": "decimal"
-    },
-    "dueAmount": {
-      "kind": "number",
-      "nullable": false,
-      "unique": false,
-      "indexed": false,
-      "hasDefault": true,
-      "defaultValue": 0,
-      "precision": 14,
-      "scale": 2,
-      "numericMode": "decimal"
-    },
-    "changeAmount": {
-      "kind": "number",
-      "nullable": false,
-      "unique": false,
-      "indexed": false,
-      "hasDefault": true,
-      "defaultValue": 0,
-      "precision": 14,
-      "scale": 2,
-      "numericMode": "decimal"
-    },
-    "paymentMethod": {
-      "kind": "enum",
-      "nullable": false,
-      "unique": false,
-      "indexed": true,
-      "hasDefault": true,
-      "defaultValue": "cash",
-      "enumValues": [
-        "cash",
-        "card",
-        "mobile_banking",
-        "split",
-        "due"
-      ]
-    },
-    "payments": {
-      "kind": "json",
-      "nullable": false,
-      "unique": false,
-      "indexed": false,
-      "hasDefault": true
-    },
-    "itemsCount": {
-      "kind": "number",
-      "nullable": false,
-      "unique": false,
-      "indexed": false,
-      "hasDefault": true,
-      "defaultValue": 0,
-      "numericMode": "int"
-    },
-    "status": {
-      "kind": "enum",
-      "nullable": false,
-      "unique": false,
-      "indexed": true,
-      "hasDefault": true,
-      "defaultValue": "completed",
-      "enumValues": [
-        "completed",
-        "refunded"
-      ]
-    },
-    "note": {
+    "address": {
       "kind": "string",
       "nullable": true,
       "unique": false,
@@ -4806,7 +4620,91 @@
       "hasDefault": false,
       "length": 400
     },
-    "cashier": {
+    "city": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 100
+    },
+    "courierName": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "length": 100
+    },
+    "trackingCode": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "length": 120
+    },
+    "shippingFee": {
+      "kind": "number",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultValue": 0,
+      "precision": 14,
+      "scale": 2,
+      "numericMode": "decimal"
+    },
+    "codAmount": {
+      "kind": "number",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultValue": 0,
+      "precision": 14,
+      "scale": 2,
+      "numericMode": "decimal"
+    },
+    "status": {
+      "kind": "enum",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": true,
+      "defaultValue": "pending",
+      "enumValues": [
+        "pending",
+        "packed",
+        "dispatched",
+        "in_transit",
+        "delivered",
+        "returned"
+      ]
+    },
+    "shippedAt": {
+      "kind": "date",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false
+    },
+    "deliveredAt": {
+      "kind": "date",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false
+    },
+    "note": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 500
+    },
+    "createdBy": {
       "kind": "one",
       "nullable": true,
       "unique": false,
@@ -4835,165 +4733,6 @@
       "hasDefault": true,
       "defaultNow": true,
       "onUpdate": true
-    }
-  },
-  "pos_sale_items": {
-    "id": {
-      "kind": "id",
-      "nullable": false,
-      "unique": false,
-      "indexed": false,
-      "hasDefault": false,
-      "primary": true
-    },
-    "organization": {
-      "kind": "one",
-      "nullable": false,
-      "unique": false,
-      "indexed": true,
-      "hasDefault": false,
-      "references": {
-        "table": "organizations",
-        "column": "id",
-        "onDelete": "CASCADE",
-        "onUpdate": "CASCADE"
-      }
-    },
-    "sale": {
-      "kind": "one",
-      "nullable": false,
-      "unique": false,
-      "indexed": true,
-      "hasDefault": false,
-      "references": {
-        "table": "pos_sales",
-        "column": "id",
-        "onDelete": "CASCADE",
-        "onUpdate": "CASCADE"
-      }
-    },
-    "product": {
-      "kind": "one",
-      "nullable": true,
-      "unique": false,
-      "indexed": true,
-      "hasDefault": false,
-      "references": {
-        "table": "products",
-        "column": "id",
-        "onDelete": "SET NULL",
-        "onUpdate": "CASCADE"
-      }
-    },
-    "variant": {
-      "kind": "one",
-      "nullable": true,
-      "unique": false,
-      "indexed": true,
-      "hasDefault": false,
-      "references": {
-        "table": "product_variants",
-        "column": "id",
-        "onDelete": "SET NULL",
-        "onUpdate": "CASCADE"
-      }
-    },
-    "productName": {
-      "kind": "string",
-      "nullable": false,
-      "unique": false,
-      "indexed": false,
-      "hasDefault": false,
-      "length": 200
-    },
-    "variantTitle": {
-      "kind": "string",
-      "nullable": false,
-      "unique": false,
-      "indexed": false,
-      "hasDefault": true,
-      "defaultValue": "Default",
-      "length": 180
-    },
-    "sku": {
-      "kind": "string",
-      "nullable": true,
-      "unique": false,
-      "indexed": false,
-      "hasDefault": false,
-      "length": 100
-    },
-    "unitShortName": {
-      "kind": "string",
-      "nullable": false,
-      "unique": false,
-      "indexed": false,
-      "hasDefault": true,
-      "defaultValue": "pcs",
-      "length": 30
-    },
-    "quantity": {
-      "kind": "number",
-      "nullable": false,
-      "unique": false,
-      "indexed": false,
-      "hasDefault": true,
-      "defaultValue": 1,
-      "precision": 14,
-      "scale": 3,
-      "numericMode": "decimal"
-    },
-    "unitPrice": {
-      "kind": "number",
-      "nullable": false,
-      "unique": false,
-      "indexed": false,
-      "hasDefault": true,
-      "defaultValue": 0,
-      "precision": 14,
-      "scale": 2,
-      "numericMode": "decimal"
-    },
-    "unitCost": {
-      "kind": "number",
-      "nullable": false,
-      "unique": false,
-      "indexed": false,
-      "hasDefault": true,
-      "defaultValue": 0,
-      "precision": 14,
-      "scale": 2,
-      "numericMode": "decimal"
-    },
-    "taxRate": {
-      "kind": "number",
-      "nullable": false,
-      "unique": false,
-      "indexed": false,
-      "hasDefault": true,
-      "defaultValue": 0,
-      "precision": 5,
-      "scale": 2,
-      "numericMode": "decimal"
-    },
-    "lineTotal": {
-      "kind": "number",
-      "nullable": false,
-      "unique": false,
-      "indexed": false,
-      "hasDefault": true,
-      "defaultValue": 0,
-      "precision": 14,
-      "scale": 2,
-      "numericMode": "decimal"
-    },
-    "createdAt": {
-      "kind": "date",
-      "nullable": false,
-      "unique": false,
-      "indexed": false,
-      "hasDefault": true,
-      "defaultNow": true
     }
   },
   "suppliers": {

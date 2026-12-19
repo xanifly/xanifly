@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Clock, ScanBarcode } from "lucide-react";
+import { BarChart3, Clock, Receipt, ScanBarcode } from "lucide-react";
 import { pathname } from "xanix";
 import { orgBranchHref } from "xanos";
 import { useUserBranchWorkspace } from "xanos/hooks";
@@ -28,12 +28,28 @@ export default function PosLayout({ children }: { children: ReactNode }) {
           exact: true,
         },
         {
+          label: "POS Sales",
+          title: "POS Sales",
+          description: "Orders placed from POS counter",
+          href: `${baseHref}/sales`,
+          icon: Receipt,
+          exact: false,
+        },
+        {
           label: "Shifts",
           title: "Register Shifts",
           description: "Open/close cash drawer & reconciliation",
           href: `${baseHref}/shifts`,
           icon: Clock,
           exact: false,
+        },
+        {
+          label: "Reports",
+          title: "POS Reports",
+          description: "Counter sales, payment, cashier & shift reports",
+          href: `${baseHref}/reports`,
+          icon: BarChart3,
+          exact: true,
         },
       ],
     },

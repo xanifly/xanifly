@@ -94,6 +94,7 @@ export function getRegisteredApps(
       badge: cfg.badge,
       onUninstall: cfg.onUninstall,
       appdocs: cfg.appdocs,
+      widgets: cfg.widgets,
       permissions:
         cfg.permissions instanceof Permission
           ? cfg.permissions.definitions()

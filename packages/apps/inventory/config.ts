@@ -2,6 +2,7 @@ import { Boxes } from "lucide-react";
 import type { AppConfig } from "xanos";
 import { InventoryDocs } from "./docs";
 import { inventoryPermission } from "./permission";
+import { inventoryWidgets } from "./widgets";
 
 const config: AppConfig = {
   type: "app",
@@ -32,6 +33,7 @@ const config: AppConfig = {
     callback() {},
   },
   permissions: inventoryPermission,
+  widgets: inventoryWidgets,
 };
 
 export default config;

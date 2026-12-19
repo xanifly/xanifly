@@ -2,6 +2,7 @@ import { Building2 } from "lucide-react";
 import type { AppConfig } from "xanos";
 import { SuppliersDocs } from "./docs";
 import { suppliersPermission } from "./permission";
+import { supplierWidgets } from "./widgets";
 
 const config: AppConfig = {
   type: "app",
@@ -32,6 +33,7 @@ const config: AppConfig = {
     callback() {},
   },
   permissions: suppliersPermission,
+  widgets: supplierWidgets,
 };
 
 export default config;

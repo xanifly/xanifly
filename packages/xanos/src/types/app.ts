@@ -29,6 +29,39 @@ export interface AppUninstallConfig {
   callback: () => void | Promise<void>;
 }
 
+export type AppWidgetSize = "1/4" | "1/3" | "1/2" | "2/3" | "full";
+
+export type AppWidgetCategory =
+  | "kpi"
+  | "chart"
+  | "list"
+  | "alert"
+  | (string & {});
+
+export interface AppWidgetContext {
+  orgId: number;
+  branchId: number | null;
+  allowedBranchIds?: readonly number[];
+  currency: string;
+  dateRange: {
+    preset: string;
+    from: string;
+    to: string;
+  };
+}
+
+export interface AppWidgetConfig {
+  id: string;
+  title: string;
+  description?: string;
+  category: AppWidgetCategory;
+  size?: AppWidgetSize;
+  defaultEnabled?: boolean;
+  order?: number;
+  permission?: string;
+  component: ComponentType<{ context: AppWidgetContext }>;
+}
+
 export interface AppConfig {
   type?: "app";
   id: string;
@@ -45,4 +78,5 @@ export interface AppConfig {
   onUninstall?: AppUninstallConfig;
   appdocs?: AppDocsComponent;
   permissions: readonly AppPermission[] | Permission;
+  widgets?: readonly AppWidgetConfig[];
 }

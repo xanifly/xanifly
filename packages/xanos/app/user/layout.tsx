@@ -104,7 +104,11 @@ export default function UserLayout({
   const isAccountActive = currentPath.is("/account", { exact: false });
   const isCreateOrgActive = currentPath.is("/create-org", { exact: false });
   const hasFullBleedSubLayout =
-    (hasSidebarAppActive || isAccountActive || isCreateOrgActive) && !notFound;
+    (isDashboardActive ||
+      hasSidebarAppActive ||
+      isAccountActive ||
+      isCreateOrgActive) &&
+    !notFound;
 
   const settingsLabel = branchWorkspace?.org.isOwner
     ? "Organization Settings"

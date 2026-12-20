@@ -9,7 +9,7 @@ import {
 } from "lucide-react";
 import { navigate } from "xanix";
 import { useSync } from "xansync";
-import { Auth, orgBranchHref } from "xanos";
+import { Auth, Drawer, orgBranchHref } from "xanos";
 import { useUserBranchWorkspace } from "xanos/hooks";
 import {
   Badge,
@@ -261,8 +261,16 @@ export default function ShipmentsOverviewPage() {
                 size="sm"
                 className="h-9"
                 onClick={() => {
-                  setEditing(null);
-                  setDrawerOpen(true);
+                  Drawer.open(
+                    "shipments:create",
+                    { branchId },
+                    {
+                      onSuccess: () => {
+                        shipState.reload();
+                        metaState.reload();
+                      },
+                    },
+                  );
                 }}
               >
                 <Plus className="mr-1.5 size-4" />
@@ -448,8 +456,16 @@ export default function ShipmentsOverviewPage() {
                   <Button
                     size="sm"
                     onClick={() => {
-                      setEditing(null);
-                      setDrawerOpen(true);
+                      Drawer.open(
+                        "shipments:create",
+                        { branchId },
+                        {
+                          onSuccess: () => {
+                            shipState.reload();
+                            metaState.reload();
+                          },
+                        },
+                      );
                     }}
                   >
                     <Plus className="mr-1.5 size-4" />
@@ -520,8 +536,20 @@ export default function ShipmentsOverviewPage() {
                         size="sm"
                         variant="ghost"
                         onClick={() => {
-                          setEditing(s);
-                          setDrawerOpen(true);
+                          Drawer.open(
+                            "shipments:view",
+                            {
+                              shipment: s,
+                              branchId: s.branchId,
+                              onDeleted: () => shipState.reload(),
+                            },
+                            {
+                              onSuccess: () => {
+                                shipState.reload();
+                                metaState.reload();
+                              },
+                            },
+                          );
                         }}
                       >
                         Manage
@@ -534,26 +562,6 @@ export default function ShipmentsOverviewPage() {
           )}
         </CardContent>
       </Card>
-
-      <ShipmentDrawer
-        open={drawerOpen}
-        onOpenChange={setDrawerOpen}
-        shipment={editing}
-        orgId={orgId}
-        branchId={branchId}
-        userId={Number(user.id ?? 0)}
-        currency={currency}
-        meta={meta}
-        canDelete={canDelete}
-        onSaved={() => {
-          shipState.reload();
-          metaState.reload();
-        }}
-        onDeleted={() => {
-          setEditing(null);
-          shipState.reload();
-        }}
-      />
     </div>
   );
 }

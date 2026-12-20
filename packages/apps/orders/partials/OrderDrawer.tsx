@@ -33,8 +33,6 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-  Sheet,
-  SheetContent,
   Textarea,
   toast,
 } from "xanos/ui";
@@ -366,17 +364,7 @@ export function OrderDrawer({
 
   return (
     <>
-    <Sheet
-      open={open}
-      onOpenChange={(v) => {
-        if (!v) resetForm();
-        onOpenChange(v);
-      }}
-    >
-      <SheetContent
-        showCloseButton={false}
-        className="flex w-full flex-col gap-0 p-0 sm:max-w-[420px]"
-      >
+    <div className="flex h-full min-h-0 flex-1 flex-col">
         {step === "cart" ? (
           <div className="flex h-full min-h-0 flex-col">
             {/* Top header: Title left, Close button right */}
@@ -937,8 +925,7 @@ export function OrderDrawer({
             </div>
           </form>
         )}
-      </SheetContent>
-    </Sheet>
+    </div>
 
     <Dialog open={quickAddOpen} onOpenChange={setQuickAddOpen}>
       <DialogContent className="sm:max-w-md shadow-none">

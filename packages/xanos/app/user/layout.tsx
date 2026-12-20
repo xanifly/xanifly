@@ -20,6 +20,8 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Toaster } from "@/components/ui/toast";
+import { ConfirmHost } from "@/components/layout/ConfirmHost";
+import { DrawerHost } from "@/components/layout/DrawerHost";
 import { Auth } from "@/auth/session";
 import {
   useWorkspace,
@@ -295,5 +297,15 @@ export default function UserLayout({
       </div>
   );
 
-  return <Toaster>{content}</Toaster>;
+  return (
+    <Toaster>
+      {content}
+      <DrawerHost
+        installedApps={branchWorkspace?.org.installedApps}
+        permissions={branchWorkspace?.org.permissions}
+        isOwner={branchWorkspace?.org.isOwner}
+      />
+      <ConfirmHost />
+    </Toaster>
+  );
 }

@@ -12,8 +12,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { useSync } from "xansync";
-import { extractRelationId } from "xanos";
-import { Auth } from "xanos";
+import { Auth, Drawer, extractRelationId } from "xanos";
 import { InventoryStockModel } from "@xanos/inventory/db";
 import { useUserBranchWorkspace } from "xanos/hooks";
 import {
@@ -291,21 +290,54 @@ export default function ProductsListPage() {
   const currency = workspace?.org.currency ?? "USD";
 
   const openCreate = () => {
-    setEditingProduct(null);
-    setDrawerMode("create");
-    setDrawerOpen(true);
+    Drawer.open(
+      "products:create",
+      { mode: "create" },
+      {
+        title: "Add Product",
+        onSuccess: () => {
+          void reloadProducts();
+          void reloadMeta();
+        },
+      },
+    );
   };
 
   const openProduct = (row: ProductRow) => {
-    setEditingProduct(row);
-    setDrawerMode("edit");
-    setDrawerOpen(true);
+    Drawer.open(
+      canEdit ? "products:edit" : "products:view",
+      {
+        mode: "edit",
+        product: row,
+        variants: variantsByProduct.get(row.id) ?? [],
+        readOnly: !canEdit,
+      },
+      {
+        title: canEdit ? "Edit Product" : row.name,
+        onSuccess: () => {
+          void reloadProducts();
+          void reloadMeta();
+        },
+      },
+    );
   };
 
   const openDuplicate = (row: ProductRow) => {
-    setEditingProduct(row);
-    setDrawerMode("duplicate");
-    setDrawerOpen(true);
+    Drawer.open(
+      "products:create",
+      {
+        mode: "duplicate",
+        product: row,
+        variants: variantsByProduct.get(row.id) ?? [],
+      },
+      {
+        title: "Duplicate Product",
+        onSuccess: () => {
+          void reloadProducts();
+          void reloadMeta();
+        },
+      },
+    );
   };
 
   const columns = useMemo<ColumnDef<ProductRow>[]>(() => {
@@ -1003,27 +1035,6 @@ export default function ProductsListPage() {
             </EmptyContent>
           </Empty>
         }
-      />
-
-      <ProductDrawer
-        open={drawerOpen}
-        mode={drawerMode}
-        orgId={org.id}
-        userId={user.id}
-        currency={org.currency}
-        product={editingProduct}
-        variants={
-          editingProduct ? (variantsByProduct.get(editingProduct.id) ?? []) : []
-        }
-        categories={meta.categories}
-        brands={meta.brands}
-        units={meta.units}
-        attributes={meta.attributes}
-        readOnly={drawerMode === "edit" && Boolean(editingProduct && !canEdit)}
-        onOpenChange={setDrawerOpen}
-        onSaved={handleSaved}
-        onAttributeCreated={() => reloadMeta()}
-        onMetaCreated={() => reloadMeta()}
       />
 
       <DeleteConfirmDialog

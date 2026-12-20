@@ -1,6 +1,7 @@
 import { ShoppingBag } from "lucide-react";
 import type { AppConfig } from "xanos";
 import { OrdersDocs } from "./docs";
+import { orderDrawers } from "./drawers";
 import { ordersPermission } from "./permission";
 import { orderWidgets } from "./widgets";
 
@@ -32,6 +33,7 @@ const config: AppConfig = {
   },
   permissions: ordersPermission,
   widgets: orderWidgets,
+  drawers: orderDrawers,
 };
 
 export default config;

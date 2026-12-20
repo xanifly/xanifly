@@ -1,5 +1,11 @@
 import { useEffect, useState } from "react";
-import { AlertCircleIcon, Loader2, MessageCircle, Phone, Printer } from "lucide-react";
+import {
+  AlertCircleIcon,
+  Loader2,
+  MessageCircle,
+  Phone,
+  Printer,
+} from "lucide-react";
 import {
   Alert,
   AlertDescription,
@@ -13,12 +19,6 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
   Textarea,
   toast,
 } from "xanos/ui";
@@ -89,9 +89,7 @@ export function CustomerBalanceDrawer({
     if (!open || !customer) return;
     setError(null);
     setActionType(customer.dueBalance > 0 ? "payment_received" : "sale_due");
-    setAmountText(
-      customer.dueBalance > 0 ? String(customer.dueBalance) : "",
-    );
+    setAmountText(customer.dueBalance > 0 ? String(customer.dueBalance) : "");
     setPaymentMethod("cash");
     setReferenceCode("");
     setNote("");
@@ -142,9 +140,13 @@ export function CustomerBalanceDrawer({
     ) {
       previewDue = Number((customer.dueBalance - parsedAmount).toFixed(2));
     } else if (actionType === "points_earned") {
-      previewPoints = Number((customer.loyaltyPoints + parsedAmount).toFixed(2));
+      previewPoints = Number(
+        (customer.loyaltyPoints + parsedAmount).toFixed(2),
+      );
     } else if (actionType === "points_redeemed") {
-      previewPoints = Number((customer.loyaltyPoints - parsedAmount).toFixed(2));
+      previewPoints = Number(
+        (customer.loyaltyPoints - parsedAmount).toFixed(2),
+      );
     }
   }
 
@@ -188,20 +190,7 @@ export function CustomerBalanceDrawer({
   };
 
   return (
-    <Sheet open={open} onOpenChange={(next) => !saving && onOpenChange(next)}>
-      <SheetContent
-        side="right"
-        className="flex w-full flex-col gap-0 p-0 sm:max-w-lg"
-      >
-        <SheetHeader className="border-b px-4 py-3.5 sm:px-6 sm:py-4">
-          <SheetTitle>{customer.name}</SheetTitle>
-          <SheetDescription>
-            {customer.phone || customer.email || customer.code || "Customer"} ·{" "}
-            Due, store credit &amp; loyalty ledger
-          </SheetDescription>
-        </SheetHeader>
-
-        <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
+        <form onSubmit={handleSubmit} className="flex h-full min-h-0 flex-1 flex-col">
           <ScrollArea className="min-h-0 flex-1">
             <div className="flex flex-col gap-5 p-4 sm:p-6">
               {error && (
@@ -400,14 +389,18 @@ export function CustomerBalanceDrawer({
                             </SelectItem>
                             <SelectItem value="bank">Bank Transfer</SelectItem>
                             <SelectItem value="card">Card</SelectItem>
-                            <SelectItem value="adjustment">Adjustment</SelectItem>
+                            <SelectItem value="adjustment">
+                              Adjustment
+                            </SelectItem>
                           </SelectContent>
                         </Select>
                       </div>
                     )}
 
                     <div className="flex flex-col gap-1.5">
-                      <Label htmlFor="cust-bal-ref">Reference / Receipt #</Label>
+                      <Label htmlFor="cust-bal-ref">
+                        Reference / Receipt #
+                      </Label>
                       <Input
                         id="cust-bal-ref"
                         value={referenceCode}
@@ -454,9 +447,7 @@ export function CustomerBalanceDrawer({
                         >
                           <div className="flex min-w-0 flex-col gap-0.5">
                             <div className="flex items-center gap-2">
-                              <Badge variant={meta.variant}>
-                                {meta.label}
-                              </Badge>
+                              <Badge variant={meta.variant}>{meta.label}</Badge>
                               {entry.referenceCode && (
                                 <span className="font-mono text-muted-foreground">
                                   {entry.referenceCode}
@@ -482,7 +473,7 @@ export function CustomerBalanceDrawer({
             </div>
           </ScrollArea>
 
-          <SheetFooter className="flex-row items-center justify-end gap-2 border-t px-4 py-3.5 sm:px-6 sm:py-4">
+          <div className="flex shrink-0 flex-row items-center justify-end gap-2 border-t px-4 py-3.5 sm:px-6 sm:py-4">
             <Button
               type="button"
               variant="outline"
@@ -499,9 +490,7 @@ export function CustomerBalanceDrawer({
                 Post Entry
               </Button>
             )}
-          </SheetFooter>
+          </div>
         </form>
-      </SheetContent>
-    </Sheet>
   );
 }

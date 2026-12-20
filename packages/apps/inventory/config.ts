@@ -1,6 +1,7 @@
 import { Boxes } from "lucide-react";
 import type { AppConfig } from "xanos";
 import { InventoryDocs } from "./docs";
+import { inventoryDrawers } from "./drawers";
 import { inventoryPermission } from "./permission";
 import { inventoryWidgets } from "./widgets";
 
@@ -34,6 +35,7 @@ const config: AppConfig = {
   },
   permissions: inventoryPermission,
   widgets: inventoryWidgets,
+  drawers: inventoryDrawers,
 };
 
 export default config;

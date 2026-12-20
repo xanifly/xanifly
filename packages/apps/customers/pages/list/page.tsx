@@ -14,7 +14,7 @@ import {
   Users,
 } from "lucide-react";
 import { useSync } from "xansync";
-import { Auth } from "xanos";
+import { Auth, Drawer } from "xanos";
 import { useUserBranchWorkspace } from "xanos/hooks";
 import {
   Badge,
@@ -213,18 +213,39 @@ export default function CustomersPage() {
   }, [pagedRaw, page]);
 
   const openCreate = () => {
-    setEditingCustomer(null);
-    setDrawerOpen(true);
+    Drawer.open(
+      "customers:create",
+      { defaultBranchId: branchId },
+      {
+        onSuccess: () => reloadAll(),
+      },
+    );
   };
 
   const openEdit = (row: CustomerRow) => {
-    setEditingCustomer(row);
-    setDrawerOpen(true);
+    Drawer.open(
+      canEdit ? "customers:edit" : "customers:view",
+      {
+        customer: row,
+        defaultBranchId: branchId,
+        readOnly: !canEdit,
+      },
+      {
+        onSuccess: () => reloadAll(),
+      },
+    );
   };
 
   const openBalance = (row: CustomerRow) => {
-    setBalanceCustomer(row);
-    setBalanceOpen(true);
+    Drawer.open(
+      "customers:balance",
+      { customer: row, branchId },
+      {
+        title: row.name,
+        description: `${row.phone || row.email || row.code || "Customer"} · Due, store credit & loyalty ledger`,
+        onSuccess: () => reloadAll(),
+      },
+    );
   };
 
   const reloadAll = () => {
@@ -809,32 +830,6 @@ export default function CustomersPage() {
             </EmptyContent>
           </Empty>
         }
-      />
-
-      <CustomerDrawer
-        open={drawerOpen}
-        orgId={orgId}
-        userId={user.id}
-        defaultBranchId={branchId}
-        currency={currency}
-        branches={meta.branches}
-        customer={editingCustomer}
-        readOnly={Boolean(editingCustomer && !canEdit)}
-        onOpenChange={setDrawerOpen}
-        onSaved={() => reloadAll()}
-      />
-
-      <CustomerBalanceDrawer
-        open={balanceOpen}
-        orgId={orgId}
-        orgName={org.name}
-        branchId={branchId}
-        userId={user.id}
-        currency={currency}
-        customer={balanceCustomer}
-        canAdjust={canAdjustBalance}
-        onOpenChange={setBalanceOpen}
-        onSaved={() => reloadAll()}
       />
 
       <DeleteConfirmDialog

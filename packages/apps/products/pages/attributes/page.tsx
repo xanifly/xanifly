@@ -8,6 +8,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { useSync } from "xansync";
+import { Drawer } from "xanos";
 import { useUserBranchWorkspace } from "xanos/hooks";
 import {
   Badge,
@@ -65,8 +66,17 @@ export default function ProductAttributesPage() {
     { id: "name", desc: false },
   ]);
 
-  const [drawerOpen, setDrawerOpen] = useState(false);
-  const [editing, setEditing] = useState<ProductAttributeRow | null>(null);
+  const openAttributeDrawer = (item: ProductAttributeRow | null) => {
+    Drawer.open(
+      "products:attribute",
+      { attribute: item },
+      {
+        title: item ? "Edit Attribute" : "Add Attribute",
+        onSuccess: () => reloadPaged(),
+      },
+    );
+  };
+
   const [deleting, setDeleting] = useState<ProductAttributeRow | null>(null);
   const [bulkDeleting, setBulkDeleting] = useState<ProductAttributeRow[]>([]);
   const [clearBulkRef, setClearBulkRef] = useState<(() => void) | null>(null);
@@ -209,8 +219,7 @@ export default function ProductAttributesPage() {
               onEdit={
                 canEdit
                   ? () => {
-                      setEditing(item);
-                      setDrawerOpen(true);
+                      openAttributeDrawer(item);
                     }
                   : undefined
               }
@@ -312,8 +321,7 @@ export default function ProductAttributesPage() {
               aria-label="Add Attribute"
               title="Add Attribute"
               onClick={() => {
-                setEditing(null);
-                setDrawerOpen(true);
+                openAttributeDrawer(null);
               }}
             >
               <Plus data-icon="inline-start" />
@@ -412,8 +420,7 @@ export default function ProductAttributesPage() {
                   type="button"
                   size="sm"
                   onClick={() => {
-                    setEditing(null);
-                    setDrawerOpen(true);
+                    openAttributeDrawer(null);
                   }}
                 >
                   <Plus data-icon="inline-start" />
@@ -423,14 +430,6 @@ export default function ProductAttributesPage() {
             )}
           </Empty>
         }
-      />
-
-      <AttributeDrawer
-        open={drawerOpen}
-        orgId={orgId}
-        attribute={editing}
-        onOpenChange={setDrawerOpen}
-        onSaved={() => reloadPaged()}
       />
 
       <DeleteConfirmDialog

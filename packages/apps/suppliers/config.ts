@@ -1,6 +1,7 @@
 import { Building2 } from "lucide-react";
 import type { AppConfig } from "xanos";
 import { SuppliersDocs } from "./docs";
+import { supplierDrawers } from "./drawers";
 import { suppliersPermission } from "./permission";
 import { supplierWidgets } from "./widgets";
 
@@ -34,6 +35,7 @@ const config: AppConfig = {
   },
   permissions: suppliersPermission,
   widgets: supplierWidgets,
+  drawers: supplierDrawers,
 };
 
 export default config;

@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { ArrowLeftRight, Plus, Search } from "lucide-react";
 import { useSync } from "xansync";
-import { Auth } from "xanos";
+import { Auth, Drawer } from "xanos";
 import { useUserBranchWorkspace } from "xanos/hooks";
 import {
   Alert,
@@ -112,13 +112,33 @@ export default function InventoryTransfersPage() {
   }, [filtered, page, pageSize]);
 
   const openCreate = () => {
-    setActiveTransfer(null);
-    setDrawerOpen(true);
+    Drawer.open(
+      "inventory:transfer",
+      { defaultFromBranchId: activeBranchId },
+      {
+        title: "New Stock Transfer",
+        description:
+          "Move inventory from one branch to another with full audit history.",
+        onSuccess: () => void reloadTransfers(),
+      },
+    );
   };
 
   const openTransfer = (row: StockTransferRow) => {
-    setActiveTransfer(row);
-    setDrawerOpen(true);
+    Drawer.open(
+      "inventory:transfer",
+      {
+        defaultFromBranchId: activeBranchId,
+        transfer: row,
+        transferItems: itemsByTransfer.get(row.id) ?? [],
+      },
+      {
+        title: row.transferNumber,
+        description:
+          "Review transferred quantities or update dispatch and receiving status.",
+        onSuccess: () => void reloadTransfers(),
+      },
+    );
   };
 
   const columns = useMemo<ColumnDef<StockTransferRow>[]>(
@@ -329,23 +349,6 @@ export default function InventoryTransfersPage() {
             )}
           </Empty>
         }
-      />
-
-      <TransferDrawer
-        open={drawerOpen}
-        orgId={orgId}
-        userId={user.id}
-        defaultFromBranchId={activeBranchId}
-        branches={meta.branches}
-        variants={meta.variants}
-        stocks={stocks}
-        transfer={activeTransfer}
-        transferItems={
-          activeTransfer ? (itemsByTransfer.get(activeTransfer.id) ?? []) : []
-        }
-        canTransfer={canTransfer}
-        onOpenChange={setDrawerOpen}
-        onSaved={() => void reloadTransfers()}
       />
     </div>
   );

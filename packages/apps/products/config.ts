@@ -1,6 +1,7 @@
 import { Package } from "lucide-react";
 import type { AppConfig } from "xanos";
 import { ProductsDocs } from "./docs";
+import { productDrawers } from "./drawers";
 import { productsPermission } from "./permission";
 
 const config: AppConfig = {
@@ -31,6 +32,7 @@ const config: AppConfig = {
     callback() {},
   },
   permissions: productsPermission,
+  drawers: productDrawers,
 };
 
 export default config;

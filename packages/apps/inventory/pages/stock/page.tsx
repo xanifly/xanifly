@@ -10,7 +10,7 @@ import {
   SlidersHorizontal,
 } from "lucide-react";
 import { useSync } from "xansync";
-import { Auth } from "xanos";
+import { Auth, Drawer } from "xanos";
 import { useUserBranchWorkspace } from "xanos/hooks";
 import {
   Badge,
@@ -184,8 +184,17 @@ export default function InventoryPage() {
   }, [page, totalPages]);
 
   const openAdjustDrawer = (variantId: number | null) => {
-    setAdjustVariantId(variantId);
-    setAdjustOpen(true);
+    Drawer.open(
+      "inventory:adjust",
+      {
+        defaultBranchId:
+          branchFilter !== "all" ? Number(branchFilter) : activeBranchId,
+        initialVariantId: variantId,
+      },
+      {
+        onSuccess: () => void reloadStocks(),
+      },
+    );
   };
 
   const handleExportCsv = () => {
@@ -678,7 +687,18 @@ export default function InventoryPage() {
                   responsiveIcon
                   aria-label="Bulk Receive"
                   title="Bulk Receive"
-                  onClick={() => setBulkReceiveOpen(true)}
+                  onClick={() =>
+                    Drawer.open(
+                      "inventory:receive",
+                      {
+                        defaultBranchId:
+                          branchFilter !== "all"
+                            ? Number(branchFilter)
+                            : activeBranchId,
+                      },
+                      { onSuccess: () => void reloadStocks() },
+                    )
+                  }
                 >
                   <PackagePlus data-icon="inline-start" />
                   <span className="hidden sm:inline">Bulk Receive</span>
@@ -851,37 +871,6 @@ export default function InventoryPage() {
             )}
           </Empty>
         }
-      />
-
-      <StockAdjustDrawer
-        open={adjustOpen}
-        orgId={org.id}
-        userId={user.id}
-        currency={org.currency}
-        defaultBranchId={
-          branchFilter !== "all" ? Number(branchFilter) : activeBranchId
-        }
-        branches={meta.branches}
-        variants={meta.variants}
-        stocks={stocks}
-        initialVariantId={adjustVariantId}
-        onOpenChange={setAdjustOpen}
-        onSaved={() => void reloadStocks()}
-      />
-
-      <BulkReceiveDrawer
-        open={bulkReceiveOpen}
-        orgId={org.id}
-        userId={user.id}
-        currency={org.currency}
-        defaultBranchId={
-          branchFilter !== "all" ? Number(branchFilter) : activeBranchId
-        }
-        branches={meta.branches}
-        variants={meta.variants}
-        stocks={stocks}
-        onOpenChange={setBulkReceiveOpen}
-        onSaved={() => void reloadStocks()}
       />
     </div>
   );

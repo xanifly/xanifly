@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { BookOpenCheck, Search, Wallet } from "lucide-react";
 import { useSync } from "xansync";
-import { Auth } from "xanos";
+import { Auth, Drawer } from "xanos";
 import { useUserBranchWorkspace } from "xanos/hooks";
 import {
   Badge,
@@ -251,8 +251,19 @@ export default function CustomerLedgerPage() {
               aria-label="Record Entry"
               title="Record Entry"
               onClick={() => {
-                setSelectedCustomerId(activeCustomer?.id ?? null);
-                setBalanceOpen(true);
+                if (!activeCustomer) return;
+                Drawer.open(
+                  "customers:balance",
+                  { customer: activeCustomer, branchId },
+                  {
+                    title: activeCustomer.name,
+                    description: `${activeCustomer.phone || activeCustomer.email || activeCustomer.code || "Customer"} · Due, store credit & loyalty ledger`,
+                    onSuccess: () => {
+                      void reloadCustomers();
+                      void reloadLedger();
+                    },
+                  },
+                );
               }}
             >
               <Wallet data-icon="inline-start" />
@@ -366,22 +377,6 @@ export default function CustomerLedgerPage() {
             </EmptyHeader>
           </Empty>
         }
-      />
-
-      <CustomerBalanceDrawer
-        open={balanceOpen}
-        orgId={orgId}
-        orgName={workspace.org.name}
-        branchId={branchId}
-        userId={user.id}
-        currency={currency}
-        customer={activeCustomer}
-        canAdjust={canAdjustBalance}
-        onOpenChange={setBalanceOpen}
-        onSaved={() => {
-          void reloadCustomers();
-          void reloadLedger();
-        }}
       />
     </div>
   );

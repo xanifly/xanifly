@@ -21,7 +21,7 @@ import {
 } from "lucide-react";
 import { navigate } from "xanix";
 import { useSync } from "xansync";
-import { Auth, orgBranchHref } from "xanos";
+import { Auth, Drawer, orgBranchHref } from "xanos";
 import { useUserBranchWorkspace } from "xanos/hooks";
 import {
   Alert,
@@ -549,12 +549,16 @@ export default function InventoryDashboardPage() {
                 aria-label="Report Damage"
                 title="Report Damage"
                 onClick={() => {
-                  setAdjustPreset({
-                    variantId: null,
-                    mode: "subtract",
-                    type: "damage",
-                  });
-                  setAdjustOpen(true);
+                  Drawer.open(
+                    "inventory:adjust",
+                    {
+                      defaultBranchId: selectedBranchId ?? activeBranchId,
+                      initialVariantId: null,
+                      initialMode: "subtract",
+                      initialMovementType: "damage",
+                    },
+                    { onSuccess: reloadAll },
+                  );
                 }}
               >
                 <ShieldAlert data-icon="inline-start" />
@@ -567,7 +571,13 @@ export default function InventoryDashboardPage() {
                 responsiveIcon
                 aria-label="Bulk Receive"
                 title="Bulk Receive"
-                onClick={() => setBulkReceiveOpen(true)}
+                onClick={() =>
+                  Drawer.open(
+                    "inventory:receive",
+                    { defaultBranchId: selectedBranchId ?? activeBranchId },
+                    { onSuccess: reloadAll },
+                  )
+                }
               >
                 <PackagePlus data-icon="inline-start" />
                 <span className="hidden sm:inline">Bulk Receive</span>
@@ -579,12 +589,16 @@ export default function InventoryDashboardPage() {
                 aria-label="Stock In"
                 title="Stock In"
                 onClick={() => {
-                  setAdjustPreset({
-                    variantId: null,
-                    mode: "add",
-                    type: "stock_in",
-                  });
-                  setAdjustOpen(true);
+                  Drawer.open(
+                    "inventory:adjust",
+                    {
+                      defaultBranchId: selectedBranchId ?? activeBranchId,
+                      initialVariantId: null,
+                      initialMode: "add",
+                      initialMovementType: "stock_in",
+                    },
+                    { onSuccess: reloadAll },
+                  );
                 }}
               >
                 <Plus data-icon="inline-start" />
@@ -1418,12 +1432,17 @@ export default function InventoryDashboardPage() {
                             size="sm"
                             variant="ghost"
                             onClick={() => {
-                              setAdjustPreset({
-                                variantId: item.variantId,
-                                mode: "add",
-                                type: "stock_in",
-                              });
-                              setAdjustOpen(true);
+                              Drawer.open(
+                                "inventory:adjust",
+                                {
+                                  defaultBranchId:
+                                    selectedBranchId ?? activeBranchId,
+                                  initialVariantId: item.variantId,
+                                  initialMode: "add",
+                                  initialMovementType: "stock_in",
+                                },
+                                { onSuccess: reloadAll },
+                              );
                             }}
                           >
                             Restock
@@ -1668,8 +1687,22 @@ export default function InventoryDashboardPage() {
                           size="sm"
                           variant="ghost"
                           onClick={() => {
-                            setSelectedTransfer(trf);
-                            setTransferOpen(true);
+                            Drawer.open(
+                              "inventory:transfer",
+                              {
+                                defaultFromBranchId:
+                                  selectedBranchId ?? activeBranchId,
+                                transfer: trf,
+                                transferItems:
+                                  itemsByTransfer.get(trf.id) ?? [],
+                              },
+                              {
+                                title: trf.transferNumber,
+                                description:
+                                  "Review transferred quantities or update dispatch and receiving status.",
+                                onSuccess: reloadAll,
+                              },
+                            );
                           }}
                         >
                           Manage
@@ -1683,54 +1716,6 @@ export default function InventoryDashboardPage() {
           )}
         </CardContent>
       </Card>
-
-      <StockAdjustDrawer
-        open={adjustOpen}
-        orgId={orgId}
-        userId={user.id}
-        currency={currency}
-        defaultBranchId={selectedBranchId ?? activeBranchId}
-        branches={meta.branches}
-        variants={meta.variants}
-        stocks={stocks}
-        initialVariantId={adjustPreset.variantId}
-        initialMode={adjustPreset.mode}
-        initialMovementType={adjustPreset.type}
-        onOpenChange={setAdjustOpen}
-        onSaved={reloadAll}
-      />
-
-      <TransferDrawer
-        open={transferOpen}
-        orgId={orgId}
-        userId={user.id}
-        defaultFromBranchId={selectedBranchId ?? activeBranchId}
-        branches={meta.branches}
-        variants={meta.variants}
-        stocks={stocks}
-        transfer={selectedTransfer}
-        transferItems={
-          selectedTransfer
-            ? (itemsByTransfer.get(selectedTransfer.id) ?? [])
-            : []
-        }
-        canTransfer={canTransfer}
-        onOpenChange={setTransferOpen}
-        onSaved={reloadAll}
-      />
-
-      <BulkReceiveDrawer
-        open={bulkReceiveOpen}
-        orgId={orgId}
-        userId={user.id}
-        currency={currency}
-        defaultBranchId={selectedBranchId ?? activeBranchId}
-        branches={meta.branches}
-        variants={meta.variants}
-        stocks={stocks}
-        onOpenChange={setBulkReceiveOpen}
-        onSaved={reloadAll}
-      />
     </div>
   );
 }

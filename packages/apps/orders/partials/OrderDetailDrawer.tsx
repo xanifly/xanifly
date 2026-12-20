@@ -15,7 +15,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { navigate } from "xanix";
-import { orgBranchHref } from "xanos";
+import { Drawer, orgBranchHref } from "xanos";
 import { useUserBranchWorkspace } from "xanos/hooks";
 import {
   Badge,
@@ -36,7 +36,6 @@ import {
   SelectValue,
   Sheet,
   SheetContent,
-  SheetFooter,
   Textarea,
   toast,
 } from "xanos/ui";
@@ -294,8 +293,7 @@ export function OrderDetailDrawer({
 
   return (
     <>
-      <Sheet open={open} onOpenChange={onOpenChange}>
-        <SheetContent className="flex w-full flex-col gap-0 p-0 sm:max-w-[480px]">
+      <div className="flex h-full min-h-0 flex-1 flex-col">
           {/* Clean Header — single status badge */}
           <div className="border-b px-6 py-4 pr-12">
             <div className="flex items-center gap-2.5">
@@ -353,17 +351,22 @@ export function OrderDetailDrawer({
                       size="sm"
                       className="h-9"
                       onClick={() => {
-                        try {
-                          window.sessionStorage.setItem(
-                            "xanos_pending_shipment_order_id",
-                            String(order.id),
-                          );
-                        } catch {
-                          // ignore storage errors
-                        }
-                        const target = `${orgBranchHref(workspace!.org.oid, workspace!.branch.bid)}/shipments/list?orderId=${order.id}`;
-                        onOpenChange(false);
-                        navigate(target);
+                        Drawer.open(
+                          "shipments:create",
+                          {
+                            orderId: order.id,
+                            branchId: order.branchId,
+                          },
+                          {
+                            onSuccess: () => {
+                              toast.add({
+                                title: `Shipment created for ${order.orderNumber}.`,
+                                type: "success",
+                              });
+                              onUpdated(order);
+                            },
+                          },
+                        );
                       }}
                     >
                       <Truck className="mr-1.5 size-3.5" />
@@ -625,7 +628,7 @@ export function OrderDetailDrawer({
             </div>
           </ScrollArea>
 
-          <SheetFooter className="flex-row items-center justify-between border-t bg-card px-6 py-3.5">
+          <div className="flex shrink-0 flex-row items-center justify-between border-t bg-card px-6 py-3.5">
             {canDelete ? (
               <Button
                 variant="ghost"
@@ -647,9 +650,8 @@ export function OrderDetailDrawer({
             >
               Close
             </Button>
-          </SheetFooter>
-        </SheetContent>
-      </Sheet>
+          </div>
+      </div>
 
       {/* Secondary Right Drawer: Full Customer Details */}
       <Sheet open={customerSheetOpen} onOpenChange={setCustomerSheetOpen}>
@@ -779,7 +781,7 @@ export function OrderDetailDrawer({
             </ScrollArea>
           )}
 
-          <SheetFooter className="border-t bg-card px-6 py-3.5">
+          <div className="flex shrink-0 justify-end border-t bg-card px-6 py-3.5">
             <Button
               variant="outline"
               size="sm"
@@ -787,7 +789,7 @@ export function OrderDetailDrawer({
             >
               Close
             </Button>
-          </SheetFooter>
+          </div>
         </SheetContent>
       </Sheet>
 

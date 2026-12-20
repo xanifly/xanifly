@@ -13,7 +13,7 @@ import {
   Truck,
 } from "lucide-react";
 import { useSync } from "xansync";
-import { Auth } from "xanos";
+import { Auth, Drawer } from "xanos";
 import { useUserBranchWorkspace } from "xanos/hooks";
 import {
   Badge,
@@ -211,18 +211,34 @@ export default function SuppliersPage() {
   }, [pagedRaw, page]);
 
   const openCreate = () => {
-    setEditingSupplier(null);
-    setDrawerOpen(true);
+    Drawer.open(
+      "suppliers:create",
+      {},
+      { onSuccess: () => reloadAll() },
+    );
   };
 
   const openEdit = (row: SupplierRow) => {
-    setEditingSupplier(row);
-    setDrawerOpen(true);
+    Drawer.open(
+      canEdit ? "suppliers:edit" : "suppliers:view",
+      { supplier: row, readOnly: !canEdit },
+      {
+        title: canEdit ? `Edit ${row.name}` : row.name,
+        onSuccess: () => reloadAll(),
+      },
+    );
   };
 
   const openPayable = (row: SupplierRow) => {
-    setPayableSupplier(row);
-    setPayableOpen(true);
+    Drawer.open(
+      "suppliers:payable",
+      { supplier: row, branchId },
+      {
+        title: row.name,
+        description: `${row.contactPerson || row.phone || row.code || "Vendor"} · Purchase bills & payable settlement`,
+        onSuccess: () => reloadAll(),
+      },
+    );
   };
 
   const reloadAll = () => {
@@ -795,29 +811,6 @@ export default function SuppliersPage() {
             </EmptyContent>
           </Empty>
         }
-      />
-
-      <SupplierDrawer
-        open={drawerOpen}
-        orgId={orgId}
-        userId={user.id}
-        supplier={editingSupplier}
-        readOnly={Boolean(editingSupplier && !canEdit)}
-        onOpenChange={setDrawerOpen}
-        onSaved={() => reloadAll()}
-      />
-
-      <SupplierPayableDrawer
-        open={payableOpen}
-        orgId={orgId}
-        orgName={org.name}
-        branchId={branchId}
-        userId={user.id}
-        currency={currency}
-        supplier={payableSupplier}
-        canAdjust={canAdjustBalance}
-        onOpenChange={setPayableOpen}
-        onSaved={() => reloadAll()}
       />
 
       <DeleteConfirmDialog

@@ -1,6 +1,7 @@
 import { Users } from "lucide-react";
 import type { AppConfig } from "xanos";
 import { CustomersDocs } from "./docs";
+import { customerDrawers } from "./drawers";
 import { customersPermission } from "./permission";
 import { customerWidgets } from "./widgets";
 
@@ -38,6 +39,7 @@ const config: AppConfig = {
   },
   permissions: customersPermission,
   widgets: customerWidgets,
+  drawers: customerDrawers,
 };
 
 export default config;

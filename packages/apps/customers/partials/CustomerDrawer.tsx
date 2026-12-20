@@ -18,12 +18,6 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
   Textarea,
   toast,
 } from "xanos/ui";
@@ -200,27 +194,7 @@ export function CustomerDrawer({
   };
 
   return (
-    <Sheet open={open} onOpenChange={(next) => !saving && onOpenChange(next)}>
-      <SheetContent
-        side="right"
-        className="flex w-full flex-col gap-0 p-0 sm:max-w-lg"
-      >
-        <SheetHeader className="border-b px-4 py-3.5 sm:px-6 sm:py-4">
-          <SheetTitle>
-            {isEditing
-              ? readOnly
-                ? customer?.name
-                : `Edit ${customer?.name}`
-              : "Add Customer"}
-          </SheetTitle>
-          <SheetDescription>
-            {isEditing
-              ? "Update customer profile, contact information, and credit settings."
-              : "Save customer contact details for faster POS, orders, and due tracking."}
-          </SheetDescription>
-        </SheetHeader>
-
-        <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
+        <form onSubmit={handleSubmit} className="flex h-full min-h-0 flex-1 flex-col">
           <ScrollArea className="min-h-0 flex-1">
             <fieldset
               disabled={readOnly || saving}
@@ -477,7 +451,7 @@ export function CustomerDrawer({
             </fieldset>
           </ScrollArea>
 
-          <SheetFooter className="flex-row items-center justify-end gap-2 border-t px-4 py-3.5 sm:px-6 sm:py-4">
+          <div className="flex shrink-0 flex-row items-center justify-end gap-2 border-t px-4 py-3.5 sm:px-6 sm:py-4">
             <Button
               type="button"
               variant="outline"
@@ -494,9 +468,7 @@ export function CustomerDrawer({
                 {isEditing ? "Save Changes" : "Add Customer"}
               </Button>
             )}
-          </SheetFooter>
+          </div>
         </form>
-      </SheetContent>
-    </Sheet>
   );
 }

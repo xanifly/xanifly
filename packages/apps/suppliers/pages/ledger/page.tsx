@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { ReceiptText, Search, Wallet } from "lucide-react";
 import { useSync } from "xansync";
-import { Auth } from "xanos";
+import { Auth, Drawer } from "xanos";
 import { useUserBranchWorkspace } from "xanos/hooks";
 import {
   Badge,
@@ -237,8 +237,19 @@ export default function SupplierLedgerPage() {
               aria-label="Record Entry"
               title="Record Entry"
               onClick={() => {
-                setSelectedSupplierId(activeSupplier?.id ?? null);
-                setPayableOpen(true);
+                if (!activeSupplier) return;
+                Drawer.open(
+                  "suppliers:payable",
+                  { supplier: activeSupplier, branchId },
+                  {
+                    title: activeSupplier.name,
+                    description: `${activeSupplier.contactPerson || activeSupplier.phone || activeSupplier.code || "Vendor"} · Purchase bills & payable settlement`,
+                    onSuccess: () => {
+                      void reloadSuppliers();
+                      void reloadLedger();
+                    },
+                  },
+                );
               }}
             >
               <Wallet data-icon="inline-start" />
@@ -347,22 +358,6 @@ export default function SupplierLedgerPage() {
             </EmptyHeader>
           </Empty>
         }
-      />
-
-      <SupplierPayableDrawer
-        open={payableOpen}
-        orgId={orgId}
-        orgName={workspace.org.name}
-        branchId={branchId}
-        userId={user.id}
-        currency={currency}
-        supplier={activeSupplier}
-        canAdjust={canAdjustBalance}
-        onOpenChange={setPayableOpen}
-        onSaved={() => {
-          void reloadSuppliers();
-          void reloadLedger();
-        }}
       />
     </div>
   );

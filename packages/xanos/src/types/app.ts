@@ -62,6 +62,26 @@ export interface AppWidgetConfig {
   component: ComponentType<{ context: AppWidgetContext }>;
 }
 
+export type AppDrawerSize = "sm" | "md" | "lg" | "xl" | "full";
+
+export interface AppDrawerComponentProps<TProps = Record<string, any>, TResult = any> {
+  open: boolean;
+  props: TProps;
+  close: () => void;
+  success: (result?: TResult) => void;
+}
+
+export interface AppDrawerConfig<TProps = any, TResult = any> {
+  title?: string;
+  description?: string;
+  size?: AppDrawerSize;
+  className?: string;
+  showCloseButton?: boolean;
+  permission?: string;
+  hideHeader?: boolean;
+  component: ComponentType<AppDrawerComponentProps<TProps, TResult>>;
+}
+
 export interface AppConfig {
   type?: "app";
   id: string;
@@ -79,4 +99,5 @@ export interface AppConfig {
   appdocs?: AppDocsComponent;
   permissions: readonly AppPermission[] | Permission;
   widgets?: readonly AppWidgetConfig[];
+  drawers?: Record<string, AppDrawerConfig<any, any>>;
 }

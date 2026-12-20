@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import { navigate } from "xanix";
 import { useSync } from "xansync";
-import { Auth, orgBranchHref } from "xanos";
+import { Auth, Drawer, orgBranchHref } from "xanos";
 import { useUserBranchWorkspace } from "xanos/hooks";
 import {
   Badge,
@@ -315,13 +315,23 @@ export default function CustomersOverviewPage() {
   };
 
   const openCreate = () => {
-    setEditingCustomer(null);
-    setDrawerOpen(true);
+    Drawer.open(
+      "customers:create",
+      { defaultBranchId: branchId },
+      { onSuccess: () => reloadAll() },
+    );
   };
 
   const openBalance = (row: CustomerRow) => {
-    setBalanceCustomer(row);
-    setBalanceOpen(true);
+    Drawer.open(
+      "customers:balance",
+      { customer: row, branchId },
+      {
+        title: row.name,
+        description: `${row.phone || row.email || row.code || "Customer"} · Due, store credit & loyalty ledger`,
+        onSuccess: () => reloadAll(),
+      },
+    );
   };
 
   const topDebtors = stats.debtors.slice(0, 5);
@@ -932,8 +942,18 @@ export default function CustomersOverviewPage() {
                                 onClick={() =>
                                   canAdjustBalance
                                     ? openBalance(c)
-                                    : (setEditingCustomer(c),
-                                      setDrawerOpen(true))
+                                    : Drawer.open(
+                                        canEdit ? "customers:edit" : "customers:view",
+                                        {
+                                          customer: c,
+                                          defaultBranchId: branchId,
+                                          readOnly: !canEdit,
+                                        },
+                                        {
+                                          title: canEdit ? `Edit ${c.name}` : c.name,
+                                          onSuccess: () => reloadAll(),
+                                        },
+                                      )
                                 }
                               >
                                 {canAdjustBalance
@@ -954,32 +974,6 @@ export default function CustomersOverviewPage() {
           </div>
         </>
       )}
-
-      <CustomerDrawer
-        open={drawerOpen}
-        orgId={orgId}
-        userId={user.id}
-        defaultBranchId={branchId}
-        currency={currency}
-        branches={meta.branches}
-        customer={editingCustomer}
-        readOnly={Boolean(editingCustomer && !canEdit)}
-        onOpenChange={setDrawerOpen}
-        onSaved={() => reloadAll()}
-      />
-
-      <CustomerBalanceDrawer
-        open={balanceOpen}
-        orgId={orgId}
-        orgName={org.name}
-        branchId={branchId}
-        userId={user.id}
-        currency={currency}
-        customer={balanceCustomer}
-        canAdjust={canAdjustBalance}
-        onOpenChange={setBalanceOpen}
-        onSaved={() => reloadAll()}
-      />
     </div>
   );
 }

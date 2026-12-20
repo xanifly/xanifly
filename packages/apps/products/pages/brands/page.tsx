@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Plus, Search, Tag, Trash2 } from "lucide-react";
 import { useSync } from "xansync";
+import { Drawer } from "xanos";
 import { useUserBranchWorkspace } from "xanos/hooks";
 import {
   Badge,
@@ -43,8 +44,17 @@ export default function ProductBrandsPage() {
     { id: "name", desc: false },
   ]);
 
-  const [drawerOpen, setDrawerOpen] = useState(false);
-  const [editing, setEditing] = useState<ProductBrandRow | null>(null);
+  const openBrandDrawer = (item: ProductBrandRow | null) => {
+    Drawer.open(
+      "products:brand",
+      { brand: item },
+      {
+        title: item ? "Edit Brand" : "New Brand",
+        onSuccess: () => reloadPaged(),
+      },
+    );
+  };
+
   const [deleting, setDeleting] = useState<ProductBrandRow | null>(null);
   const [bulkDeleting, setBulkDeleting] = useState<ProductBrandRow[]>([]);
   const [clearBulkRef, setClearBulkRef] = useState<(() => void) | null>(null);
@@ -168,8 +178,7 @@ export default function ProductBrandsPage() {
               onEdit={
                 canEdit
                   ? () => {
-                      setEditing(item);
-                      setDrawerOpen(true);
+                      openBrandDrawer(item);
                     }
                   : undefined
               }
@@ -240,8 +249,7 @@ export default function ProductBrandsPage() {
               aria-label="Add Brand"
               title="Add Brand"
               onClick={() => {
-                setEditing(null);
-                setDrawerOpen(true);
+                openBrandDrawer(null);
               }}
             >
               <Plus data-icon="inline-start" />
@@ -322,8 +330,7 @@ export default function ProductBrandsPage() {
                   type="button"
                   size="sm"
                   onClick={() => {
-                    setEditing(null);
-                    setDrawerOpen(true);
+                    openBrandDrawer(null);
                   }}
                 >
                   <Plus data-icon="inline-start" />
@@ -333,14 +340,6 @@ export default function ProductBrandsPage() {
             )}
           </Empty>
         }
-      />
-
-      <BrandDrawer
-        open={drawerOpen}
-        orgId={orgId}
-        brand={editing}
-        onOpenChange={setDrawerOpen}
-        onSaved={() => reloadPaged()}
       />
 
       <DeleteConfirmDialog

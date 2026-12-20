@@ -10,7 +10,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { useSync } from "xansync";
-import { Auth } from "xanos";
+import { Auth, Drawer } from "xanos";
 import { useUserBranchWorkspace } from "xanos/hooks";
 import {
   Badge,
@@ -293,8 +293,31 @@ export default function OrdersListPage({
   }, [metaState.data?.branches]);
 
   const openDetail = (order: OrderRow) => {
-    setActiveOrder(order);
-    setDetailOpen(true);
+    Drawer.open("orders:view", {
+      order,
+      branchName: branchNameMap.get(order.branchId) ?? branchName,
+      onUpdated: () => {
+        listState.reload();
+      },
+      onDeleted: () => {
+        listState.reload();
+        metaState.reload();
+      },
+    });
+  };
+
+  const openCreateOrder = () => {
+    Drawer.open(
+      "orders:create",
+      { branchId },
+      {
+        onSuccess: (created?: OrderRow) => {
+          listState.reload();
+          metaState.reload();
+          if (created) openDetail(created);
+        },
+      },
+    );
   };
 
   const handleBulkDelete = async () => {
@@ -567,7 +590,7 @@ export default function OrdersListPage({
                 responsiveIcon
                 aria-label="New Order"
                 title="New Order"
-                onClick={() => setCreateOpen(true)}
+                onClick={openCreateOrder}
               >
                 <Plus data-icon="inline-start" />
                 <span className="hidden sm:inline">New Order</span>
@@ -632,7 +655,7 @@ export default function OrdersListPage({
             </EmptyHeader>
             {canCreate && (
               <EmptyContent>
-                <Button size="sm" onClick={() => setCreateOpen(true)}>
+                <Button size="sm" onClick={openCreateOrder}>
                   <Plus className="mr-1.5 size-4" />
                   New Order
                 </Button>
@@ -733,48 +756,6 @@ export default function OrdersListPage({
             </div>
           </div>
         }
-      />
-
-      <OrderDrawer
-        open={createOpen}
-        onOpenChange={setCreateOpen}
-        orgId={orgId}
-        branchId={branchId}
-        userId={Number(user.id ?? 0)}
-        currency={currency}
-        meta={metaState.data ?? EMPTY_ORDER_META}
-        onSaved={(created) => {
-          listState.reload();
-          metaState.reload();
-          setActiveOrder(created);
-          setDetailOpen(true);
-        }}
-      />
-
-      <OrderDetailDrawer
-        open={detailOpen}
-        onOpenChange={setDetailOpen}
-        order={activeOrder}
-        orgId={orgId}
-        orgName={orgName}
-        branchName={
-          activeOrder
-            ? (branchNameMap.get(activeOrder.branchId) ?? branchName)
-            : branchName
-        }
-        userId={Number(user.id ?? 0)}
-        currency={currency}
-        canManage={canManage}
-        canCancel={canCancel}
-        canDelete={canDelete}
-        onUpdated={(updated) => {
-          setActiveOrder(updated);
-          listState.reload();
-        }}
-        onDeleted={() => {
-          setActiveOrder(null);
-          listState.reload();
-        }}
       />
 
       <Dialog

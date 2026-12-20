@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { ClipboardCheck, Plus, Search } from "lucide-react";
 import { useSync } from "xansync";
-import { Auth } from "xanos";
+import { Auth, Drawer } from "xanos";
 import { useUserBranchWorkspace } from "xanos/hooks";
 import {
   Badge,
@@ -129,13 +129,36 @@ export default function InventoryAuditsPage() {
   }, [filtered, page, pageSize]);
 
   const openCreate = () => {
-    setActiveAuditId(null);
-    setDrawerOpen(true);
+    Drawer.open(
+      "inventory:audit",
+      {
+        defaultBranchId:
+          branchFilter !== "all" ? Number(branchFilter) : activeBranchId,
+      },
+      {
+        title: "New Stock Audit",
+        description:
+          "Start a physical stock count session for a branch or product category.",
+        onSuccess: () => reloadAll(),
+      },
+    );
   };
 
   const openAudit = (row: StockAuditRow) => {
-    setActiveAuditId(row.id);
-    setDrawerOpen(true);
+    Drawer.open(
+      "inventory:audit",
+      {
+        defaultBranchId: row.branchId || activeBranchId,
+        audit: row,
+        auditItems: itemsByAudit.get(row.id) ?? [],
+      },
+      {
+        title: row.auditNumber,
+        description:
+          "Verify physical stock quantities and reconcile variances automatically.",
+        onSuccess: () => reloadAll(),
+      },
+    );
   };
 
   const reloadAll = () => {
@@ -437,27 +460,6 @@ export default function InventoryAuditsPage() {
             )}
           </Empty>
         }
-      />
-
-      <AuditDrawer
-        open={drawerOpen}
-        orgId={orgId}
-        userId={user.id}
-        currency={currency}
-        defaultBranchId={
-          branchFilter !== "all" ? Number(branchFilter) : activeBranchId
-        }
-        branches={meta.branches}
-        categories={meta.categories}
-        variants={meta.variants}
-        stocks={stocks}
-        audit={activeAudit}
-        auditItems={
-          activeAudit ? (itemsByAudit.get(activeAudit.id) ?? []) : []
-        }
-        canAdjust={canAdjust}
-        onOpenChange={setDrawerOpen}
-        onSaved={reloadAll}
       />
     </div>
   );

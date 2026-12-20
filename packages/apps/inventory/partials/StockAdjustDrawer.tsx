@@ -25,12 +25,6 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
   Textarea,
   toast,
 } from "xanos/ui";
@@ -609,25 +603,7 @@ export function StockAdjustDrawer({
       : !selectedVariant || !validQty || previewNextQty < 0);
 
   return (
-    <Sheet
-      open={open}
-      onOpenChange={(next) => {
-        if (!saving) onOpenChange(next);
-      }}
-    >
-      <SheetContent
-        side="right"
-        className="flex w-full flex-col gap-0 p-0 sm:max-w-lg"
-      >
-        <SheetHeader className="border-b px-4 py-3.5 pr-12 sm:px-6 sm:py-4">
-          <SheetTitle>Adjust Stock</SheetTitle>
-          <SheetDescription>
-            Record stock in, deductions, audit counts, or multi-variant restocks
-            per branch.
-          </SheetDescription>
-        </SheetHeader>
-
-        <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
+        <form onSubmit={handleSubmit} className="flex h-full min-h-0 flex-1 flex-col">
           <ScrollArea className="min-h-0 flex-1">
             <fieldset
               disabled={saving}
@@ -1296,7 +1272,7 @@ export function StockAdjustDrawer({
             </fieldset>
           </ScrollArea>
 
-          <SheetFooter className="flex-row flex-wrap items-center justify-end gap-2 border-t px-4 py-3.5 sm:px-6 sm:py-4">
+          <div className="flex shrink-0 flex-row flex-wrap items-center justify-end gap-2 border-t px-4 py-3.5 sm:px-6 sm:py-4">
             <Button
               type="button"
               variant="outline"
@@ -1313,9 +1289,7 @@ export function StockAdjustDrawer({
                 ? `Save ${batchQueuedRows.length} Variant${batchQueuedRows.length === 1 ? "" : "s"}`
                 : "Save Stock Update"}
             </Button>
-          </SheetFooter>
+          </div>
         </form>
-      </SheetContent>
-    </Sheet>
   );
 }

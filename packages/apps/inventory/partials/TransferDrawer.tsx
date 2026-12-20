@@ -23,12 +23,6 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
   Textarea,
   toast,
 } from "xanos/ui";
@@ -273,34 +267,7 @@ export function TransferDrawer({
   const busy = busyAction !== null;
 
   return (
-    <Sheet
-      open={open}
-      onOpenChange={(next) => {
-        if (!busy) onOpenChange(next);
-      }}
-    >
-      <SheetContent
-        side="right"
-        className="flex w-full flex-col gap-0 p-0 sm:max-w-xl"
-      >
-        <SheetHeader className="border-b px-4 py-3.5 pr-12 sm:px-6 sm:py-4">
-          <div className="flex items-center gap-2 pr-8">
-            <SheetTitle>
-              {transfer ? transfer.transferNumber : "New Stock Transfer"}
-            </SheetTitle>
-            {transfer && (
-              <Badge variant={TRANSFER_STATUS_META[transfer.status].variant}>
-                {TRANSFER_STATUS_META[transfer.status].label}
-              </Badge>
-            )}
-          </div>
-          <SheetDescription>
-            {transfer
-              ? "Review transferred quantities or update dispatch and receiving status."
-              : "Move inventory from one branch to another with full audit history."}
-          </SheetDescription>
-        </SheetHeader>
-
+      <div className="flex h-full min-h-0 flex-1 flex-col">
         <ScrollArea className="min-h-0 flex-1">
           <div className="flex min-w-0 flex-col gap-5 p-4 sm:p-6">
             {error && (
@@ -592,7 +559,7 @@ export function TransferDrawer({
           </div>
         </ScrollArea>
 
-        <SheetFooter className="flex-row flex-wrap items-center justify-between gap-2 border-t px-4 py-3.5 sm:px-6 sm:py-4">
+        <div className="flex shrink-0 flex-row flex-wrap items-center justify-between gap-2 border-t px-4 py-3.5 sm:px-6 sm:py-4">
           {transfer ? (
             <>
               <div>
@@ -701,8 +668,7 @@ export function TransferDrawer({
               </div>
             </>
           )}
-        </SheetFooter>
-      </SheetContent>
-    </Sheet>
+        </div>
+      </div>
   );
 }

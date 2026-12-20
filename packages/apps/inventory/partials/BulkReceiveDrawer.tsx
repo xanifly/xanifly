@@ -22,12 +22,6 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
   Textarea,
   toast,
 } from "xanos/ui";
@@ -300,25 +294,7 @@ export function BulkReceiveDrawer({
   };
 
   return (
-    <Sheet
-      open={open}
-      onOpenChange={(next) => {
-        if (!saving) onOpenChange(next);
-      }}
-    >
-      <SheetContent
-        side="right"
-        className="flex w-full flex-col gap-0 p-0 sm:max-w-xl"
-      >
-        <SheetHeader className="border-b px-4 py-3.5 pr-12 sm:px-6 sm:py-4">
-          <SheetTitle>Bulk Stock Receive</SheetTitle>
-          <SheetDescription>
-            Receive a multi-product supplier invoice or restock all low-stock
-            items in one batch.
-          </SheetDescription>
-        </SheetHeader>
-
-        <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
+        <form onSubmit={handleSubmit} className="flex h-full min-h-0 flex-1 flex-col">
           <ScrollArea className="min-h-0 flex-1">
             <fieldset
               disabled={saving}
@@ -579,7 +555,7 @@ export function BulkReceiveDrawer({
             </fieldset>
           </ScrollArea>
 
-          <SheetFooter className="flex-row flex-wrap items-center justify-end gap-2 border-t px-4 py-3.5 sm:px-6 sm:py-4">
+          <div className="flex shrink-0 flex-row flex-wrap items-center justify-end gap-2 border-t px-4 py-3.5 sm:px-6 sm:py-4">
             <Button
               type="button"
               variant="outline"
@@ -594,9 +570,7 @@ export function BulkReceiveDrawer({
               )}
               Receive {lines.length > 0 ? `(${lines.length})` : "Stock"}
             </Button>
-          </SheetFooter>
+          </div>
         </form>
-      </SheetContent>
-    </Sheet>
   );
 }

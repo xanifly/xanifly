@@ -10,7 +10,7 @@ import {
   Truck,
 } from "lucide-react";
 import { useSync } from "xansync";
-import { Auth } from "xanos";
+import { Auth, Drawer } from "xanos";
 import { useUserBranchWorkspace } from "xanos/hooks";
 import {
   Badge,
@@ -232,9 +232,16 @@ export default function ShipmentsListPage() {
     const rawId = fromUrl || fromStorage;
     if (!rawId) return;
     handledPrefillRef.current = true;
-    setEditing(null);
-    setInitialOrderId(rawId);
-    setDrawerOpen(true);
+    Drawer.open(
+      "shipments:create",
+      { orderId: rawId, branchId },
+      {
+        onSuccess: () => {
+          listState.reload();
+          metaState.reload();
+        },
+      },
+    );
     if (fromUrl) {
       params.delete("orderId");
       const nextSearch = params.toString();
@@ -468,8 +475,20 @@ export default function ShipmentsListPage() {
               size="icon-sm"
               aria-label="View shipment"
               onClick={() => {
-                setEditing(row.original);
-                setDrawerOpen(true);
+                Drawer.open(
+                  "shipments:view",
+                  {
+                    shipment: row.original,
+                    branchId: row.original.branchId,
+                    onDeleted: () => listState.reload(),
+                  },
+                  {
+                    onSuccess: () => {
+                      listState.reload();
+                      metaState.reload();
+                    },
+                  },
+                );
               }}
             >
               <Eye className="size-4" />
@@ -539,9 +558,16 @@ export default function ShipmentsListPage() {
                 aria-label="New Shipment"
                 title="New Shipment"
                 onClick={() => {
-                  setEditing(null);
-                  setInitialOrderId(null);
-                  setDrawerOpen(true);
+                  Drawer.open(
+                    "shipments:create",
+                    { branchId },
+                    {
+                      onSuccess: () => {
+                        listState.reload();
+                        metaState.reload();
+                      },
+                    },
+                  );
                 }}
               >
                 <Plus data-icon="inline-start" />
@@ -565,8 +591,20 @@ export default function ShipmentsListPage() {
           setPage(1);
         }}
         onRowClick={(row) => {
-          setEditing(row);
-          setDrawerOpen(true);
+          Drawer.open(
+            "shipments:view",
+            {
+              shipment: row,
+              branchId: row.branchId,
+              onDeleted: () => listState.reload(),
+            },
+            {
+              onSuccess: () => {
+                listState.reload();
+                metaState.reload();
+              },
+            },
+          );
         }}
         pagination={{
           page,
@@ -613,9 +651,16 @@ export default function ShipmentsListPage() {
                 <Button
                   size="sm"
                   onClick={() => {
-                    setEditing(null);
-                    setInitialOrderId(null);
-                    setDrawerOpen(true);
+                    Drawer.open(
+                      "shipments:create",
+                      { branchId },
+                      {
+                        onSuccess: () => {
+                          listState.reload();
+                          metaState.reload();
+                        },
+                      },
+                    );
                   }}
                 >
                   <Plus className="mr-1.5 size-4" />
@@ -718,30 +763,6 @@ export default function ShipmentsListPage() {
             </div>
           </div>
         }
-      />
-
-      <ShipmentDrawer
-        open={drawerOpen}
-        onOpenChange={(v) => {
-          setDrawerOpen(v);
-          if (!v) setInitialOrderId(null);
-        }}
-        shipment={editing}
-        initialOrderId={initialOrderId}
-        orgId={orgId}
-        branchId={branchId}
-        userId={Number(user.id ?? 0)}
-        currency={currency}
-        meta={metaState.data ?? EMPTY_SHIPMENT_META}
-        canDelete={canDelete}
-        onSaved={() => {
-          listState.reload();
-          metaState.reload();
-        }}
-        onDeleted={() => {
-          setEditing(null);
-          listState.reload();
-        }}
       />
 
       <Dialog

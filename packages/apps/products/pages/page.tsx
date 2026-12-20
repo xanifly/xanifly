@@ -16,7 +16,7 @@ import {
   Warehouse,
 } from "lucide-react";
 import { navigate } from "xanix";
-import { Auth, extractRelationId, orgBranchHref } from "xanos";
+import { Auth, Drawer, extractRelationId, orgBranchHref } from "xanos";
 import { useSync } from "xansync";
 import { InventoryStockModel } from "@xanos/inventory/db";
 import { useUserBranchWorkspace } from "xanos/hooks";
@@ -549,15 +549,36 @@ export default function ProductsOverviewPage() {
       : `${branch.name} · ${categoryMap.get(Number(categoryFilter))?.name ?? "Category"}`;
 
   const openCreate = () => {
-    setEditingProduct(null);
-    setDrawerMode("create");
-    setDrawerOpen(true);
+    Drawer.open(
+      "products:create",
+      { mode: "create" },
+      {
+        title: "Add Product",
+        onSuccess: () => {
+          void reloadBundle();
+          void reloadMeta();
+        },
+      },
+    );
   };
 
   const openEdit = (product: ProductRow) => {
-    setEditingProduct(product);
-    setDrawerMode("edit");
-    setDrawerOpen(true);
+    Drawer.open(
+      canEdit ? "products:edit" : "products:view",
+      {
+        mode: "edit",
+        product,
+        variants: allVariantsByProduct.get(product.id) ?? [],
+        readOnly: !canEdit,
+      },
+      {
+        title: canEdit ? "Edit Product" : product.name,
+        onSuccess: () => {
+          void reloadBundle();
+          void reloadMeta();
+        },
+      },
+    );
   };
 
   const handleSaved = (
@@ -1693,29 +1714,6 @@ export default function ProductsOverviewPage() {
           </Card>
         </>
       )}
-
-      <ProductDrawer
-        open={drawerOpen}
-        mode={drawerMode}
-        orgId={org.id}
-        userId={user.id}
-        currency={currency}
-        product={editingProduct}
-        variants={
-          editingProduct
-            ? (allVariantsByProduct.get(editingProduct.id) ?? [])
-            : []
-        }
-        categories={meta.categories}
-        brands={meta.brands}
-        units={meta.units}
-        attributes={meta.attributes}
-        readOnly={drawerMode === "edit" && Boolean(editingProduct && !canEdit)}
-        onOpenChange={setDrawerOpen}
-        onSaved={handleSaved}
-        onAttributeCreated={() => reloadMeta()}
-        onMetaCreated={() => reloadMeta()}
-      />
     </div>
   );
 }

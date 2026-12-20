@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { FolderTree, Plus, Search, Trash2 } from "lucide-react";
 import { useSync } from "xansync";
+import { Drawer } from "xanos";
 import { useUserBranchWorkspace } from "xanos/hooks";
 import {
   Badge,
@@ -24,7 +25,6 @@ import {
   mapCategoryRow,
   type ProductCategoryRow,
 } from "../../lib/productUtils";
-import { CategoryDrawer } from "../../partials/CategoryDrawer";
 import { DeleteConfirmDialog } from "../../partials/DeleteConfirmDialog";
 import { RowActionsMenu } from "../../partials/RowActionsMenu";
 import { useDebouncedValue } from "../../lib/useDebouncedValue";
@@ -46,8 +46,19 @@ export default function ProductCategoriesPage() {
     { id: "name", desc: false },
   ]);
 
-  const [drawerOpen, setDrawerOpen] = useState(false);
-  const [editing, setEditing] = useState<ProductCategoryRow | null>(null);
+  const openCategoryDrawer = (item: ProductCategoryRow | null) => {
+    Drawer.open(
+      "products:category",
+      { category: item, categories },
+      {
+        title: item ? "Edit Category" : "New Category",
+        onSuccess: () => {
+          handleSaved();
+        },
+      },
+    );
+  };
+
   const [deleting, setDeleting] = useState<ProductCategoryRow | null>(null);
   const [bulkDeleting, setBulkDeleting] = useState<ProductCategoryRow[]>([]);
   const [clearBulkRef, setClearBulkRef] = useState<(() => void) | null>(null);
@@ -208,10 +219,7 @@ export default function ProductCategoriesPage() {
               editLabel="Edit category"
               onEdit={
                 canEdit
-                  ? () => {
-                      setEditing(item);
-                      setDrawerOpen(true);
-                    }
+                  ? () => openCategoryDrawer(item)
                   : undefined
               }
               onDelete={canDelete ? () => setDeleting(item) : undefined}
@@ -291,10 +299,7 @@ export default function ProductCategoriesPage() {
               responsiveIcon
               aria-label="Add Category"
               title="Add Category"
-              onClick={() => {
-                setEditing(null);
-                setDrawerOpen(true);
-              }}
+              onClick={() => openCategoryDrawer(null)}
             >
               <Plus data-icon="inline-start" />
               <span className="hidden sm:inline">Add Category</span>
@@ -373,10 +378,7 @@ export default function ProductCategoriesPage() {
                 <Button
                   type="button"
                   size="sm"
-                  onClick={() => {
-                    setEditing(null);
-                    setDrawerOpen(true);
-                  }}
+                  onClick={() => openCategoryDrawer(null)}
                 >
                   <Plus data-icon="inline-start" />
                   Add Category
@@ -385,15 +387,6 @@ export default function ProductCategoriesPage() {
             )}
           </Empty>
         }
-      />
-
-      <CategoryDrawer
-        open={drawerOpen}
-        orgId={orgId}
-        category={editing}
-        categories={categories}
-        onOpenChange={setDrawerOpen}
-        onSaved={handleSaved}
       />
 
       <DeleteConfirmDialog

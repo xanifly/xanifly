@@ -34,8 +34,6 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-  Sheet,
-  SheetContent,
   Textarea,
   toast,
 } from "xanos/ui";
@@ -359,11 +357,7 @@ export function ShipmentDrawer({
 
   return (
     <>
-      <Sheet open={open} onOpenChange={onOpenChange}>
-        <SheetContent
-          showCloseButton={false}
-          className="flex w-full flex-col gap-0 p-0 sm:max-w-[460px]"
-        >
+      <div className="flex h-full min-h-0 flex-1 flex-col">
           {/* Header */}
           <div className="flex items-start justify-between border-b px-6 py-4">
             <div className="min-w-0">
@@ -787,8 +781,7 @@ export function ShipmentDrawer({
               </div>
             </form>
           )}
-        </SheetContent>
-      </Sheet>
+      </div>
 
       <Dialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
         <DialogContent className="sm:max-w-sm shadow-none">

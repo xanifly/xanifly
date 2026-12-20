@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 import { navigate } from "xanix";
 import { useSync } from "xansync";
-import { Auth, orgBranchHref } from "xanos";
+import { Auth, Drawer, orgBranchHref } from "xanos";
 import { useUserBranchWorkspace } from "xanos/hooks";
 import {
   DateRangeFilter,
@@ -481,7 +481,31 @@ export default function OrdersOverviewPage() {
                 responsiveIcon
                 aria-label="New Order"
                 title="New Order"
-                onClick={() => setCreateOpen(true)}
+                onClick={() => {
+                  Drawer.open(
+                    "orders:create",
+                    {
+                      branchId:
+                        branchFilter !== "all"
+                          ? Number(branchFilter)
+                          : activeBranchId,
+                    },
+                    {
+                      onSuccess: (created?: OrderRow) => {
+                        refreshAll();
+                        if (created) {
+                          Drawer.open("orders:view", {
+                            order: created,
+                            branchName:
+                              branchNameMap.get(created.branchId) ?? branchName,
+                            onUpdated: () => refreshAll(),
+                            onDeleted: () => refreshAll(),
+                          });
+                        }
+                      },
+                    },
+                  );
+                }}
               >
                 <Plus data-icon="inline-start" />
                 <span className="hidden sm:inline">New Order</span>
@@ -977,49 +1001,6 @@ export default function OrdersOverviewPage() {
           </CardContent>
         </Card>
       </div>
-
-      <OrderDrawer
-        open={createOpen}
-        onOpenChange={setCreateOpen}
-        orgId={orgId}
-        branchId={
-          branchFilter !== "all" ? Number(branchFilter) : activeBranchId
-        }
-        userId={Number(user.id ?? 0)}
-        currency={currency}
-        meta={meta}
-        onSaved={(created) => {
-          refreshAll();
-          setActiveOrder(created);
-          setDetailOpen(true);
-        }}
-      />
-
-      <OrderDetailDrawer
-        open={detailOpen}
-        onOpenChange={setDetailOpen}
-        order={activeOrder}
-        orgId={orgId}
-        orgName={orgName}
-        branchName={
-          activeOrder
-            ? (branchNameMap.get(activeOrder.branchId) ?? branchName)
-            : branchName
-        }
-        userId={Number(user.id ?? 0)}
-        currency={currency}
-        canManage={canManage}
-        canCancel={canCancel}
-        canDelete={canDelete}
-        onUpdated={(updated) => {
-          setActiveOrder(updated);
-          refreshAll();
-        }}
-        onDeleted={() => {
-          setActiveOrder(null);
-          refreshAll();
-        }}
-      />
     </div>
   );
 }

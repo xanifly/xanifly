@@ -22,6 +22,7 @@ import {
   InventoryStockModel,
 } from "@xanos/inventory/db";
 import { inventoryPermission } from "@xanos/inventory/permission";
+import { Drawer } from "xanos";
 import { useUserBranchWorkspace } from "xanos/hooks";
 import {
   Alert,
@@ -40,12 +41,6 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
   Switch,
   Textarea,
   toast,
@@ -78,7 +73,6 @@ import {
 } from "../lib/productUtils";
 import { productsPermission } from "../permission";
 import { BrandDrawer } from "./BrandDrawer";
-import { CategoryDrawer } from "./CategoryDrawer";
 import { ImageUploadField } from "./ImageUploadField";
 import { UnitDrawer } from "./UnitDrawer";
 
@@ -1150,36 +1144,7 @@ export function ProductDrawer({
 
   return (
     <>
-      <Sheet
-        open={open}
-        onOpenChange={(next) => {
-          if (!saving && !quickAddTarget) onOpenChange(next);
-        }}
-      >
-        <SheetContent
-          side="right"
-          className="flex w-full flex-col gap-0 p-0 sm:max-w-xl"
-        >
-          <SheetHeader className="border-b px-4 py-3.5 pr-12 sm:px-6 sm:py-4">
-            <SheetTitle>
-              {view === "variants"
-                ? `Variants${name.trim() ? ` · ${name.trim()}` : ""}`
-                : isDuplicate
-                  ? "Duplicate Product"
-                  : isEditing && product
-                    ? readOnly
-                      ? product.name
-                      : "Edit Product"
-                    : "Add Product"}
-            </SheetTitle>
-          <SheetDescription>
-            {view === "variants"
-              ? "Define option groups and manage pricing, SKUs, and barcodes per variant."
-              : "Fill in product details, pricing, or configure variants."}
-          </SheetDescription>
-        </SheetHeader>
-
-        <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
+        <form onSubmit={handleSubmit} className="flex h-full min-h-0 flex-1 flex-col">
           <ScrollArea className="min-h-0 flex-1">
             <fieldset
               disabled={readOnly || saving}
@@ -1265,7 +1230,25 @@ export function ProductDrawer({
                           {canQuickAdd && (
                             <button
                               type="button"
-                              onClick={() => setQuickAddTarget("category")}
+                              onClick={() => {
+                                Drawer.open(
+                                  "products:category",
+                                  { categories: mergedCategories },
+                                  {
+                                    title: "New Category",
+                                    onSuccess: (saved?: ProductCategoryRow) => {
+                                      if (!saved) return;
+                                      setAddedCategories((prev) =>
+                                        prev.some((c) => c.id === saved.id)
+                                          ? prev
+                                          : [...prev, saved],
+                                      );
+                                      setCategoryId(String(saved.id));
+                                      onMetaCreated?.();
+                                    },
+                                  },
+                                );
+                              }}
                               className="inline-flex items-center gap-0.5 text-[11px] font-medium text-primary hover:underline"
                             >
                               <Plus className="size-3" />
@@ -1303,7 +1286,25 @@ export function ProductDrawer({
                           {canQuickAdd && (
                             <button
                               type="button"
-                              onClick={() => setQuickAddTarget("brand")}
+                              onClick={() => {
+                                Drawer.open(
+                                  "products:brand",
+                                  {},
+                                  {
+                                    title: "New Brand",
+                                    onSuccess: (saved?: ProductBrandRow) => {
+                                      if (!saved) return;
+                                      setAddedBrands((prev) =>
+                                        prev.some((b) => b.id === saved.id)
+                                          ? prev
+                                          : [...prev, saved],
+                                      );
+                                      setBrandId(String(saved.id));
+                                      onMetaCreated?.();
+                                    },
+                                  },
+                                );
+                              }}
                               className="inline-flex items-center gap-0.5 text-[11px] font-medium text-primary hover:underline"
                             >
                               <Plus className="size-3" />
@@ -1341,7 +1342,25 @@ export function ProductDrawer({
                           {canQuickAdd && (
                             <button
                               type="button"
-                              onClick={() => setQuickAddTarget("unit")}
+                              onClick={() => {
+                                Drawer.open(
+                                  "products:unit",
+                                  {},
+                                  {
+                                    title: "New Unit",
+                                    onSuccess: (saved?: ProductUnitRow) => {
+                                      if (!saved) return;
+                                      setAddedUnits((prev) =>
+                                        prev.some((u) => u.id === saved.id)
+                                          ? prev
+                                          : [...prev, saved],
+                                      );
+                                      setUnitId(String(saved.id));
+                                      onMetaCreated?.();
+                                    },
+                                  },
+                                );
+                              }}
                               className="inline-flex items-center gap-0.5 text-[11px] font-medium text-primary hover:underline"
                             >
                               <Plus className="size-3" />
@@ -2880,7 +2899,7 @@ export function ProductDrawer({
             </fieldset>
           </ScrollArea>
 
-          <SheetFooter className="flex-row flex-wrap items-center justify-between gap-2 border-t px-4 py-3.5 sm:px-6 sm:py-4">
+          <div className="flex shrink-0 flex-row flex-wrap items-center justify-between gap-2 border-t px-4 py-3.5 sm:px-6 sm:py-4">
             {view === "variants" ? (
               <>
                 <Button
@@ -2937,62 +2956,8 @@ export function ProductDrawer({
                 </div>
               </>
             )}
-          </SheetFooter>
+          </div>
         </form>
-      </SheetContent>
-      </Sheet>
-
-      <CategoryDrawer
-        open={quickAddTarget === "category"}
-        orgId={orgId}
-        category={null}
-        categories={mergedCategories}
-        onOpenChange={(next) => {
-          if (!next) setQuickAddTarget(null);
-        }}
-        onSaved={(saved) => {
-          setAddedCategories((prev) =>
-            prev.some((c) => c.id === saved.id) ? prev : [...prev, saved],
-          );
-          setCategoryId(String(saved.id));
-          setQuickAddTarget(null);
-          onMetaCreated?.();
-        }}
-      />
-
-      <BrandDrawer
-        open={quickAddTarget === "brand"}
-        orgId={orgId}
-        brand={null}
-        onOpenChange={(next) => {
-          if (!next) setQuickAddTarget(null);
-        }}
-        onSaved={(saved) => {
-          setAddedBrands((prev) =>
-            prev.some((b) => b.id === saved.id) ? prev : [...prev, saved],
-          );
-          setBrandId(String(saved.id));
-          setQuickAddTarget(null);
-          onMetaCreated?.();
-        }}
-      />
-
-      <UnitDrawer
-        open={quickAddTarget === "unit"}
-        orgId={orgId}
-        unit={null}
-        onOpenChange={(next) => {
-          if (!next) setQuickAddTarget(null);
-        }}
-        onSaved={(saved) => {
-          setAddedUnits((prev) =>
-            prev.some((u) => u.id === saved.id) ? prev : [...prev, saved],
-          );
-          setUnitId(String(saved.id));
-          setQuickAddTarget(null);
-          onMetaCreated?.();
-        }}
-      />
     </>
   );
 }

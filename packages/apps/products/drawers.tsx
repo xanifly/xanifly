@@ -1,0 +1,248 @@
+import { useSync } from "xansync";
+import { Auth, type AppDrawerComponentProps, type AppDrawerConfig } from "xanos";
+import { useUserBranchWorkspace } from "xanos/hooks";
+import {
+  EMPTY_PRODUCT_META,
+  fetchProductPageMeta,
+} from "./lib/catalogData";
+import type {
+  ProductAttributeRow,
+  ProductBrandRow,
+  ProductCategoryRow,
+  ProductRow,
+  ProductUnitRow,
+  ProductVariantRow,
+} from "./lib/productUtils";
+import { AttributeDrawer } from "./partials/AttributeDrawer";
+import { BrandDrawer } from "./partials/BrandDrawer";
+import { CategoryDrawerContent } from "./partials/CategoryDrawer";
+import { ProductDrawer } from "./partials/ProductDrawer";
+import { UnitDrawer } from "./partials/UnitDrawer";
+
+export type ProductDrawerActionProps = {
+  mode?: "create" | "edit" | "duplicate";
+  product?: ProductRow | null;
+  variants?: ProductVariantRow[];
+  readOnly?: boolean;
+};
+
+export type CategoryDrawerActionProps = {
+  category?: ProductCategoryRow | null;
+  categories?: readonly ProductCategoryRow[];
+};
+
+export type BrandDrawerActionProps = {
+  brand?: ProductBrandRow | null;
+};
+
+export type AttributeDrawerActionProps = {
+  attribute?: ProductAttributeRow | null;
+};
+
+export type UnitDrawerActionProps = {
+  unit?: ProductUnitRow | null;
+};
+
+function GlobalProductDrawer({
+  open,
+  props,
+  close,
+  success,
+}: AppDrawerComponentProps<ProductDrawerActionProps, ProductRow>) {
+  const user = Auth.data();
+  const workspace = useUserBranchWorkspace();
+  const orgId = workspace?.org.id ?? 0;
+
+  const metaState = useSync(() => fetchProductPageMeta(orgId), [orgId]);
+  const meta = metaState.data ?? EMPTY_PRODUCT_META;
+
+  if (!workspace || !user) return null;
+
+  return (
+    <ProductDrawer
+      open={open}
+      mode={props.mode ?? (props.product ? "edit" : "create")}
+      orgId={orgId}
+      userId={user.id}
+      currency={workspace.org.currency ?? "BDT"}
+      product={props.product ?? null}
+      variants={props.variants ?? []}
+      categories={meta.categories}
+      brands={meta.brands}
+      units={meta.units}
+      attributes={meta.attributes}
+      readOnly={Boolean(props.readOnly)}
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen) close();
+      }}
+      onSaved={(saved) => {
+        success(saved);
+      }}
+      onMetaCreated={() => {
+        void metaState.reload();
+      }}
+    />
+  );
+}
+
+function GlobalCategoryDrawer({
+  props,
+  close,
+  success,
+}: AppDrawerComponentProps<CategoryDrawerActionProps, ProductCategoryRow>) {
+  const workspace = useUserBranchWorkspace();
+  const orgId = workspace?.org.id ?? 0;
+  const metaState = useSync(
+    () => (props.categories ? Promise.resolve(null) : fetchProductPageMeta(orgId)),
+    [orgId, Boolean(props.categories)],
+  );
+
+  if (!workspace) return null;
+
+  return (
+    <CategoryDrawerContent
+      orgId={orgId}
+      category={props.category ?? null}
+      categories={props.categories ?? metaState.data?.categories ?? []}
+      onClose={close}
+      onSaved={(saved) => {
+        success(saved);
+      }}
+    />
+  );
+}
+
+function GlobalBrandDrawer({
+  open,
+  props,
+  close,
+  success,
+}: AppDrawerComponentProps<BrandDrawerActionProps, ProductBrandRow>) {
+  const workspace = useUserBranchWorkspace();
+  if (!workspace) return null;
+
+  return (
+    <BrandDrawer
+      open={open}
+      orgId={workspace.org.id}
+      brand={props.brand ?? null}
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen) close();
+      }}
+      onSaved={(saved) => {
+        success(saved);
+      }}
+    />
+  );
+}
+
+function GlobalAttributeDrawer({
+  open,
+  props,
+  close,
+  success,
+}: AppDrawerComponentProps<AttributeDrawerActionProps, ProductAttributeRow>) {
+  const workspace = useUserBranchWorkspace();
+  if (!workspace) return null;
+
+  return (
+    <AttributeDrawer
+      open={open}
+      orgId={workspace.org.id}
+      attribute={props.attribute ?? null}
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen) close();
+      }}
+      onSaved={(saved) => {
+        success(saved);
+      }}
+    />
+  );
+}
+
+function GlobalUnitDrawer({
+  open,
+  props,
+  close,
+  success,
+}: AppDrawerComponentProps<UnitDrawerActionProps, ProductUnitRow>) {
+  const workspace = useUserBranchWorkspace();
+  if (!workspace) return null;
+
+  return (
+    <UnitDrawer
+      open={open}
+      orgId={workspace.org.id}
+      unit={props.unit ?? null}
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen) close();
+      }}
+      onSaved={(saved) => {
+        success(saved);
+      }}
+    />
+  );
+}
+
+export const productDrawers: Record<string, AppDrawerConfig<any, any>> = {
+  create: {
+    title: "Add Product",
+    description: "Fill in product details, pricing, or configure variants.",
+    size: "lg",
+    permission: "create",
+    component: (ctx) => (
+      <GlobalProductDrawer
+        {...ctx}
+        props={{ ...ctx.props, mode: "create" }}
+      />
+    ),
+  },
+  edit: {
+    title: "Edit Product",
+    description: "Fill in product details, pricing, or configure variants.",
+    size: "lg",
+    permission: "edit",
+    component: (ctx) => (
+      <GlobalProductDrawer
+        {...ctx}
+        props={{ ...ctx.props, mode: "edit" }}
+      />
+    ),
+  },
+  view: {
+    title: "Product Details",
+    description: "View product details, pricing, and variants.",
+    size: "lg",
+    component: (ctx) => (
+      <GlobalProductDrawer
+        {...ctx}
+        props={{ ...ctx.props, mode: "edit", readOnly: true }}
+      />
+    ),
+  },
+  category: {
+    title: "Category",
+    description: "Group products under clear categories and parent collections.",
+    size: "md",
+    component: GlobalCategoryDrawer,
+  },
+  brand: {
+    title: "Brand",
+    description: "Manage manufacturers, labels, and product brands.",
+    size: "md",
+    component: GlobalBrandDrawer,
+  },
+  attribute: {
+    title: "Attribute",
+    description:
+      "Save reusable variant options and preset values for fast product creation.",
+    size: "md",
+    component: GlobalAttributeDrawer,
+  },
+  unit: {
+    title: "Unit",
+    description: "Define measurement units such as pcs, kg, box, or liter.",
+    size: "md",
+    component: GlobalUnitDrawer,
+  },
+};

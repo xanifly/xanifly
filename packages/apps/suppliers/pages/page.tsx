@@ -12,7 +12,7 @@ import {
 } from "lucide-react";
 import { navigate } from "xanix";
 import { useSync } from "xansync";
-import { Auth, orgBranchHref } from "xanos";
+import { Auth, Drawer, orgBranchHref } from "xanos";
 import { useUserBranchWorkspace } from "xanos/hooks";
 import {
   Badge,
@@ -235,13 +235,23 @@ export default function SuppliersOverviewPage() {
   const ledgerHref = `${baseHref}/ledger`;
 
   const openCreate = () => {
-    setEditingSupplier(null);
-    setDrawerOpen(true);
+    Drawer.open(
+      "suppliers:create",
+      {},
+      { onSuccess: () => void reloadSuppliers() },
+    );
   };
 
   const openPayable = (row: SupplierRow) => {
-    setPayableSupplier(row);
-    setPayableOpen(true);
+    Drawer.open(
+      "suppliers:payable",
+      { supplier: row, branchId },
+      {
+        title: row.name,
+        description: `${row.contactPerson || row.phone || row.code || "Vendor"} · Purchase bills & payable settlement`,
+        onSuccess: () => void reloadSuppliers(),
+      },
+    );
   };
 
   const activeRows =
@@ -719,8 +729,14 @@ export default function SuppliersOverviewPage() {
                                 onClick={() =>
                                   canAdjustBalance
                                     ? openPayable(s)
-                                    : (setEditingSupplier(s),
-                                      setDrawerOpen(true))
+                                    : Drawer.open(
+                                        canEdit ? "suppliers:edit" : "suppliers:view",
+                                        { supplier: s, readOnly: !canEdit },
+                                        {
+                                          title: canEdit ? `Edit ${s.name}` : s.name,
+                                          onSuccess: () => void reloadSuppliers(),
+                                        },
+                                      )
                                 }
                               >
                                 {canAdjustBalance
@@ -743,29 +759,6 @@ export default function SuppliersOverviewPage() {
           </Card>
         </>
       )}
-
-      <SupplierDrawer
-        open={drawerOpen}
-        orgId={orgId}
-        userId={user.id}
-        supplier={editingSupplier}
-        readOnly={Boolean(editingSupplier && !canEdit)}
-        onOpenChange={setDrawerOpen}
-        onSaved={() => void reloadSuppliers()}
-      />
-
-      <SupplierPayableDrawer
-        open={payableOpen}
-        orgId={orgId}
-        orgName={org.name}
-        branchId={branchId}
-        userId={user.id}
-        currency={currency}
-        supplier={payableSupplier}
-        canAdjust={canAdjustBalance}
-        onOpenChange={setPayableOpen}
-        onSaved={() => void reloadSuppliers()}
-      />
     </div>
   );
 }

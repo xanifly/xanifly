@@ -21,12 +21,6 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
   Textarea,
   toast,
 } from "xanos/ui";
@@ -470,34 +464,7 @@ export function AuditDrawer({
   const isEditable = audit?.status === "in_progress" && canAdjust;
 
   return (
-    <Sheet
-      open={open}
-      onOpenChange={(next) => {
-        if (!busy) onOpenChange(next);
-      }}
-    >
-      <SheetContent
-        side="right"
-        className="flex w-full flex-col gap-0 p-0 sm:max-w-xl"
-      >
-        <SheetHeader className="border-b px-4 py-3.5 pr-12 sm:px-6 sm:py-4">
-          <div className="flex items-center gap-2 pr-8">
-            <SheetTitle>
-              {audit ? audit.auditNumber : "New Stock Audit"}
-            </SheetTitle>
-            {audit && (
-              <Badge variant={AUDIT_STATUS_META[audit.status].variant}>
-                {AUDIT_STATUS_META[audit.status].label}
-              </Badge>
-            )}
-          </div>
-          <SheetDescription>
-            {audit
-              ? "Verify physical stock quantities and reconcile variances automatically."
-              : "Start a physical stock count session for a branch or product category."}
-          </SheetDescription>
-        </SheetHeader>
-
+      <div className="flex h-full min-h-0 flex-1 flex-col">
         <ScrollArea className="min-h-0 flex-1">
           <div className="flex min-w-0 flex-col gap-5 p-4 sm:p-6">
             {error && (
@@ -811,7 +778,7 @@ export function AuditDrawer({
           </div>
         </ScrollArea>
 
-        <SheetFooter className="flex-row flex-wrap items-center justify-between gap-2 border-t px-4 py-3.5 sm:px-6 sm:py-4">
+        <div className="flex shrink-0 flex-row flex-wrap items-center justify-between gap-2 border-t px-4 py-3.5 sm:px-6 sm:py-4">
           {!audit ? (
             <>
               <Button
@@ -887,8 +854,7 @@ export function AuditDrawer({
               Close
             </Button>
           )}
-        </SheetFooter>
-      </SheetContent>
-    </Sheet>
+        </div>
+      </div>
   );
 }

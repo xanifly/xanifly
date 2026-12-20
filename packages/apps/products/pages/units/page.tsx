@@ -8,6 +8,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { useSync } from "xansync";
+import { Drawer } from "xanos";
 import { useUserBranchWorkspace } from "xanos/hooks";
 import {
   Badge,
@@ -59,8 +60,17 @@ export default function ProductUnitsPage() {
     { id: "name", desc: false },
   ]);
 
-  const [drawerOpen, setDrawerOpen] = useState(false);
-  const [editing, setEditing] = useState<ProductUnitRow | null>(null);
+  const openUnitDrawer = (item: ProductUnitRow | null) => {
+    Drawer.open(
+      "products:unit",
+      { unit: item },
+      {
+        title: item ? "Edit Unit" : "New Unit",
+        onSuccess: () => reloadPaged(),
+      },
+    );
+  };
+
   const [deleting, setDeleting] = useState<ProductUnitRow | null>(null);
   const [bulkDeleting, setBulkDeleting] = useState<ProductUnitRow[]>([]);
   const [clearBulkRef, setClearBulkRef] = useState<(() => void) | null>(null);
@@ -177,8 +187,7 @@ export default function ProductUnitsPage() {
               onEdit={
                 canEdit
                   ? () => {
-                      setEditing(item);
-                      setDrawerOpen(true);
+                      openUnitDrawer(item);
                     }
                   : undefined
               }
@@ -274,8 +283,7 @@ export default function ProductUnitsPage() {
               aria-label="Add Unit"
               title="Add Unit"
               onClick={() => {
-                setEditing(null);
-                setDrawerOpen(true);
+                openUnitDrawer(null);
               }}
             >
               <Plus data-icon="inline-start" />
@@ -373,8 +381,7 @@ export default function ProductUnitsPage() {
                   type="button"
                   size="sm"
                   onClick={() => {
-                    setEditing(null);
-                    setDrawerOpen(true);
+                    openUnitDrawer(null);
                   }}
                 >
                   <Plus data-icon="inline-start" />
@@ -384,14 +391,6 @@ export default function ProductUnitsPage() {
             )}
           </Empty>
         }
-      />
-
-      <UnitDrawer
-        open={drawerOpen}
-        orgId={orgId}
-        unit={editing}
-        onOpenChange={setDrawerOpen}
-        onSaved={() => reloadPaged()}
       />
 
       <DeleteConfirmDialog

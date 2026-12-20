@@ -3,6 +3,17 @@ export * from "./db";
 export { default } from "./db";
 export { Auth, type AuthUser, type LoginCredentials } from "./auth";
 export {
+  Confirm,
+  ConfirmHost,
+  type ConfirmOptions,
+  type ConfirmVariant,
+} from "./components/layout/ConfirmHost";
+export {
+  Drawer,
+  DrawerHost,
+  type DrawerOpenOptions,
+} from "./components/layout/DrawerHost";
+export {
   ADMIN_PERMISSIONS,
   Permission,
   WORKSPACE_PERM_STATE_KEY,

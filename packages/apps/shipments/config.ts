@@ -1,6 +1,7 @@
 import { Truck } from "lucide-react";
 import type { AppConfig } from "xanos";
 import { ShipmentsDocs } from "./docs";
+import { shipmentDrawers } from "./drawers";
 import { shipmentsPermission } from "./permission";
 import { shipmentWidgets } from "./widgets";
 
@@ -33,6 +34,7 @@ const config: AppConfig = {
   },
   permissions: shipmentsPermission,
   widgets: shipmentWidgets,
+  drawers: shipmentDrawers,
 };
 
 export default config;

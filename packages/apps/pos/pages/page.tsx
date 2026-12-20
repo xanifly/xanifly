@@ -5,8 +5,12 @@ import {
   ChevronRight,
   Clock,
   CreditCard,
+  LayoutGrid,
+  List,
   Minus,
   Package,
+  PauseCircle,
+  Play,
   Plus,
   ScanBarcode,
   ShoppingCart,
@@ -18,10 +22,16 @@ import {
 } from "lucide-react";
 import { useSync } from "xansync";
 import { Auth } from "xanos";
+import { UserProfileModel } from "xanos/db";
 import { useUserBranchWorkspace } from "xanos/hooks";
 import {
   Badge,
   Button,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
   Empty,
   EmptyDescription,
   EmptyHeader,
@@ -56,11 +66,25 @@ import {
   type PosSaleRow,
 } from "../lib/posUtils";
 import { useDebouncedValue } from "../lib/useDebouncedValue";
+import { usePosFilters } from "../lib/posFilterContext";
 import { CheckoutPanel } from "../partials/CheckoutPanel";
 import { CustomerPicker } from "../partials/CustomerPicker";
 import { ReceiptDialog } from "../partials/ReceiptDialog";
 import { ShiftDialog } from "../partials/ShiftDialog";
 import { posPermission } from "../permission";
+
+type HeldCart = {
+  id: string;
+  label: string;
+  customerId: string;
+  customerName: string;
+  cart: PosCartLine[];
+  discountType: PosDiscountType;
+  discountText: string;
+  total: number;
+  itemCount: number;
+  heldAt: string;
+};
 
 export default function PosRegisterPage() {
   const user = Auth.data()!;
@@ -75,9 +99,76 @@ export default function PosRegisterPage() {
   const searchRef = useRef<HTMLInputElement | null>(null);
   const categoryScrollRef = useRef<HTMLDivElement | null>(null);
   const [search, setSearch] = useState("");
+  const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
   const debouncedSearch = useDebouncedValue(search, 120);
-  const [categoryFilter, setCategoryFilter] = useState("all");
-  const [inStockOnly, setInStockOnly] = useState(false);
+
+  const profileState = useSync(async () => {
+    if (!user?.id) return null;
+    try {
+      return await UserProfileModel.findOne({ where: { user: user.id } });
+    } catch {
+      return null;
+    }
+  }, [user?.id]);
+
+  const parsedPrefs = useMemo(() => {
+    const raw = profileState.data?.preferences;
+    if (!raw) return {} as Record<string, any>;
+    if (typeof raw === "string") {
+      try {
+        const parsed = JSON.parse(raw);
+        return parsed && typeof parsed === "object" ? parsed : {};
+      } catch {
+        return {};
+      }
+    }
+    return typeof raw === "object" ? (raw as Record<string, any>) : {};
+  }, [profileState.data?.preferences]);
+
+  useEffect(() => {
+    const saved = parsedPrefs?.pos?.viewMode;
+    if (saved === "grid" || saved === "list") {
+      setViewMode(saved);
+    }
+  }, [parsedPrefs]);
+
+  const handleSetViewMode = (mode: "grid" | "list") => {
+    setViewMode(mode);
+    if (!user?.id) return;
+    const nextPrefs = {
+      ...parsedPrefs,
+      pos: {
+        ...(parsedPrefs.pos && typeof parsedPrefs.pos === "object"
+          ? parsedPrefs.pos
+          : {}),
+        viewMode: mode,
+      },
+    };
+    void (async () => {
+      try {
+        if (profileState.data?.id) {
+          await UserProfileModel.update({
+            where: { id: Number(profileState.data.id) },
+            data: { preferences: nextPrefs },
+          });
+        } else {
+          await UserProfileModel.create({
+            data: { user: user.id, preferences: nextPrefs },
+          });
+        }
+        await profileState.reload();
+      } catch {
+        // Keep optimistic UI view mode even if saving fails
+      }
+    })();
+  };
+  const {
+    categoryFilter,
+    setCategoryFilter,
+    inStockOnly,
+    setInStockOnly,
+    setMeta,
+  } = usePosFilters();
 
   const [cart, setCart] = useState<PosCartLine[]>([]);
   const [customerId, setCustomerId] = useState<string>("walk_in");
@@ -92,8 +183,38 @@ export default function PosRegisterPage() {
 
   const [shiftDialogOpen, setShiftDialogOpen] = useState(false);
   const [receiptOpen, setReceiptOpen] = useState(false);
+  const [heldDialogOpen, setHeldDialogOpen] = useState(false);
+  const [heldCarts, setHeldCarts] = useState<HeldCart[]>([]);
+  const [editingQty, setEditingQty] = useState<{
+    key: string;
+    value: string;
+  } | null>(null);
   const [lastSale, setLastSale] = useState<PosSaleRow | null>(null);
   const [lastSaleItems, setLastSaleItems] = useState<PosSaleItemRow[]>([]);
+
+  const heldStorageKey = `xanos_pos_held_${orgId}_${branchId}`;
+
+  useEffect(() => {
+    if (!orgId || !branchId) return;
+    try {
+      const raw = sessionStorage.getItem(heldStorageKey);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) setHeldCarts(parsed);
+      }
+    } catch {
+      // Ignore storage read errors
+    }
+  }, [orgId, branchId, heldStorageKey]);
+
+  const saveHeldCarts = (next: HeldCart[]) => {
+    setHeldCarts(next);
+    try {
+      sessionStorage.setItem(heldStorageKey, JSON.stringify(next));
+    } catch {
+      // Ignore storage write errors
+    }
+  };
 
   const {
     data: catalogRaw,
@@ -130,6 +251,30 @@ export default function PosRegisterPage() {
     }
     return map;
   }, [catalog.items]);
+
+  const inStockCount = useMemo(
+    () =>
+      catalog.items.filter(
+        (it) => !it.trackInventory || it.availableStock > 0,
+      ).length,
+    [catalog.items],
+  );
+
+  useEffect(() => {
+    const categoriesWithCounts = catalog.categories
+      .map((c) => ({
+        id: c.id,
+        name: c.name,
+        image: c.image,
+        count: categoryCounts.get(c.id) ?? 0,
+      }))
+      .filter((c) => c.count > 0);
+    setMeta({
+      categories: categoriesWithCounts,
+      totalCount: catalog.items.length,
+      inStockCount,
+    });
+  }, [catalog.categories, catalog.items.length, categoryCounts, inStockCount, setMeta]);
 
   const filteredItems = useMemo(() => {
     return catalog.items.filter((it) => {
@@ -277,6 +422,100 @@ export default function PosRegisterPage() {
     setCartStep("payment");
   };
 
+  const holdCurrentCart = () => {
+    if (cart.length === 0) return;
+    const customerName = selectedCustomer?.name ?? "Walk-in";
+    const entry: HeldCart = {
+      id: `hold_${Date.now()}`,
+      label: `Order #${heldCarts.length + 1}`,
+      customerId,
+      customerName,
+      cart,
+      discountType,
+      discountText,
+      total: totals.grandTotal,
+      itemCount: totals.itemCount,
+      heldAt: new Date().toISOString(),
+    };
+    saveHeldCarts([entry, ...heldCarts]);
+    clearCart();
+    setCartStep("cart");
+    toast.add({
+      title: `Cart held for ${customerName}.`,
+      type: "info",
+    });
+  };
+
+  const resumeHeldCart = (entry: HeldCart) => {
+    let remaining = heldCarts.filter((h) => h.id !== entry.id);
+    if (cart.length > 0) {
+      const currentName = selectedCustomer?.name ?? "Walk-in";
+      remaining = [
+        {
+          id: `hold_${Date.now()}`,
+          label: `Order #${remaining.length + 1}`,
+          customerId,
+          customerName: currentName,
+          cart,
+          discountType,
+          discountText,
+          total: totals.grandTotal,
+          itemCount: totals.itemCount,
+          heldAt: new Date().toISOString(),
+        },
+        ...remaining,
+      ];
+    }
+    setCart(entry.cart);
+    setCustomerId(entry.customerId || "walk_in");
+    setDiscountType(entry.discountType || "flat");
+    setDiscountText(entry.discountText || "");
+    setCartStep("cart");
+    saveHeldCarts(remaining);
+    setHeldDialogOpen(false);
+    toast.add({
+      title: `Resumed cart for ${entry.customerName}.`,
+      type: "success",
+    });
+  };
+
+  const deleteHeldCart = (id: string) => {
+    saveHeldCarts(heldCarts.filter((h) => h.id !== id));
+  };
+
+  useEffect(() => {
+    const onShortcut = (e: KeyboardEvent) => {
+      if (e.key === "F2") {
+        if (cart.length > 0 && canSell) {
+          e.preventDefault();
+          openCheckout("cash");
+        }
+        return;
+      }
+      if (e.key === "F4") {
+        if (cart.length > 0) {
+          e.preventDefault();
+          holdCurrentCart();
+        }
+        return;
+      }
+      if (e.key === "F8") {
+        e.preventDefault();
+        setHeldDialogOpen((prev) => !prev);
+        return;
+      }
+      if (e.key === "Escape") {
+        if (cartStep === "payment") {
+          setCartStep("cart");
+        } else if (search) {
+          setSearch("");
+        }
+      }
+    };
+    window.addEventListener("keydown", onShortcut);
+    return () => window.removeEventListener("keydown", onShortcut);
+  });
+
   const handleConfirmSale = async (payload: {
     paymentMethod: PosPaymentMethod;
     payments: PosPaymentEntry[];
@@ -345,13 +584,24 @@ export default function PosRegisterPage() {
             Customer
           </span>
           {cart.length > 0 && (
-            <button
-              type="button"
-              onClick={clearCart}
-              className="text-xs text-muted-foreground transition-colors hover:text-destructive"
-            >
-              Clear cart
-            </button>
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                title="Hold cart (F4)"
+                onClick={holdCurrentCart}
+                className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground transition-colors hover:text-primary"
+              >
+                <PauseCircle className="size-3.5" />
+                Hold
+              </button>
+              <button
+                type="button"
+                onClick={clearCart}
+                className="text-xs text-muted-foreground transition-colors hover:text-destructive"
+              >
+                Clear cart
+              </button>
+            </div>
           )}
         </div>
         <CustomerPicker
@@ -375,70 +625,132 @@ export default function PosRegisterPage() {
             <ShoppingCart className="size-8 opacity-40" />
             <p className="text-sm font-medium text-foreground">Cart is empty</p>
             <p className="text-xs">
-              Click any product card or scan a barcode to start a sale.
+              Click any product or scan a barcode to start a sale.
             </p>
           </div>
         ) : (
-          <div className="divide-y px-4">
+          <div className="divide-y">
             {cart.map((line) => (
               <div
                 key={line.key}
-                className="flex items-start justify-between gap-2.5 py-3"
+                className="group flex items-start gap-3 px-4 py-3.5 transition-colors hover:bg-muted/30"
               >
-                <div className="min-w-0 flex-1">
-                  <div className="truncate text-sm font-medium">
-                    {line.item.productName}
-                  </div>
-                  <div className="font-mono text-[11px] text-muted-foreground">
-                    {line.item.hasVariants ? `${line.item.variantTitle} · ` : ""}
-                    {formatMoney(line.item.sellingPrice, currency)}
-                  </div>
-                  <div className="mt-1.5 flex items-center gap-1">
-                    <Button
-                      type="button"
-                      size="icon-xs"
-                      variant="outline"
-                      onClick={() => updateCartQty(line.key, line.quantity - 1)}
-                    >
-                      <Minus className="size-3" />
-                    </Button>
-                    <Input
-                      type="number"
-                      step={line.item.allowDecimal ? "0.001" : "1"}
-                      min="0"
-                      value={line.quantity}
-                      onChange={(e) =>
-                        updateCartQty(line.key, Number(e.target.value))
-                      }
-                      className="h-6 w-14 px-1.5 text-center font-mono text-xs"
+                <div className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-lg border bg-muted/40">
+                  {line.item.thumbnail ? (
+                    <img
+                      src={line.item.thumbnail}
+                      alt={line.item.productName}
+                      className="size-full object-cover"
                     />
-                    <Button
-                      type="button"
-                      size="icon-xs"
-                      variant="outline"
-                      onClick={() => updateCartQty(line.key, line.quantity + 1)}
-                    >
-                      <Plus className="size-3" />
-                    </Button>
-                  </div>
+                  ) : (
+                    <Package className="size-4 text-muted-foreground/50" />
+                  )}
                 </div>
 
-                <div className="flex shrink-0 flex-col items-end gap-1.5">
-                  <span className="font-mono text-sm font-semibold">
-                    {formatMoney(
-                      line.item.sellingPrice * line.quantity,
-                      currency,
-                    )}
-                  </span>
-                  <Button
-                    type="button"
-                    size="icon-xs"
-                    variant="ghost"
-                    className="text-muted-foreground hover:text-destructive"
-                    onClick={() => removeLine(line.key)}
-                  >
-                    <Trash2 className="size-3.5" />
-                  </Button>
+                <div className="flex min-w-0 flex-1 flex-col gap-2">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="truncate text-sm font-medium leading-tight text-foreground">
+                        {line.item.productName}
+                      </div>
+                      <div className="mt-0.5 truncate font-mono text-xs text-muted-foreground">
+                        {line.item.hasVariants
+                          ? `${line.item.variantTitle} · `
+                          : ""}
+                        {formatMoney(line.item.sellingPrice, currency)}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      aria-label={`Remove ${line.item.productName}`}
+                      onClick={() => removeLine(line.key)}
+                      className="-mr-1 rounded-md p-1 text-muted-foreground/60 transition-colors hover:bg-destructive/10 hover:text-destructive"
+                    >
+                      <Trash2 className="size-3.5" />
+                    </button>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="inline-flex items-center rounded-lg border bg-background p-0.5 shadow-xs">
+                      <button
+                        type="button"
+                        aria-label={`Decrease ${line.item.productName}`}
+                        onClick={() =>
+                          updateCartQty(
+                            line.key,
+                            Number((line.quantity - 1).toFixed(3)),
+                          )
+                        }
+                        className="inline-flex size-6 items-center justify-center rounded-md text-foreground transition-colors hover:bg-muted"
+                      >
+                        <Minus className="size-3" />
+                      </button>
+                      <input
+                        type="text"
+                        inputMode={line.item.allowDecimal ? "decimal" : "numeric"}
+                        aria-label={`${line.item.productName} quantity`}
+                        value={
+                          editingQty?.key === line.key
+                            ? editingQty.value
+                            : String(line.quantity)
+                        }
+                        onFocus={(e) => {
+                          setEditingQty({
+                            key: line.key,
+                            value: String(line.quantity),
+                          });
+                          e.currentTarget.select();
+                        }}
+                        onChange={(e) => {
+                          const raw = e.target.value.replace(/[^\d.]/g, "");
+                          setEditingQty({ key: line.key, value: raw });
+                          if (raw) {
+                            const num = Number(raw);
+                            if (Number.isFinite(num) && num > 0) {
+                              updateCartQty(line.key, num);
+                            }
+                          }
+                        }}
+                        onBlur={() => {
+                          if (editingQty?.key === line.key) {
+                            const num = Number(editingQty.value);
+                            if (
+                              editingQty.value.trim() &&
+                              Number.isFinite(num) &&
+                              num > 0
+                            ) {
+                              updateCartQty(line.key, num);
+                            }
+                          }
+                          setEditingQty(null);
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") e.currentTarget.blur();
+                        }}
+                        className="h-6 w-10 bg-transparent p-0 text-center font-mono text-xs leading-6 font-semibold tabular-nums outline-none"
+                      />
+                      <button
+                        type="button"
+                        aria-label={`Increase ${line.item.productName}`}
+                        onClick={() =>
+                          updateCartQty(
+                            line.key,
+                            Number((line.quantity + 1).toFixed(3)),
+                          )
+                        }
+                        className="inline-flex size-6 items-center justify-center rounded-md text-foreground transition-colors hover:bg-muted"
+                      >
+                        <Plus className="size-3" />
+                      </button>
+                    </div>
+
+                    <span className="font-mono text-sm font-semibold tabular-nums text-foreground">
+                      {formatMoney(
+                        line.item.sellingPrice * line.quantity,
+                        currency,
+                      )}
+                    </span>
+                  </div>
                 </div>
               </div>
             ))}
@@ -559,10 +871,14 @@ export default function PosRegisterPage() {
         <Button
           type="button"
           className="w-full"
+          title="Pay (F2)"
           disabled={cart.length === 0 || !canSell}
           onClick={() => openCheckout("cash")}
         >
           Pay {formatMoney(totals.grandTotal, currency)}
+          <kbd className="ml-2 hidden rounded bg-primary-foreground/20 px-1.5 py-0.5 font-mono text-[10px] font-normal sm:inline">
+            F2
+          </kbd>
         </Button>
       </div>
     </div>
@@ -604,11 +920,44 @@ export default function PosRegisterPage() {
               )}
             </div>
 
+            <div
+              className="inline-flex h-10 shrink-0 items-center rounded-lg border bg-card p-1"
+              role="group"
+              aria-label="Product view mode"
+            >
+              <button
+                type="button"
+                aria-label="Grid view"
+                title="Grid view"
+                onClick={() => handleSetViewMode("grid")}
+                className={`flex size-8 items-center justify-center rounded-md transition-colors ${
+                  viewMode === "grid"
+                    ? "bg-secondary text-foreground"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                <LayoutGrid className="size-4" />
+              </button>
+              <button
+                type="button"
+                aria-label="List view"
+                title="List view"
+                onClick={() => handleSetViewMode("list")}
+                className={`flex size-8 items-center justify-center rounded-md transition-colors ${
+                  viewMode === "list"
+                    ? "bg-secondary text-foreground"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                <List className="size-4" />
+              </button>
+            </div>
+
             <Button
               type="button"
               size="sm"
               variant={inStockOnly ? "secondary" : "outline"}
-              className="h-10 shrink-0 px-3 text-xs"
+              className="h-10 shrink-0 px-3 text-xs md:hidden"
               onClick={() => setInStockOnly((v) => !v)}
             >
               <span
@@ -618,6 +967,26 @@ export default function PosRegisterPage() {
               />
               In Stock
             </Button>
+
+            {heldCarts.length > 0 && (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="h-10 shrink-0 gap-1.5 px-3 text-xs"
+                title="View held carts (F8)"
+                onClick={() => setHeldDialogOpen(true)}
+              >
+                <PauseCircle className="size-3.5 text-amber-500" />
+                <span>Held</span>
+                <Badge
+                  variant="secondary"
+                  className="h-5 min-w-5 justify-center px-1 font-mono text-[10px]"
+                >
+                  {heldCarts.length}
+                </Badge>
+              </Button>
+            )}
 
             {canManageShifts && (
               <Button
@@ -646,9 +1015,9 @@ export default function PosRegisterPage() {
             )}
           </div>
 
-          {/* One-Click Horizontal Category Pills with Arrow Buttons & Wheel Scroll */}
+          {/* Mobile-only Horizontal Category Pills (Desktop uses left sidebar) */}
           {catalog.categories.length > 0 && (
-            <div className="flex w-full min-w-0 items-center gap-1.5">
+            <div className="flex w-full min-w-0 items-center gap-1.5 md:hidden">
               <button
                 type="button"
                 aria-label="Scroll categories left"
@@ -701,12 +1070,29 @@ export default function PosRegisterPage() {
                     key={c.id}
                     type="button"
                     onClick={() => setCategoryFilter(String(c.id))}
-                    className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium transition-colors ${
+                    className={`inline-flex shrink-0 items-center gap-1.5 rounded-full py-1 pr-2.5 pl-1.5 text-xs font-medium transition-colors ${
                       active
                         ? "bg-foreground text-background"
                         : "bg-card text-muted-foreground ring-1 ring-border hover:text-foreground"
                     }`}
                   >
+                    {c.image ? (
+                      <img
+                        src={c.image}
+                        alt={c.name}
+                        className="size-4 shrink-0 rounded-full object-cover"
+                      />
+                    ) : (
+                      <span
+                        className={`flex size-4 shrink-0 items-center justify-center rounded-full text-[9px] font-semibold uppercase ${
+                          active
+                            ? "bg-background/20 text-background"
+                            : "bg-muted text-foreground/70"
+                        }`}
+                      >
+                        {c.name.slice(0, 1)}
+                      </span>
+                    )}
                     {c.name}
                     <span
                       className={`font-mono text-[10px] ${
@@ -741,11 +1127,29 @@ export default function PosRegisterPage() {
         <ScrollArea className="min-h-0 flex-1">
           <div className="p-4 pb-24 md:p-5 lg:pb-5">
             {isLoading ? (
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
-                {Array.from({ length: 8 }, (_, i) => (
-                  <Skeleton key={i} className="h-44 rounded-xl" />
-                ))}
-              </div>
+              viewMode === "list" ? (
+                <div className="overflow-hidden rounded-xl border bg-card">
+                  {Array.from({ length: 8 }, (_, i) => (
+                    <div
+                      key={i}
+                      className="flex items-center gap-3 border-b px-3.5 py-2.5 last:border-b-0"
+                    >
+                      <Skeleton className="size-10 shrink-0 rounded-lg" />
+                      <div className="flex-1 space-y-1.5">
+                        <Skeleton className="h-3.5 w-40" />
+                        <Skeleton className="h-3 w-24" />
+                      </div>
+                      <Skeleton className="h-4 w-16" />
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
+                  {Array.from({ length: 8 }, (_, i) => (
+                    <Skeleton key={i} className="h-44 rounded-xl" />
+                  ))}
+                </div>
+              )
             ) : filteredItems.length === 0 ? (
               <Empty className="border bg-card py-14">
                 <EmptyHeader>
@@ -759,6 +1163,156 @@ export default function PosRegisterPage() {
                   </EmptyDescription>
                 </EmptyHeader>
               </Empty>
+            ) : viewMode === "list" ? (
+              <div className="overflow-hidden rounded-xl border bg-card">
+                <table className="w-full border-collapse text-left text-sm">
+                  <thead>
+                    <tr className="border-b bg-muted/40 text-xs font-medium text-muted-foreground">
+                      <th className="px-4 py-3">Product</th>
+                      <th className="hidden px-3 py-3 sm:table-cell">
+                        Category
+                      </th>
+                      <th className="w-24 px-3 py-3 text-right">Stock</th>
+                      <th className="w-32 px-3 py-3 text-right">Price</th>
+                      <th className="w-36 px-4 py-3 text-right">Qty</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y">
+                    {filteredItems.map((it) => {
+                      const isOut = it.trackInventory && it.availableStock <= 0;
+                      const isLow =
+                        it.trackInventory &&
+                        it.availableStock > 0 &&
+                        it.availableStock <= it.reorderPoint;
+                      const inCart = cart.find(
+                        (l) => l.item.variantId === it.variantId,
+                      );
+                      return (
+                        <tr
+                          key={it.variantId}
+                          onClick={() => {
+                            if (!isOut && canSell) addToCart(it);
+                          }}
+                          className={`transition-colors ${
+                            isOut || !canSell
+                              ? "cursor-not-allowed opacity-55"
+                              : inCart
+                                ? "cursor-pointer bg-primary/5 hover:bg-primary/10"
+                                : "cursor-pointer hover:bg-muted/40"
+                          }`}
+                        >
+                          <td className="px-4 py-3">
+                            <div className="flex items-center gap-3.5">
+                              <div className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-lg border bg-muted/40">
+                                {it.thumbnail ? (
+                                  <img
+                                    src={it.thumbnail}
+                                    alt={it.productName}
+                                    className="size-full object-cover"
+                                  />
+                                ) : (
+                                  <Package className="size-4 text-muted-foreground/50" />
+                                )}
+                              </div>
+                              <div className="min-w-0">
+                                <div className="truncate text-sm font-medium text-foreground">
+                                  {it.productName}
+                                </div>
+                                <div className="mt-0.5 truncate font-mono text-xs text-muted-foreground">
+                                  {it.hasVariants
+                                    ? `${it.variantTitle}${it.sku ? ` · ${it.sku}` : ""}`
+                                    : it.sku || "Single"}
+                                </div>
+                              </div>
+                            </div>
+                          </td>
+                          <td className="hidden px-3 py-3 text-xs text-muted-foreground sm:table-cell">
+                            {it.categoryName || "—"}
+                          </td>
+                          <td className="px-3 py-3 text-right font-mono text-xs">
+                            {it.trackInventory ? (
+                              <span className="inline-flex items-center justify-end gap-1.5">
+                                <span
+                                  className={`size-2 rounded-full ${
+                                    isOut
+                                      ? "bg-destructive"
+                                      : isLow
+                                        ? "bg-amber-500"
+                                        : "bg-emerald-500"
+                                  }`}
+                                />
+                                {isOut
+                                  ? "Out"
+                                  : formatQty(
+                                      it.availableStock,
+                                      it.allowDecimal,
+                                    )}
+                              </span>
+                            ) : (
+                              <span className="text-xs text-muted-foreground">
+                                Service
+                              </span>
+                            )}
+                          </td>
+                          <td className="px-3 py-3 text-right font-mono text-sm font-semibold whitespace-nowrap text-foreground">
+                            {formatMoney(it.sellingPrice, currency)}
+                          </td>
+                          <td
+                            className="px-4 py-3 text-right"
+                            onClick={(e) => {
+                              if (inCart) e.stopPropagation();
+                            }}
+                          >
+                            {inCart ? (
+                              <div className="inline-flex items-center rounded-lg border bg-background p-0.5 shadow-xs">
+                                <button
+                                  type="button"
+                                  aria-label={`Decrease ${it.productName}`}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    updateCartQty(
+                                      inCart.key,
+                                      Number((inCart.quantity - 1).toFixed(3)),
+                                    );
+                                  }}
+                                  className="inline-flex size-7 items-center justify-center rounded-md text-foreground transition-colors hover:bg-muted"
+                                >
+                                  <Minus className="size-3.5" />
+                                </button>
+                                <span className="min-w-8 px-1 text-center font-mono text-xs font-semibold tabular-nums">
+                                  {inCart.quantity}
+                                </span>
+                                <button
+                                  type="button"
+                                  aria-label={`Increase ${it.productName}`}
+                                  disabled={isOut || !canSell}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    addToCart(it);
+                                  }}
+                                  className="inline-flex size-7 items-center justify-center rounded-md text-foreground transition-colors hover:bg-muted disabled:opacity-40"
+                                >
+                                  <Plus className="size-3.5" />
+                                </button>
+                              </div>
+                            ) : (
+                              <span
+                                className={`inline-flex size-8 items-center justify-center rounded-lg border text-muted-foreground transition-colors ${
+                                  isOut || !canSell
+                                    ? "opacity-40"
+                                    : "bg-background hover:border-foreground/30 hover:text-foreground"
+                                }`}
+                              >
+                                <Plus className="size-4" />
+                              </span>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
             ) : (
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
                 {filteredItems.map((it) => {
@@ -914,6 +1468,84 @@ export default function PosRegisterPage() {
         onOpenChange={setShiftDialogOpen}
         onSaved={() => void reloadCatalog()}
       />
+
+      <Dialog open={heldDialogOpen} onOpenChange={setHeldDialogOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <PauseCircle className="size-4 text-amber-500" />
+              Held Carts ({heldCarts.length})
+            </DialogTitle>
+            <DialogDescription>
+              Resume a parked sale or remove carts you no longer need.
+            </DialogDescription>
+          </DialogHeader>
+
+          {heldCarts.length === 0 ? (
+            <div className="py-10 text-center text-sm text-muted-foreground">
+              No held carts right now. Press <kbd className="rounded border px-1.5 py-0.5 font-mono text-xs">F4</kbd> to hold the current cart.
+            </div>
+          ) : (
+            <ScrollArea className="max-h-80 pr-1">
+              <div className="divide-y rounded-xl border bg-card">
+                {heldCarts.map((h) => (
+                  <div
+                    key={h.id}
+                    className="flex items-center justify-between gap-3 px-3.5 py-3"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2">
+                        <span className="truncate text-sm font-medium">
+                          {h.customerName}
+                        </span>
+                        <Badge
+                          variant="secondary"
+                          className="h-5 px-1.5 font-mono text-[10px]"
+                        >
+                          {h.itemCount} item{h.itemCount === 1 ? "" : "s"}
+                        </Badge>
+                      </div>
+                      <div className="mt-0.5 flex items-center gap-2 font-mono text-xs text-muted-foreground">
+                        <span className="font-semibold text-foreground">
+                          {formatMoney(h.total, currency)}
+                        </span>
+                        <span>·</span>
+                        <span>
+                          {new Date(h.heldAt).toLocaleTimeString([], {
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          })}
+                        </span>
+                      </div>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <Button
+                        type="button"
+                        size="sm"
+                        className="h-8 gap-1 px-2.5 text-xs"
+                        onClick={() => resumeHeldCart(h)}
+                      >
+                        <Play className="size-3" />
+                        Resume
+                      </Button>
+                      <Button
+                        type="button"
+                        size="icon-sm"
+                        variant="ghost"
+                        className="text-muted-foreground hover:text-destructive"
+                        aria-label={`Delete held cart for ${h.customerName}`}
+                        onClick={() => deleteHeldCart(h.id)}
+                      >
+                        <Trash2 className="size-3.5" />
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </ScrollArea>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

@@ -49,6 +49,9 @@ export type SectionSidebarLayoutProps = {
   disableScroll?: boolean;
   scrollContainerClassName?: string;
   contentClassName?: string;
+  sidebarExtra?:
+    | ReactNode
+    | ((ctx: { closeDrawer: () => void; isDrawer: boolean }) => ReactNode);
   children: ReactNode;
 };
 
@@ -125,6 +128,7 @@ export function SectionSidebarLayout({
   disableScroll = false,
   scrollContainerClassName = "p-4 md:p-6",
   contentClassName = "flex w-full flex-col gap-6",
+  sidebarExtra,
   children,
 }: SectionSidebarLayoutProps) {
   const currentPath = pathname();
@@ -197,6 +201,10 @@ export function SectionSidebarLayout({
           </nav>
         </div>
       ))}
+
+      {typeof sidebarExtra === "function"
+        ? sidebarExtra({ closeDrawer: () => setDrawerOpen(false), isDrawer })
+        : sidebarExtra}
     </div>
   );
 

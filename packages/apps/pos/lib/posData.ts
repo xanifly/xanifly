@@ -35,7 +35,7 @@ import {
 
 export type PosCatalogBundle = {
   items: PosCatalogItem[];
-  categories: { id: number; name: string }[];
+  categories: { id: number; name: string; image: string | null }[];
   customers: PosCustomerOption[];
   activeShift: PosShiftRow | null;
   users: { id: number; name: string }[];
@@ -214,6 +214,7 @@ export async function fetchPosCatalog(
     categories: catsRaw.map((c) => ({
       id: Number(c.id),
       name: String(c.name ?? ""),
+      image: typeof c.image === "string" && c.image.trim() ? c.image : null,
     })),
     customers,
     activeShift: openShiftsRaw[0] ? mapShiftRow(openShiftsRaw[0]) : null,

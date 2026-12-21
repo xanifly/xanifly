@@ -1,0 +1,130 @@
+import { Clock, Pencil, Plus, Trash2 } from "lucide-react";
+import { useSync } from "xansync";
+import { Confirm, Drawer } from "xanos";
+import { useUserBranchWorkspace } from "xanos/hooks";
+import {
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+  SectionPageHeader,
+  toast,
+} from "xanos/ui";
+import { HrmShiftModel } from "../../db";
+import { hrmPermission } from "../../permission";
+
+export default function HrmShiftsPage() {
+  const workspace = useUserBranchWorkspace();
+  const orgId = workspace?.org.id ?? 0;
+  const canManage = hrmPermission.has("manage");
+  const canDelete = hrmPermission.has("delete");
+
+  const state = useSync(
+    () =>
+      orgId
+        ? HrmShiftModel.find({ where: { organization: orgId }, order: { id: "asc" } })
+        : Promise.resolve([]),
+    [orgId],
+  );
+  const shifts = state.data ?? [];
+
+  if (!workspace) return null;
+
+  return (
+    <div className="flex flex-col gap-5">
+      <SectionPageHeader
+        title="Shifts"
+        description="Configure work schedules, timings, and late grace periods"
+        actions={
+          canManage && (
+            <Button
+              size="sm"
+              onClick={() =>
+                Drawer.open("hrm:shift", { item: null }, {
+                  title: "New Shift",
+                  onSuccess: () => void state.reload(),
+                })
+              }
+            >
+              <Plus className="mr-1.5 size-4" />
+              New Shift
+            </Button>
+          )
+        }
+      />
+
+      {shifts.length === 0 ? (
+        <Empty className="border bg-card py-14">
+          <EmptyHeader>
+            <EmptyMedia variant="icon"><Clock /></EmptyMedia>
+            <EmptyTitle>No shifts configured</EmptyTitle>
+            <EmptyDescription>Create morning, evening, or full-day shifts for your staff.</EmptyDescription>
+          </EmptyHeader>
+        </Empty>
+      ) : (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {shifts.map((s: any) => (
+            <Card key={s.id} className="py-0">
+              <CardContent className="flex flex-col justify-between gap-3 p-5">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <h3 className="text-sm font-semibold">{s.name}</h3>
+                    <p className="mt-1 font-mono text-xs text-muted-foreground">
+                      {s.startTime} – {s.endTime}
+                    </p>
+                  </div>
+                  <div className="flex gap-1">
+                    {canManage && (
+                      <Button
+                        size="icon-xs"
+                        variant="ghost"
+                        onClick={() =>
+                          Drawer.open("hrm:shift", { item: s }, {
+                            title: `Edit ${s.name}`,
+                            onSuccess: () => void state.reload(),
+                          })
+                        }
+                      >
+                        <Pencil className="size-3.5" />
+                      </Button>
+                    )}
+                    {canDelete && (
+                      <Button
+                        size="icon-xs"
+                        variant="ghost"
+                        className="text-muted-foreground hover:text-destructive"
+                        onClick={() =>
+                          void Confirm.danger({
+                            title: `Delete ${s.name}?`,
+                            onConfirm: async () => {
+                              await HrmShiftModel.delete({ where: { id: Number(s.id) } });
+                              toast.add({ title: `${s.name} deleted.`, type: "success" });
+                              await state.reload();
+                            },
+                          })
+                        }
+                      >
+                        <Trash2 className="size-3.5" />
+                      </Button>
+                    )}
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
+                  <Badge variant="secondary" className="text-[10px]">
+                    Grace: {s.graceMinutes}m
+                  </Badge>
+                  <span>{s.workDays}</span>
+                </div>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

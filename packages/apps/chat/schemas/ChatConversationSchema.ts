@@ -1,0 +1,50 @@
+import { Model, XQL } from "xansql";
+import { BranchSchema, OrganizationSchema } from "xanos/db";
+
+export type ConversationChannel =
+  | "web"
+  | "whatsapp"
+  | "messenger"
+  | "instagram"
+  | "sms"
+  | "call";
+
+export type ConversationStatus = "open" | "pending" | "resolved";
+
+class ChatConversationSchema extends Model {
+  table = "chat_conversations";
+  schema = {
+    id: XQL.id(),
+    organization: XQL.one(OrganizationSchema).onDelete("CASCADE").index(),
+    branch: XQL.one(BranchSchema).onDelete("CASCADE").index(),
+    channel: XQL.enum([
+      "web",
+      "whatsapp",
+      "messenger",
+      "instagram",
+      "sms",
+      "call",
+    ] as const)
+      .default("web")
+      .index(),
+    sourceLabel: XQL.string(120).nullable(), // e.g. FB Page name, SIP number
+    contactName: XQL.string(160),
+    contactHandle: XQL.string(160).nullable(), // @username, email, guest id
+    contactPhone: XQL.string(60).nullable(),
+    customerId: XQL.number().int().nullable().index(), // optional soft link to @xanos/customers
+    assignedUserId: XQL.number().int().nullable().index(),
+    assignedUserName: XQL.string(120).nullable(),
+    status: XQL.enum(["open", "pending", "resolved"] as const)
+      .default("open")
+      .index(),
+    aiEnabled: XQL.boolean().default(true),
+    unreadCount: XQL.number().int().default(0),
+    lastMessagePreview: XQL.string(250).nullable(),
+    lastMessageAt: XQL.date().nullable().index(),
+    notes: XQL.string(2000).nullable(),
+    createdAt: XQL.createdAt(),
+    updatedAt: XQL.updatedAt(),
+  };
+}
+
+export default ChatConversationSchema;

@@ -107,6 +107,13 @@ const config: XansqlConfig = {
             password: process.env.DB_PASSWORD,
             database: process.env.DB_NAME,
             timezone: "Z",
+            waitForConnections: true,
+            connectionLimit: 10,
+            maxIdle: 5,
+            idleTimeout: 30_000,
+            enableKeepAlive: true,
+            keepAliveInitialDelay: 10_000,
+            connectTimeout: 10_000,
           }),
           authorized: bridgeAuthorized,
         }

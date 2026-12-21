@@ -1,0 +1,22 @@
+{
+  "name": "@xanos/hrm",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./config.ts",
+    "./config": "./config.ts",
+    "./db": "./db.ts",
+    "./permission": "./permission.ts"
+  },
+  "dependencies": {
+    "@xanos/finance": "*"
+  },
+  "peerDependencies": {
+    "xanos": "*"
+  },
+  "xanos": {
+    "kind": "app",
+    "slug": "hrm"
+  }
+}

@@ -112,7 +112,7 @@ export const BUSINESS_TYPES = {
     category: "industry_operations",
     description: "Developers, contractors, builders, and property management.",
     keywords: ["developer", "real estate", "builder", "contractor", "property", "apartment", "engineering", "construction"],
-    apps: ["customers", "invoices", "expenses"],
+    apps: ["customers", "invoices", "finance"],
   },
   transportation_logistics: {
     key: "transportation_logistics",
@@ -128,7 +128,7 @@ export const BUSINESS_TYPES = {
     category: "industry_operations",
     description: "Agro farms, dairy, poultry, fisheries, seeds, and feed.",
     keywords: ["agro", "farm", "dairy", "poultry", "fisheries", "hatchery", "nursery", "seeds", "crop", "agriculture"],
-    apps: ["products", "inventory", "expenses"],
+    apps: ["products", "inventory", "finance"],
   },
   other: {
     key: "other",

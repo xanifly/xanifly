@@ -1,41 +1,40 @@
 import { FileText } from "lucide-react";
 import type { AppConfig } from "xanos";
 import { InvoicesDocs } from "./docs";
+import { invoiceDrawers } from "./drawers";
 import { invoicesPermission } from "./permission";
+import { invoiceWidgets } from "./widgets";
 
 const config: AppConfig = {
   type: "app",
   id: "invoices",
   name: "Invoices",
-  description: "Generate GST/VAT invoices, quotes, and payment links.",
+  description: "B2B invoices, quotations, payment tracking, and printable billing.",
   icon: FileText,
   color: "#0ea5e9",
-  category: "sales",
+  category: "finance",
   audience: "organization",
   businessTypes: [
     "retail_ecommerce",
-    "fashion_lifestyle",
-    "electronics_tech",
-    "home_living",
     "wholesale_distribution",
-    "health_beauty",
-    "travel_hospitality",
     "professional_services",
     "education_training",
-    "manufacturing_production",
     "construction_real_estate",
-    "transportation_logistics",
-    "agriculture_farming",
+    "manufacturing_production",
+    "health_beauty",
+    "electronics_tech",
     "other",
   ],
   order: 60,
   appdocs: InvoicesDocs,
   onUninstall: {
     message:
-      "Uninstalling Invoices will permanently delete all issued invoices, quotes, and payment links.",
+      "Uninstalling Invoices will permanently delete all invoices and quotations.",
     callback() {},
   },
   permissions: invoicesPermission,
+  widgets: invoiceWidgets,
+  drawers: invoiceDrawers,
 };
 
 export default config;

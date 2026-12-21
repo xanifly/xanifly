@@ -1,0 +1,23 @@
+{
+  "name": "@xanos/finance",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./config.ts",
+    "./config": "./config.ts",
+    "./db": "./db.ts",
+    "./permission": "./permission.ts"
+  },
+  "dependencies": {
+    "@xanos/inventory": "*",
+    "@xanos/orders": "*"
+  },
+  "peerDependencies": {
+    "xanos": "*"
+  },
+  "xanos": {
+    "kind": "app",
+    "slug": "finance"
+  }
+}

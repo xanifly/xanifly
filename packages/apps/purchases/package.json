@@ -1,0 +1,24 @@
+{
+  "name": "@xanos/purchases",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./config.ts",
+    "./config": "./config.ts",
+    "./db": "./db.ts",
+    "./permission": "./permission.ts"
+  },
+  "dependencies": {
+    "@xanos/inventory": "*",
+    "@xanos/products": "*",
+    "@xanos/suppliers": "*"
+  },
+  "peerDependencies": {
+    "xanos": "*"
+  },
+  "xanos": {
+    "kind": "app",
+    "slug": "purchases"
+  }
+}

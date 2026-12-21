@@ -6,13 +6,23 @@ export const invoicesPermission = new Permission({
   permissions: [
     {
       key: "view",
-      label: "View invoices",
-      description: "Browse issued invoices, due balances, and payment status.",
+      label: "View Invoices",
+      description: "View invoices, quotations, and reports.",
     },
     {
       key: "create",
-      label: "Create invoices",
-      description: "Issue new customer invoices and send payment reminders.",
+      label: "Create Invoices",
+      description: "Create new invoices and quotations.",
+    },
+    {
+      key: "manage",
+      label: "Manage Invoices",
+      description: "Record payments, convert quotations, and update statuses.",
+    },
+    {
+      key: "delete",
+      label: "Delete Invoices",
+      description: "Delete draft or cancelled invoices.",
     },
   ] as const,
 });

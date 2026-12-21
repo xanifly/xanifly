@@ -2026,6 +2026,485 @@
       "onUpdate": true
     }
   },
+  "chat_channels": {
+    "id": {
+      "kind": "id",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "primary": true
+    },
+    "organization": {
+      "kind": "one",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "references": {
+        "table": "organizations",
+        "column": "id",
+        "onDelete": "CASCADE",
+        "onUpdate": "CASCADE"
+      }
+    },
+    "type": {
+      "kind": "enum",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": true,
+      "defaultValue": "web",
+      "enumValues": [
+        "web",
+        "whatsapp",
+        "messenger",
+        "instagram",
+        "sms",
+        "call"
+      ]
+    },
+    "name": {
+      "kind": "string",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 120
+    },
+    "identifier": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 160
+    },
+    "status": {
+      "kind": "enum",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": true,
+      "defaultValue": "ready",
+      "enumValues": [
+        "active",
+        "ready",
+        "disconnected"
+      ]
+    },
+    "aiAutoReply": {
+      "kind": "boolean",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultValue": true
+    },
+    "configJson": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 4000
+    },
+    "createdAt": {
+      "kind": "date",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultNow": true
+    },
+    "updatedAt": {
+      "kind": "date",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultNow": true,
+      "onUpdate": true
+    }
+  },
+  "chat_conversations": {
+    "id": {
+      "kind": "id",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "primary": true
+    },
+    "organization": {
+      "kind": "one",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "references": {
+        "table": "organizations",
+        "column": "id",
+        "onDelete": "CASCADE",
+        "onUpdate": "CASCADE"
+      }
+    },
+    "branch": {
+      "kind": "one",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "references": {
+        "table": "branches",
+        "column": "id",
+        "onDelete": "CASCADE",
+        "onUpdate": "CASCADE"
+      }
+    },
+    "channel": {
+      "kind": "enum",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": true,
+      "defaultValue": "web",
+      "enumValues": [
+        "web",
+        "whatsapp",
+        "messenger",
+        "instagram",
+        "sms",
+        "call"
+      ]
+    },
+    "sourceLabel": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 120
+    },
+    "contactName": {
+      "kind": "string",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 160
+    },
+    "contactHandle": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 160
+    },
+    "contactPhone": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 60
+    },
+    "customerId": {
+      "kind": "number",
+      "nullable": true,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "numericMode": "int"
+    },
+    "assignedUserId": {
+      "kind": "number",
+      "nullable": true,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "numericMode": "int"
+    },
+    "assignedUserName": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 120
+    },
+    "status": {
+      "kind": "enum",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": true,
+      "defaultValue": "open",
+      "enumValues": [
+        "open",
+        "pending",
+        "resolved"
+      ]
+    },
+    "aiEnabled": {
+      "kind": "boolean",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultValue": true
+    },
+    "unreadCount": {
+      "kind": "number",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultValue": 0,
+      "numericMode": "int"
+    },
+    "lastMessagePreview": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 250
+    },
+    "lastMessageAt": {
+      "kind": "date",
+      "nullable": true,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false
+    },
+    "notes": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 2000
+    },
+    "createdAt": {
+      "kind": "date",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultNow": true
+    },
+    "updatedAt": {
+      "kind": "date",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultNow": true,
+      "onUpdate": true
+    }
+  },
+  "chat_messages": {
+    "id": {
+      "kind": "id",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "primary": true
+    },
+    "organization": {
+      "kind": "one",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "references": {
+        "table": "organizations",
+        "column": "id",
+        "onDelete": "CASCADE",
+        "onUpdate": "CASCADE"
+      }
+    },
+    "conversation": {
+      "kind": "one",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "references": {
+        "table": "chat_conversations",
+        "column": "id",
+        "onDelete": "CASCADE",
+        "onUpdate": "CASCADE"
+      }
+    },
+    "direction": {
+      "kind": "enum",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultValue": "inbound",
+      "enumValues": [
+        "inbound",
+        "outbound"
+      ]
+    },
+    "senderType": {
+      "kind": "enum",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultValue": "customer",
+      "enumValues": [
+        "customer",
+        "agent",
+        "ai",
+        "system"
+      ]
+    },
+    "senderName": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 120
+    },
+    "type": {
+      "kind": "enum",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": true,
+      "defaultValue": "text",
+      "enumValues": [
+        "text",
+        "call_log",
+        "image",
+        "file",
+        "order_card",
+        "product_card"
+      ]
+    },
+    "body": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 4000
+    },
+    "attachmentUrl": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 500
+    },
+    "metaJson": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 4000
+    },
+    "createdAt": {
+      "kind": "date",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultNow": true
+    },
+    "updatedAt": {
+      "kind": "date",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultNow": true,
+      "onUpdate": true
+    }
+  },
+  "chat_canned_replies": {
+    "id": {
+      "kind": "id",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "primary": true
+    },
+    "organization": {
+      "kind": "one",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "references": {
+        "table": "organizations",
+        "column": "id",
+        "onDelete": "CASCADE",
+        "onUpdate": "CASCADE"
+      }
+    },
+    "shortcut": {
+      "kind": "string",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "length": 60
+    },
+    "title": {
+      "kind": "string",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 120
+    },
+    "category": {
+      "kind": "string",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultValue": "General",
+      "length": 60
+    },
+    "body": {
+      "kind": "string",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 2000
+    },
+    "createdAt": {
+      "kind": "date",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultNow": true
+    },
+    "updatedAt": {
+      "kind": "date",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultNow": true,
+      "onUpdate": true
+    }
+  },
   "customers": {
     "id": {
       "kind": "id",
@@ -2450,6 +2929,1989 @@
       "indexed": false,
       "hasDefault": true,
       "defaultNow": true
+    }
+  },
+  "finance_accounts": {
+    "id": {
+      "kind": "id",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "primary": true
+    },
+    "organization": {
+      "kind": "one",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "references": {
+        "table": "organizations",
+        "column": "id",
+        "onDelete": "CASCADE",
+        "onUpdate": "CASCADE"
+      }
+    },
+    "name": {
+      "kind": "string",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 120
+    },
+    "type": {
+      "kind": "enum",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": true,
+      "defaultValue": "cash",
+      "enumValues": [
+        "cash",
+        "bank",
+        "mfs"
+      ]
+    },
+    "accountNumber": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 80
+    },
+    "openingBalance": {
+      "kind": "number",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultValue": 0,
+      "precision": 14,
+      "scale": 2,
+      "numericMode": "decimal"
+    },
+    "currentBalance": {
+      "kind": "number",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultValue": 0,
+      "precision": 14,
+      "scale": 2,
+      "numericMode": "decimal"
+    },
+    "isDefault": {
+      "kind": "boolean",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultValue": false
+    },
+    "note": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 300
+    },
+    "status": {
+      "kind": "enum",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": true,
+      "defaultValue": "active",
+      "enumValues": [
+        "active",
+        "inactive"
+      ]
+    },
+    "createdAt": {
+      "kind": "date",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultNow": true
+    },
+    "updatedAt": {
+      "kind": "date",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultNow": true,
+      "onUpdate": true
+    }
+  },
+  "finance_categories": {
+    "id": {
+      "kind": "id",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "primary": true
+    },
+    "organization": {
+      "kind": "one",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "references": {
+        "table": "organizations",
+        "column": "id",
+        "onDelete": "CASCADE",
+        "onUpdate": "CASCADE"
+      }
+    },
+    "name": {
+      "kind": "string",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 100
+    },
+    "type": {
+      "kind": "enum",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": true,
+      "defaultValue": "expense",
+      "enumValues": [
+        "income",
+        "expense"
+      ]
+    },
+    "color": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 30
+    },
+    "icon": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 40
+    },
+    "status": {
+      "kind": "enum",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": true,
+      "defaultValue": "active",
+      "enumValues": [
+        "active",
+        "inactive"
+      ]
+    },
+    "createdAt": {
+      "kind": "date",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultNow": true
+    },
+    "updatedAt": {
+      "kind": "date",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultNow": true,
+      "onUpdate": true
+    }
+  },
+  "finance_transactions": {
+    "id": {
+      "kind": "id",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "primary": true
+    },
+    "organization": {
+      "kind": "one",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "references": {
+        "table": "organizations",
+        "column": "id",
+        "onDelete": "CASCADE",
+        "onUpdate": "CASCADE"
+      }
+    },
+    "branch": {
+      "kind": "one",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "references": {
+        "table": "branches",
+        "column": "id",
+        "onDelete": "CASCADE",
+        "onUpdate": "CASCADE"
+      }
+    },
+    "account": {
+      "kind": "one",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "references": {
+        "table": "finance_accounts",
+        "column": "id",
+        "onDelete": "CASCADE",
+        "onUpdate": "CASCADE"
+      }
+    },
+    "toAccount": {
+      "kind": "one",
+      "nullable": true,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "references": {
+        "table": "finance_accounts",
+        "column": "id",
+        "onDelete": "SET NULL",
+        "onUpdate": "CASCADE"
+      }
+    },
+    "category": {
+      "kind": "one",
+      "nullable": true,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "references": {
+        "table": "finance_categories",
+        "column": "id",
+        "onDelete": "SET NULL",
+        "onUpdate": "CASCADE"
+      }
+    },
+    "type": {
+      "kind": "enum",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": true,
+      "defaultValue": "expense",
+      "enumValues": [
+        "income",
+        "expense",
+        "transfer"
+      ]
+    },
+    "amount": {
+      "kind": "number",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "precision": 14,
+      "scale": 2,
+      "numericMode": "decimal"
+    },
+    "reference": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 100
+    },
+    "note": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 500
+    },
+    "occurredAt": {
+      "kind": "date",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false
+    },
+    "createdBy": {
+      "kind": "one",
+      "nullable": true,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "references": {
+        "table": "users",
+        "column": "id",
+        "onDelete": "SET NULL",
+        "onUpdate": "CASCADE"
+      }
+    },
+    "createdAt": {
+      "kind": "date",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultNow": true
+    },
+    "updatedAt": {
+      "kind": "date",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultNow": true,
+      "onUpdate": true
+    }
+  },
+  "hrm_employees": {
+    "id": {
+      "kind": "id",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "primary": true
+    },
+    "organization": {
+      "kind": "one",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "references": {
+        "table": "organizations",
+        "column": "id",
+        "onDelete": "CASCADE",
+        "onUpdate": "CASCADE"
+      }
+    },
+    "branch": {
+      "kind": "one",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "references": {
+        "table": "branches",
+        "column": "id",
+        "onDelete": "CASCADE",
+        "onUpdate": "CASCADE"
+      }
+    },
+    "user": {
+      "kind": "one",
+      "nullable": true,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "references": {
+        "table": "users",
+        "column": "id",
+        "onDelete": "SET NULL",
+        "onUpdate": "CASCADE"
+      }
+    },
+    "name": {
+      "kind": "string",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 160
+    },
+    "phone": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 40
+    },
+    "email": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 180
+    },
+    "roleTitle": {
+      "kind": "string",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultValue": "Staff",
+      "length": 100
+    },
+    "department": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 100
+    },
+    "managerId": {
+      "kind": "number",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "numericMode": "int"
+    },
+    "baseSalary": {
+      "kind": "number",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultValue": 0,
+      "precision": 14,
+      "scale": 2,
+      "numericMode": "decimal"
+    },
+    "joinedAt": {
+      "kind": "date",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false
+    },
+    "status": {
+      "kind": "enum",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": true,
+      "defaultValue": "active",
+      "enumValues": [
+        "active",
+        "on_leave",
+        "terminated"
+      ]
+    },
+    "createdAt": {
+      "kind": "date",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultNow": true
+    },
+    "updatedAt": {
+      "kind": "date",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultNow": true,
+      "onUpdate": true
+    }
+  },
+  "hrm_attendance": {
+    "id": {
+      "kind": "id",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "primary": true
+    },
+    "organization": {
+      "kind": "one",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "references": {
+        "table": "organizations",
+        "column": "id",
+        "onDelete": "CASCADE",
+        "onUpdate": "CASCADE"
+      }
+    },
+    "branch": {
+      "kind": "one",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "references": {
+        "table": "branches",
+        "column": "id",
+        "onDelete": "CASCADE",
+        "onUpdate": "CASCADE"
+      }
+    },
+    "employee": {
+      "kind": "one",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "references": {
+        "table": "hrm_employees",
+        "column": "id",
+        "onDelete": "CASCADE",
+        "onUpdate": "CASCADE"
+      }
+    },
+    "date": {
+      "kind": "string",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "length": 10
+    },
+    "status": {
+      "kind": "enum",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": true,
+      "defaultValue": "present",
+      "enumValues": [
+        "present",
+        "absent",
+        "late",
+        "leave"
+      ]
+    },
+    "note": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 250
+    },
+    "createdAt": {
+      "kind": "date",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultNow": true
+    },
+    "updatedAt": {
+      "kind": "date",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultNow": true,
+      "onUpdate": true
+    }
+  },
+  "hrm_payrolls": {
+    "id": {
+      "kind": "id",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "primary": true
+    },
+    "organization": {
+      "kind": "one",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "references": {
+        "table": "organizations",
+        "column": "id",
+        "onDelete": "CASCADE",
+        "onUpdate": "CASCADE"
+      }
+    },
+    "branch": {
+      "kind": "one",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "references": {
+        "table": "branches",
+        "column": "id",
+        "onDelete": "CASCADE",
+        "onUpdate": "CASCADE"
+      }
+    },
+    "employee": {
+      "kind": "one",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "references": {
+        "table": "hrm_employees",
+        "column": "id",
+        "onDelete": "CASCADE",
+        "onUpdate": "CASCADE"
+      }
+    },
+    "month": {
+      "kind": "string",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "length": 7
+    },
+    "baseSalary": {
+      "kind": "number",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultValue": 0,
+      "precision": 14,
+      "scale": 2,
+      "numericMode": "decimal"
+    },
+    "bonus": {
+      "kind": "number",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultValue": 0,
+      "precision": 14,
+      "scale": 2,
+      "numericMode": "decimal"
+    },
+    "deduction": {
+      "kind": "number",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultValue": 0,
+      "precision": 14,
+      "scale": 2,
+      "numericMode": "decimal"
+    },
+    "netAmount": {
+      "kind": "number",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultValue": 0,
+      "precision": 14,
+      "scale": 2,
+      "numericMode": "decimal"
+    },
+    "status": {
+      "kind": "enum",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": true,
+      "defaultValue": "pending",
+      "enumValues": [
+        "pending",
+        "paid"
+      ]
+    },
+    "paidAt": {
+      "kind": "date",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false
+    },
+    "note": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 300
+    },
+    "createdAt": {
+      "kind": "date",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultNow": true
+    },
+    "updatedAt": {
+      "kind": "date",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultNow": true,
+      "onUpdate": true
+    }
+  },
+  "hrm_departments": {
+    "id": {
+      "kind": "id",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "primary": true
+    },
+    "organization": {
+      "kind": "one",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "references": {
+        "table": "organizations",
+        "column": "id",
+        "onDelete": "CASCADE",
+        "onUpdate": "CASCADE"
+      }
+    },
+    "name": {
+      "kind": "string",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 120
+    },
+    "description": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 300
+    },
+    "status": {
+      "kind": "enum",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": true,
+      "defaultValue": "active",
+      "enumValues": [
+        "active",
+        "inactive"
+      ]
+    },
+    "createdAt": {
+      "kind": "date",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultNow": true
+    },
+    "updatedAt": {
+      "kind": "date",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultNow": true,
+      "onUpdate": true
+    }
+  },
+  "hrm_designations": {
+    "id": {
+      "kind": "id",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "primary": true
+    },
+    "organization": {
+      "kind": "one",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "references": {
+        "table": "organizations",
+        "column": "id",
+        "onDelete": "CASCADE",
+        "onUpdate": "CASCADE"
+      }
+    },
+    "department": {
+      "kind": "one",
+      "nullable": true,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "references": {
+        "table": "hrm_departments",
+        "column": "id",
+        "onDelete": "SET NULL",
+        "onUpdate": "CASCADE"
+      }
+    },
+    "title": {
+      "kind": "string",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 120
+    },
+    "description": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 300
+    },
+    "status": {
+      "kind": "enum",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": true,
+      "defaultValue": "active",
+      "enumValues": [
+        "active",
+        "inactive"
+      ]
+    },
+    "createdAt": {
+      "kind": "date",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultNow": true
+    },
+    "updatedAt": {
+      "kind": "date",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultNow": true,
+      "onUpdate": true
+    }
+  },
+  "hrm_shifts": {
+    "id": {
+      "kind": "id",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "primary": true
+    },
+    "organization": {
+      "kind": "one",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "references": {
+        "table": "organizations",
+        "column": "id",
+        "onDelete": "CASCADE",
+        "onUpdate": "CASCADE"
+      }
+    },
+    "name": {
+      "kind": "string",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 100
+    },
+    "startTime": {
+      "kind": "string",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultValue": "09:00",
+      "length": 10
+    },
+    "endTime": {
+      "kind": "string",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultValue": "18:00",
+      "length": 10
+    },
+    "graceMinutes": {
+      "kind": "number",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultValue": 15,
+      "numericMode": "int"
+    },
+    "workDays": {
+      "kind": "string",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultValue": "Sat,Sun,Mon,Tue,Wed,Thu",
+      "length": 80
+    },
+    "status": {
+      "kind": "enum",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": true,
+      "defaultValue": "active",
+      "enumValues": [
+        "active",
+        "inactive"
+      ]
+    },
+    "createdAt": {
+      "kind": "date",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultNow": true
+    },
+    "updatedAt": {
+      "kind": "date",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultNow": true,
+      "onUpdate": true
+    }
+  },
+  "hrm_leaves": {
+    "id": {
+      "kind": "id",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "primary": true
+    },
+    "organization": {
+      "kind": "one",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "references": {
+        "table": "organizations",
+        "column": "id",
+        "onDelete": "CASCADE",
+        "onUpdate": "CASCADE"
+      }
+    },
+    "branch": {
+      "kind": "one",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "references": {
+        "table": "branches",
+        "column": "id",
+        "onDelete": "CASCADE",
+        "onUpdate": "CASCADE"
+      }
+    },
+    "employee": {
+      "kind": "one",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "references": {
+        "table": "hrm_employees",
+        "column": "id",
+        "onDelete": "CASCADE",
+        "onUpdate": "CASCADE"
+      }
+    },
+    "type": {
+      "kind": "enum",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": true,
+      "defaultValue": "casual",
+      "enumValues": [
+        "casual",
+        "sick",
+        "annual",
+        "unpaid",
+        "emergency"
+      ]
+    },
+    "startDate": {
+      "kind": "string",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 10
+    },
+    "endDate": {
+      "kind": "string",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 10
+    },
+    "days": {
+      "kind": "number",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultValue": 1,
+      "numericMode": "int"
+    },
+    "reason": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 400
+    },
+    "status": {
+      "kind": "enum",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": true,
+      "defaultValue": "pending",
+      "enumValues": [
+        "pending",
+        "approved",
+        "rejected"
+      ]
+    },
+    "createdAt": {
+      "kind": "date",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultNow": true
+    },
+    "updatedAt": {
+      "kind": "date",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultNow": true,
+      "onUpdate": true
+    }
+  },
+  "hrm_salary_structures": {
+    "id": {
+      "kind": "id",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "primary": true
+    },
+    "organization": {
+      "kind": "one",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "references": {
+        "table": "organizations",
+        "column": "id",
+        "onDelete": "CASCADE",
+        "onUpdate": "CASCADE"
+      }
+    },
+    "name": {
+      "kind": "string",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 120
+    },
+    "baseSalary": {
+      "kind": "number",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultValue": 0,
+      "precision": 14,
+      "scale": 2,
+      "numericMode": "decimal"
+    },
+    "housingAllowance": {
+      "kind": "number",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultValue": 0,
+      "precision": 14,
+      "scale": 2,
+      "numericMode": "decimal"
+    },
+    "transportAllowance": {
+      "kind": "number",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultValue": 0,
+      "precision": 14,
+      "scale": 2,
+      "numericMode": "decimal"
+    },
+    "medicalAllowance": {
+      "kind": "number",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultValue": 0,
+      "precision": 14,
+      "scale": 2,
+      "numericMode": "decimal"
+    },
+    "taxDeduction": {
+      "kind": "number",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultValue": 0,
+      "precision": 14,
+      "scale": 2,
+      "numericMode": "decimal"
+    },
+    "otherDeduction": {
+      "kind": "number",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultValue": 0,
+      "precision": 14,
+      "scale": 2,
+      "numericMode": "decimal"
+    },
+    "note": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 300
+    },
+    "status": {
+      "kind": "enum",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": true,
+      "defaultValue": "active",
+      "enumValues": [
+        "active",
+        "inactive"
+      ]
+    },
+    "createdAt": {
+      "kind": "date",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultNow": true
+    },
+    "updatedAt": {
+      "kind": "date",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultNow": true,
+      "onUpdate": true
+    }
+  },
+  "hrm_expense_claims": {
+    "id": {
+      "kind": "id",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "primary": true
+    },
+    "organization": {
+      "kind": "one",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "references": {
+        "table": "organizations",
+        "column": "id",
+        "onDelete": "CASCADE",
+        "onUpdate": "CASCADE"
+      }
+    },
+    "branch": {
+      "kind": "one",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "references": {
+        "table": "branches",
+        "column": "id",
+        "onDelete": "CASCADE",
+        "onUpdate": "CASCADE"
+      }
+    },
+    "employee": {
+      "kind": "one",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "references": {
+        "table": "hrm_employees",
+        "column": "id",
+        "onDelete": "CASCADE",
+        "onUpdate": "CASCADE"
+      }
+    },
+    "title": {
+      "kind": "string",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 180
+    },
+    "category": {
+      "kind": "string",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultValue": "General",
+      "length": 80
+    },
+    "amount": {
+      "kind": "number",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultValue": 0,
+      "precision": 14,
+      "scale": 2,
+      "numericMode": "decimal"
+    },
+    "date": {
+      "kind": "string",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 10
+    },
+    "note": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 400
+    },
+    "status": {
+      "kind": "enum",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": true,
+      "defaultValue": "pending",
+      "enumValues": [
+        "pending",
+        "approved",
+        "rejected",
+        "paid"
+      ]
+    },
+    "createdAt": {
+      "kind": "date",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultNow": true
+    },
+    "updatedAt": {
+      "kind": "date",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultNow": true,
+      "onUpdate": true
+    }
+  },
+  "hrm_documents": {
+    "id": {
+      "kind": "id",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "primary": true
+    },
+    "organization": {
+      "kind": "one",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "references": {
+        "table": "organizations",
+        "column": "id",
+        "onDelete": "CASCADE",
+        "onUpdate": "CASCADE"
+      }
+    },
+    "employee": {
+      "kind": "one",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "references": {
+        "table": "hrm_employees",
+        "column": "id",
+        "onDelete": "CASCADE",
+        "onUpdate": "CASCADE"
+      }
+    },
+    "title": {
+      "kind": "string",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 180
+    },
+    "type": {
+      "kind": "enum",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": true,
+      "defaultValue": "contract",
+      "enumValues": [
+        "contract",
+        "id_card",
+        "certificate",
+        "offer_letter",
+        "other"
+      ]
+    },
+    "fileUrl": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 500
+    },
+    "expiresAt": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 10
+    },
+    "note": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 300
+    },
+    "createdAt": {
+      "kind": "date",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultNow": true
+    },
+    "updatedAt": {
+      "kind": "date",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultNow": true,
+      "onUpdate": true
+    }
+  },
+  "hrm_lifecycle_tasks": {
+    "id": {
+      "kind": "id",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "primary": true
+    },
+    "organization": {
+      "kind": "one",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "references": {
+        "table": "organizations",
+        "column": "id",
+        "onDelete": "CASCADE",
+        "onUpdate": "CASCADE"
+      }
+    },
+    "employee": {
+      "kind": "one",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "references": {
+        "table": "hrm_employees",
+        "column": "id",
+        "onDelete": "CASCADE",
+        "onUpdate": "CASCADE"
+      }
+    },
+    "type": {
+      "kind": "enum",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": true,
+      "defaultValue": "onboarding",
+      "enumValues": [
+        "onboarding",
+        "offboarding"
+      ]
+    },
+    "title": {
+      "kind": "string",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 200
+    },
+    "dueDate": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 10
+    },
+    "status": {
+      "kind": "enum",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": true,
+      "defaultValue": "pending",
+      "enumValues": [
+        "pending",
+        "in_progress",
+        "completed"
+      ]
+    },
+    "note": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 300
+    },
+    "createdAt": {
+      "kind": "date",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultNow": true
+    },
+    "updatedAt": {
+      "kind": "date",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultNow": true,
+      "onUpdate": true
+    }
+  },
+  "hrm_jobs": {
+    "id": {
+      "kind": "id",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "primary": true
+    },
+    "organization": {
+      "kind": "one",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "references": {
+        "table": "organizations",
+        "column": "id",
+        "onDelete": "CASCADE",
+        "onUpdate": "CASCADE"
+      }
+    },
+    "title": {
+      "kind": "string",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 160
+    },
+    "department": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 100
+    },
+    "location": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 120
+    },
+    "employmentType": {
+      "kind": "enum",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultValue": "full_time",
+      "enumValues": [
+        "full_time",
+        "part_time",
+        "contract",
+        "intern"
+      ]
+    },
+    "openings": {
+      "kind": "number",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultValue": 1,
+      "numericMode": "int"
+    },
+    "description": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 800
+    },
+    "status": {
+      "kind": "enum",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": true,
+      "defaultValue": "open",
+      "enumValues": [
+        "open",
+        "paused",
+        "closed"
+      ]
+    },
+    "createdAt": {
+      "kind": "date",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultNow": true
+    },
+    "updatedAt": {
+      "kind": "date",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultNow": true,
+      "onUpdate": true
+    }
+  },
+  "hrm_applicants": {
+    "id": {
+      "kind": "id",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "primary": true
+    },
+    "organization": {
+      "kind": "one",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "references": {
+        "table": "organizations",
+        "column": "id",
+        "onDelete": "CASCADE",
+        "onUpdate": "CASCADE"
+      }
+    },
+    "job": {
+      "kind": "one",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "references": {
+        "table": "hrm_jobs",
+        "column": "id",
+        "onDelete": "CASCADE",
+        "onUpdate": "CASCADE"
+      }
+    },
+    "name": {
+      "kind": "string",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 160
+    },
+    "email": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 180
+    },
+    "phone": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 40
+    },
+    "stage": {
+      "kind": "enum",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": true,
+      "defaultValue": "applied",
+      "enumValues": [
+        "applied",
+        "screening",
+        "interview",
+        "offered",
+        "hired",
+        "rejected"
+      ]
+    },
+    "note": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 400
+    },
+    "createdAt": {
+      "kind": "date",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultNow": true
+    },
+    "updatedAt": {
+      "kind": "date",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultNow": true,
+      "onUpdate": true
+    }
+  },
+  "hrm_performance_reviews": {
+    "id": {
+      "kind": "id",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "primary": true
+    },
+    "organization": {
+      "kind": "one",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "references": {
+        "table": "organizations",
+        "column": "id",
+        "onDelete": "CASCADE",
+        "onUpdate": "CASCADE"
+      }
+    },
+    "employee": {
+      "kind": "one",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "references": {
+        "table": "hrm_employees",
+        "column": "id",
+        "onDelete": "CASCADE",
+        "onUpdate": "CASCADE"
+      }
+    },
+    "period": {
+      "kind": "string",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 40
+    },
+    "rating": {
+      "kind": "number",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultValue": 3,
+      "numericMode": "int"
+    },
+    "goals": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 400
+    },
+    "feedback": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 600
+    },
+    "reviewerName": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 120
+    },
+    "createdAt": {
+      "kind": "date",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultNow": true
+    },
+    "updatedAt": {
+      "kind": "date",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultNow": true,
+      "onUpdate": true
+    }
+  },
+  "hrm_trainings": {
+    "id": {
+      "kind": "id",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "primary": true
+    },
+    "organization": {
+      "kind": "one",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "references": {
+        "table": "organizations",
+        "column": "id",
+        "onDelete": "CASCADE",
+        "onUpdate": "CASCADE"
+      }
+    },
+    "title": {
+      "kind": "string",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 180
+    },
+    "trainer": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 120
+    },
+    "startDate": {
+      "kind": "string",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 10
+    },
+    "endDate": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 10
+    },
+    "participantsCount": {
+      "kind": "number",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultValue": 0,
+      "numericMode": "int"
+    },
+    "description": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 500
+    },
+    "status": {
+      "kind": "enum",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": true,
+      "defaultValue": "scheduled",
+      "enumValues": [
+        "scheduled",
+        "in_progress",
+        "completed",
+        "cancelled"
+      ]
+    },
+    "createdAt": {
+      "kind": "date",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultNow": true
+    },
+    "updatedAt": {
+      "kind": "date",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultNow": true,
+      "onUpdate": true
     }
   },
   "product_attributes": {
@@ -3888,6 +6350,241 @@
       "onUpdate": true
     }
   },
+  "invoices": {
+    "id": {
+      "kind": "id",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "primary": true
+    },
+    "organization": {
+      "kind": "one",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "references": {
+        "table": "organizations",
+        "column": "id",
+        "onDelete": "CASCADE",
+        "onUpdate": "CASCADE"
+      }
+    },
+    "branch": {
+      "kind": "one",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "references": {
+        "table": "branches",
+        "column": "id",
+        "onDelete": "CASCADE",
+        "onUpdate": "CASCADE"
+      }
+    },
+    "customer": {
+      "kind": "one",
+      "nullable": true,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "references": {
+        "table": "customers",
+        "column": "id",
+        "onDelete": "SET NULL",
+        "onUpdate": "CASCADE"
+      }
+    },
+    "invoiceNumber": {
+      "kind": "string",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "length": 60
+    },
+    "docType": {
+      "kind": "enum",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": true,
+      "defaultValue": "invoice",
+      "enumValues": [
+        "invoice",
+        "quotation"
+      ]
+    },
+    "customerName": {
+      "kind": "string",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultValue": "Client",
+      "length": 180
+    },
+    "customerEmail": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 180
+    },
+    "customerPhone": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 40
+    },
+    "itemsJson": {
+      "kind": "json",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true
+    },
+    "subtotal": {
+      "kind": "number",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultValue": 0,
+      "precision": 14,
+      "scale": 2,
+      "numericMode": "decimal"
+    },
+    "discountAmount": {
+      "kind": "number",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultValue": 0,
+      "precision": 14,
+      "scale": 2,
+      "numericMode": "decimal"
+    },
+    "taxAmount": {
+      "kind": "number",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultValue": 0,
+      "precision": 14,
+      "scale": 2,
+      "numericMode": "decimal"
+    },
+    "totalAmount": {
+      "kind": "number",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultValue": 0,
+      "precision": 14,
+      "scale": 2,
+      "numericMode": "decimal"
+    },
+    "paidAmount": {
+      "kind": "number",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultValue": 0,
+      "precision": 14,
+      "scale": 2,
+      "numericMode": "decimal"
+    },
+    "dueAmount": {
+      "kind": "number",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultValue": 0,
+      "precision": 14,
+      "scale": 2,
+      "numericMode": "decimal"
+    },
+    "status": {
+      "kind": "enum",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": true,
+      "defaultValue": "draft",
+      "enumValues": [
+        "draft",
+        "sent",
+        "partial",
+        "paid",
+        "overdue",
+        "cancelled"
+      ]
+    },
+    "issueDate": {
+      "kind": "date",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false
+    },
+    "dueDate": {
+      "kind": "date",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false
+    },
+    "note": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 500
+    },
+    "createdBy": {
+      "kind": "one",
+      "nullable": true,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "references": {
+        "table": "users",
+        "column": "id",
+        "onDelete": "SET NULL",
+        "onUpdate": "CASCADE"
+      }
+    },
+    "createdAt": {
+      "kind": "date",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultNow": true
+    },
+    "updatedAt": {
+      "kind": "date",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultNow": true,
+      "onUpdate": true
+    }
+  },
   "orders": {
     "id": {
       "kind": "id",
@@ -4532,7 +7229,7 @@
       "hasDefault": false
     }
   },
-  "shipments": {
+  "coupons": {
     "id": {
       "kind": "id",
       "nullable": false,
@@ -4554,97 +7251,35 @@
         "onUpdate": "CASCADE"
       }
     },
-    "branch": {
-      "kind": "one",
-      "nullable": false,
-      "unique": false,
-      "indexed": true,
-      "hasDefault": false,
-      "references": {
-        "table": "branches",
-        "column": "id",
-        "onDelete": "CASCADE",
-        "onUpdate": "CASCADE"
-      }
-    },
-    "order": {
-      "kind": "one",
-      "nullable": true,
-      "unique": false,
-      "indexed": true,
-      "hasDefault": false,
-      "references": {
-        "table": "orders",
-        "column": "id",
-        "onDelete": "SET NULL",
-        "onUpdate": "CASCADE"
-      }
-    },
-    "shipmentNumber": {
+    "code": {
       "kind": "string",
       "nullable": false,
       "unique": false,
       "indexed": true,
       "hasDefault": false,
-      "length": 60
+      "length": 50
     },
-    "orderNumber": {
-      "kind": "string",
-      "nullable": true,
-      "unique": false,
-      "indexed": true,
-      "hasDefault": false,
-      "length": 60
-    },
-    "recipientName": {
+    "title": {
       "kind": "string",
       "nullable": false,
       "unique": false,
       "indexed": false,
       "hasDefault": false,
-      "length": 180
+      "length": 150
     },
-    "recipientPhone": {
-      "kind": "string",
-      "nullable": true,
-      "unique": false,
-      "indexed": true,
-      "hasDefault": false,
-      "length": 40
-    },
-    "address": {
-      "kind": "string",
-      "nullable": true,
+    "type": {
+      "kind": "enum",
+      "nullable": false,
       "unique": false,
       "indexed": false,
-      "hasDefault": false,
-      "length": 400
+      "hasDefault": true,
+      "defaultValue": "percent",
+      "enumValues": [
+        "percent",
+        "flat"
+      ]
     },
-    "city": {
-      "kind": "string",
-      "nullable": true,
-      "unique": false,
-      "indexed": false,
-      "hasDefault": false,
-      "length": 100
-    },
-    "courierName": {
-      "kind": "string",
-      "nullable": true,
-      "unique": false,
-      "indexed": true,
-      "hasDefault": false,
-      "length": 100
-    },
-    "trackingCode": {
-      "kind": "string",
-      "nullable": true,
-      "unique": false,
-      "indexed": true,
-      "hasDefault": false,
-      "length": 120
-    },
-    "shippingFee": {
+    "value": {
       "kind": "number",
       "nullable": false,
       "unique": false,
@@ -4655,7 +7290,7 @@
       "scale": 2,
       "numericMode": "decimal"
     },
-    "codAmount": {
+    "minOrderAmount": {
       "kind": "number",
       "nullable": false,
       "unique": false,
@@ -4665,6 +7300,37 @@
       "precision": 14,
       "scale": 2,
       "numericMode": "decimal"
+    },
+    "usageLimit": {
+      "kind": "number",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "numericMode": "int"
+    },
+    "usedCount": {
+      "kind": "number",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultValue": 0,
+      "numericMode": "int"
+    },
+    "startsAt": {
+      "kind": "date",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false
+    },
+    "expiresAt": {
+      "kind": "date",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false
     },
     "status": {
       "kind": "enum",
@@ -4672,50 +7338,11 @@
       "unique": false,
       "indexed": true,
       "hasDefault": true,
-      "defaultValue": "pending",
+      "defaultValue": "active",
       "enumValues": [
-        "pending",
-        "packed",
-        "dispatched",
-        "in_transit",
-        "delivered",
-        "returned"
+        "active",
+        "inactive"
       ]
-    },
-    "shippedAt": {
-      "kind": "date",
-      "nullable": true,
-      "unique": false,
-      "indexed": false,
-      "hasDefault": false
-    },
-    "deliveredAt": {
-      "kind": "date",
-      "nullable": true,
-      "unique": false,
-      "indexed": false,
-      "hasDefault": false
-    },
-    "note": {
-      "kind": "string",
-      "nullable": true,
-      "unique": false,
-      "indexed": false,
-      "hasDefault": false,
-      "length": 500
-    },
-    "createdBy": {
-      "kind": "one",
-      "nullable": true,
-      "unique": false,
-      "indexed": true,
-      "hasDefault": false,
-      "references": {
-        "table": "users",
-        "column": "id",
-        "onDelete": "SET NULL",
-        "onUpdate": "CASCADE"
-      }
     },
     "createdAt": {
       "kind": "date",
@@ -5099,6 +7726,548 @@
       "indexed": false,
       "hasDefault": true,
       "defaultNow": true
+    }
+  },
+  "purchases": {
+    "id": {
+      "kind": "id",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "primary": true
+    },
+    "organization": {
+      "kind": "one",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "references": {
+        "table": "organizations",
+        "column": "id",
+        "onDelete": "CASCADE",
+        "onUpdate": "CASCADE"
+      }
+    },
+    "branch": {
+      "kind": "one",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "references": {
+        "table": "branches",
+        "column": "id",
+        "onDelete": "CASCADE",
+        "onUpdate": "CASCADE"
+      }
+    },
+    "supplier": {
+      "kind": "one",
+      "nullable": true,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "references": {
+        "table": "suppliers",
+        "column": "id",
+        "onDelete": "SET NULL",
+        "onUpdate": "CASCADE"
+      }
+    },
+    "poNumber": {
+      "kind": "string",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "length": 60
+    },
+    "supplierName": {
+      "kind": "string",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultValue": "Unknown Supplier",
+      "length": 180
+    },
+    "subtotal": {
+      "kind": "number",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultValue": 0,
+      "precision": 14,
+      "scale": 2,
+      "numericMode": "decimal"
+    },
+    "discountAmount": {
+      "kind": "number",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultValue": 0,
+      "precision": 14,
+      "scale": 2,
+      "numericMode": "decimal"
+    },
+    "shippingCost": {
+      "kind": "number",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultValue": 0,
+      "precision": 14,
+      "scale": 2,
+      "numericMode": "decimal"
+    },
+    "totalAmount": {
+      "kind": "number",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultValue": 0,
+      "precision": 14,
+      "scale": 2,
+      "numericMode": "decimal"
+    },
+    "paidAmount": {
+      "kind": "number",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultValue": 0,
+      "precision": 14,
+      "scale": 2,
+      "numericMode": "decimal"
+    },
+    "dueAmount": {
+      "kind": "number",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultValue": 0,
+      "precision": 14,
+      "scale": 2,
+      "numericMode": "decimal"
+    },
+    "paymentStatus": {
+      "kind": "enum",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": true,
+      "defaultValue": "unpaid",
+      "enumValues": [
+        "unpaid",
+        "partial",
+        "paid"
+      ]
+    },
+    "status": {
+      "kind": "enum",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": true,
+      "defaultValue": "ordered",
+      "enumValues": [
+        "draft",
+        "ordered",
+        "received",
+        "cancelled"
+      ]
+    },
+    "expectedDate": {
+      "kind": "date",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false
+    },
+    "receivedAt": {
+      "kind": "date",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false
+    },
+    "note": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 500
+    },
+    "createdBy": {
+      "kind": "one",
+      "nullable": true,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "references": {
+        "table": "users",
+        "column": "id",
+        "onDelete": "SET NULL",
+        "onUpdate": "CASCADE"
+      }
+    },
+    "createdAt": {
+      "kind": "date",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultNow": true
+    },
+    "updatedAt": {
+      "kind": "date",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultNow": true,
+      "onUpdate": true
+    }
+  },
+  "purchase_items": {
+    "id": {
+      "kind": "id",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "primary": true
+    },
+    "organization": {
+      "kind": "one",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "references": {
+        "table": "organizations",
+        "column": "id",
+        "onDelete": "CASCADE",
+        "onUpdate": "CASCADE"
+      }
+    },
+    "purchase": {
+      "kind": "one",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "references": {
+        "table": "purchases",
+        "column": "id",
+        "onDelete": "CASCADE",
+        "onUpdate": "CASCADE"
+      }
+    },
+    "product": {
+      "kind": "one",
+      "nullable": true,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "references": {
+        "table": "products",
+        "column": "id",
+        "onDelete": "SET NULL",
+        "onUpdate": "CASCADE"
+      }
+    },
+    "variant": {
+      "kind": "one",
+      "nullable": true,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "references": {
+        "table": "product_variants",
+        "column": "id",
+        "onDelete": "SET NULL",
+        "onUpdate": "CASCADE"
+      }
+    },
+    "productName": {
+      "kind": "string",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 200
+    },
+    "variantTitle": {
+      "kind": "string",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultValue": "Default",
+      "length": 180
+    },
+    "sku": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 100
+    },
+    "quantity": {
+      "kind": "number",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultValue": 1,
+      "precision": 14,
+      "scale": 3,
+      "numericMode": "decimal"
+    },
+    "unitCost": {
+      "kind": "number",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultValue": 0,
+      "precision": 14,
+      "scale": 2,
+      "numericMode": "decimal"
+    },
+    "lineTotal": {
+      "kind": "number",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultValue": 0,
+      "precision": 14,
+      "scale": 2,
+      "numericMode": "decimal"
+    },
+    "createdAt": {
+      "kind": "date",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultNow": true
+    }
+  },
+  "shipments": {
+    "id": {
+      "kind": "id",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "primary": true
+    },
+    "organization": {
+      "kind": "one",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "references": {
+        "table": "organizations",
+        "column": "id",
+        "onDelete": "CASCADE",
+        "onUpdate": "CASCADE"
+      }
+    },
+    "branch": {
+      "kind": "one",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "references": {
+        "table": "branches",
+        "column": "id",
+        "onDelete": "CASCADE",
+        "onUpdate": "CASCADE"
+      }
+    },
+    "order": {
+      "kind": "one",
+      "nullable": true,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "references": {
+        "table": "orders",
+        "column": "id",
+        "onDelete": "SET NULL",
+        "onUpdate": "CASCADE"
+      }
+    },
+    "shipmentNumber": {
+      "kind": "string",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "length": 60
+    },
+    "orderNumber": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "length": 60
+    },
+    "recipientName": {
+      "kind": "string",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 180
+    },
+    "recipientPhone": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "length": 40
+    },
+    "address": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 400
+    },
+    "city": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 100
+    },
+    "courierName": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "length": 100
+    },
+    "trackingCode": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "length": 120
+    },
+    "shippingFee": {
+      "kind": "number",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultValue": 0,
+      "precision": 14,
+      "scale": 2,
+      "numericMode": "decimal"
+    },
+    "codAmount": {
+      "kind": "number",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultValue": 0,
+      "precision": 14,
+      "scale": 2,
+      "numericMode": "decimal"
+    },
+    "status": {
+      "kind": "enum",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": true,
+      "defaultValue": "pending",
+      "enumValues": [
+        "pending",
+        "packed",
+        "dispatched",
+        "in_transit",
+        "delivered",
+        "returned"
+      ]
+    },
+    "shippedAt": {
+      "kind": "date",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false
+    },
+    "deliveredAt": {
+      "kind": "date",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false
+    },
+    "note": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 500
+    },
+    "createdBy": {
+      "kind": "one",
+      "nullable": true,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "references": {
+        "table": "users",
+        "column": "id",
+        "onDelete": "SET NULL",
+        "onUpdate": "CASCADE"
+      }
+    },
+    "createdAt": {
+      "kind": "date",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultNow": true
+    },
+    "updatedAt": {
+      "kind": "date",
+      "nullable": false,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": true,
+      "defaultNow": true,
+      "onUpdate": true
     }
   }
 }

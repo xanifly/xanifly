@@ -100,6 +100,12 @@ export default function UserLayout({
       "pos",
       "orders",
       "shipments",
+      "finance",
+      "purchases",
+      "invoices",
+      "hrm",
+      "promotions",
+      "chat",
     ].some((slug) =>
       currentPath.is(`${branchBaseHref}/${slug}`, { exact: false }),
     );

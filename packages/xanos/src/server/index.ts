@@ -6,8 +6,10 @@ import { mountUploadsHandler } from "./uploads";
 import { mountXansqlBridge, normalizeXansqlOption } from "./xansql";
 import { mountXanixRouter } from "./xanix";
 import { mountSocketServer, SocketServer } from "./socket";
+import { createEventBus, type EventBus, type EventHandler } from "./events";
 
-export { SocketServer, mountSocketServer };
+export { SocketServer, mountSocketServer, createEventBus };
+export type { EventBus, EventHandler };
 export type {
   XanosSocketOption,
   XanosRoutesOption,

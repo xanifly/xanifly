@@ -3,6 +3,7 @@ import {
   Auth,
   OrganizationIntegrationModel,
   OrganizationModel,
+  extractRelationId,
   resolveBranchNumericId,
   saveOrgIntegration,
   type ConnectedIntegrationConfig,
@@ -41,14 +42,21 @@ export async function GET() {
     );
   }
 
-  const existing = await OrganizationIntegrationModel.find({
-    where: { organization: pending.orgId, integration: "facebook" },
+  const allFacebookRows = await OrganizationIntegrationModel.find({
+    where: { integration: "facebook", status: "active" },
   });
-  const connectedPageIds = new Set(
-    existing
-      .map((row) => row.identifier)
-      .filter((val): val is string => typeof val === "string" && val.length > 0),
-  );
+  const connectedPageIds = new Set<string>();
+  const otherOrgPageIds = new Set<string>();
+  for (const row of allFacebookRows) {
+    const id = typeof row.identifier === "string" ? row.identifier : "";
+    if (!id) continue;
+    const ownerOrgId = extractRelationId(row.organization);
+    if (ownerOrgId === pending.orgId) {
+      connectedPageIds.add(id);
+    } else if (ownerOrgId > 0) {
+      otherOrgPageIds.add(id);
+    }
+  }
 
   return Response.json({
     ok: true,
@@ -58,6 +66,7 @@ export async function GET() {
       category: p.category,
       pictureUrl: p.pictureUrl,
       alreadyConnected: connectedPageIds.has(p.id),
+      connectedInOtherOrg: otherOrgPageIds.has(p.id),
     })),
   });
 }
@@ -115,19 +124,39 @@ export async function POST() {
     }
 
     const pageMap = new Map(pending.pages.map((p) => [p.id, p]));
-    const existingRows = await OrganizationIntegrationModel.find({
-      where: { organization: org.id, integration: "facebook" },
+    const allFacebookRows = await OrganizationIntegrationModel.find({
+      where: { integration: "facebook", status: "active" },
     });
     const existingByPageId = new Map<
       string,
       { id: number; logo: string | null }
     >();
-    for (const row of existingRows) {
-      if (row.identifier) {
+    const otherOrgPageIds = new Set<string>();
+    for (const row of allFacebookRows) {
+      if (!row.identifier) continue;
+      const ownerOrgId = extractRelationId(row.organization);
+      if (ownerOrgId === org.id) {
         existingByPageId.set(row.identifier, {
           id: row.id,
           logo: typeof row.logo === "string" ? row.logo : null,
         });
+      } else if (ownerOrgId > 0) {
+        otherOrgPageIds.add(row.identifier);
+      }
+    }
+
+    // Enforce 1 Facebook Page = 1 Organization
+    for (const sel of selections) {
+      const pageId = sel.pageId?.trim() ?? "";
+      if (pageId && otherOrgPageIds.has(pageId)) {
+        const page = pageMap.get(pageId);
+        return Response.json(
+          {
+            ok: false,
+            error: `${page?.name ?? "This Facebook Page"} is already connected to another organization. Disconnect it there first before connecting it here.`,
+          },
+          { status: 409 },
+        );
       }
     }
 

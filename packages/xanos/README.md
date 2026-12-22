@@ -260,6 +260,42 @@ SocketServer.getRoomSize("org:1:chat:inbox");
 
 ---
 
+### `createEventBus` (One-Way Integration → App Events)
+
+Server-side typed event bus exported from **`xanos/server`**. Enforces strict one-way dependency: **Integrations never import Apps**.
+
+1. An **integration** creates and exports its own typed bus (e.g. `@xanos/facebook/events`) and calls `emit(...)` after verifying webhooks and resolving `orgId` via `organization_integrations.identifier`:
+
+```ts
+import { createEventBus } from "xanos/server";
+
+export interface FacebookEvents {
+  message: { orgId: number; branchId: number | null; senderId: string; text: string; /* ... */ };
+}
+
+export const Facebook = createEventBus<FacebookEvents>("facebook");
+// In webhook handler:
+await Facebook.emit("message", payload);
+```
+
+2. An **app** imports the integration bus in its server entry (e.g. `@xanos/chat/server`), subscribes to only the events it needs, saves data, and broadcasts live updates via `SocketServer`:
+
+```ts
+import { Facebook } from "@xanos/facebook/events";
+import { SocketServer } from "xanos/server";
+
+Facebook.on("message", async (msg) => {
+  const saved = await saveIncomingMessage(msg);
+  SocketServer.emitToOrg(msg.orgId, "chat:inbox", "chat:conversation_updated", {
+    conversationId: saved.conversationId,
+  });
+});
+```
+
+3. Import the app's server module once in root `server.ts` (`import "@xanos/chat/server";`) so listeners register on startup.
+
+---
+
 ## Auth (`xanos` / `xanos/auth`)
 
 - **`Auth`** — session controller (`Auth.data()`, etc.)

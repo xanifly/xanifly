@@ -20,5 +20,9 @@
     "./integrations": "./src/integrations.ts",
     "./apps": "./src/apps.ts",
     "./types": "./src/types/index.ts"
+  },
+  "dependencies": {
+    "@shadcn/react": "^0.3.1",
+    "cn": "^0.5.2"
   }
 }

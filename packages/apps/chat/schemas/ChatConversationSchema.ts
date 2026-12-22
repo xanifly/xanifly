@@ -27,8 +27,11 @@ class ChatConversationSchema extends Model {
     ] as const)
       .default("web")
       .index(),
+    sourceId: XQL.string(120).nullable().index(), // e.g. FB Page ID, WhatsApp phone_number_id, SIP DID
     sourceLabel: XQL.string(120).nullable(), // e.g. FB Page name, SIP number
+    sourceAvatar: XQL.string(1000).nullable(), // e.g. FB Page logo URL
     contactName: XQL.string(160),
+    contactAvatar: XQL.string(1000).nullable(),
     contactHandle: XQL.string(160).nullable(), // @username, email, guest id
     contactPhone: XQL.string(60).nullable(),
     customerId: XQL.number().int().nullable().index(), // optional soft link to @xanos/customers

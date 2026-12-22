@@ -64,7 +64,7 @@ function NewConversationDrawerContent({
         ? `${callStatus === "missed" ? "Missed call" : "Incoming call"} · ${CHANNEL_META[effectiveChannel].label}`
         : firstMessage.trim() || `New ${CHANNEL_META[effectiveChannel].label} conversation`;
 
-      const created: any = await ChatConversationModel.create({
+      const createdRaw: any = await ChatConversationModel.create({
         data: {
           organization: workspace.org.id,
           branch: workspace.branch.id,
@@ -80,6 +80,7 @@ function NewConversationDrawerContent({
           lastMessageAt: now,
         },
       });
+      const created = Array.isArray(createdRaw) ? createdRaw[0] : createdRaw;
       const convId = Number(created?.id ?? 0);
       if (convId > 0) {
         if (isCall) {

@@ -2255,6 +2255,14 @@
         "call"
       ]
     },
+    "sourceId": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": false,
+      "length": 120
+    },
     "sourceLabel": {
       "kind": "string",
       "nullable": true,
@@ -2263,6 +2271,14 @@
       "hasDefault": false,
       "length": 120
     },
+    "sourceAvatar": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 1000
+    },
     "contactName": {
       "kind": "string",
       "nullable": false,
@@ -2270,6 +2286,14 @@
       "indexed": false,
       "hasDefault": false,
       "length": 160
+    },
+    "contactAvatar": {
+      "kind": "string",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false,
+      "length": 1000
     },
     "contactHandle": {
       "kind": "string",

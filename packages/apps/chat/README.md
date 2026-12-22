@@ -21,6 +21,11 @@ All drawers are pure-content global drawers registered via `chatDrawers`:
 - Broadcasts & listens to `chat:message_new` and `chat:conversation_updated` on send, AI toggle, status change, call log, create, and delete.
 - Shows live connection status dot in the inbox header.
 
+## Server Integration Listeners (`@xanos/chat/server`)
+- Subscribes to `@xanos/facebook/events` (`Facebook.on("message", ...)`) using one-way dependency (**App → Integration**).
+- Incoming webhook messages are saved to `chat_conversations` & `chat_messages`, then pushed live to connected org browsers via `SocketServer.emitToOrg(...)`.
+- Imported once in root `server.ts` (`import "@xanos/chat/server";`).
+
 ## Routes
 - `/:org/:branch/chat` — 3-column Unified Inbox (conversations, message/call timeline, AI On/Off handoff, contact info & quick actions)
 - `/:org/:branch/chat/calls` — Unified Call Logs & KPI summary

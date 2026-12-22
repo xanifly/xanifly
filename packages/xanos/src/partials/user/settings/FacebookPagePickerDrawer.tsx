@@ -26,6 +26,7 @@ type OAuthFacebookPage = {
   category: string;
   pictureUrl: string | null;
   alreadyConnected: boolean;
+  connectedInOtherOrg?: boolean;
 };
 
 type PageDraft = {
@@ -80,11 +81,17 @@ export function FacebookPagePickerDrawer({
       .then((list) => {
         if (cancelled) return;
         setPages(list);
-        const anyNew = list.some((p) => !p.alreadyConnected);
+        const anyNew = list.some(
+          (p) => !p.alreadyConnected && !p.connectedInOtherOrg,
+        );
         const initial: Record<string, PageDraft> = {};
         for (const page of list) {
           initial[page.id] = {
-            selected: anyNew ? !page.alreadyConnected : true,
+            selected: page.connectedInOtherOrg
+              ? false
+              : anyNew
+                ? !page.alreadyConnected
+                : true,
             label: page.name,
             branchId: defaultBranchId || "all",
           };
@@ -225,17 +232,22 @@ export function FacebookPagePickerDrawer({
                   label: page.name,
                   branchId: defaultBranchId || "all",
                 };
+                const blockedByOtherOrg = Boolean(page.connectedInOtherOrg);
 
                 return (
                   <div
                     key={page.id}
-                    className="flex flex-col gap-3 rounded-lg border p-3.5"
+                    className={`flex flex-col gap-3 rounded-lg border p-3.5 ${
+                      blockedByOtherOrg ? "bg-muted/30 opacity-75" : ""
+                    }`}
                   >
                     <div className="flex items-start gap-3">
                       <Checkbox
                         id={`fb-page-${page.id}`}
-                        checked={draft.selected}
+                        checked={blockedByOtherOrg ? false : draft.selected}
+                        disabled={blockedByOtherOrg}
                         onCheckedChange={(checked) =>
+                          !blockedByOtherOrg &&
                           updateDraft(page.id, { selected: Boolean(checked) })
                         }
                         className="mt-1"
@@ -252,22 +264,37 @@ export function FacebookPagePickerDrawer({
 
                       <label
                         htmlFor={`fb-page-${page.id}`}
-                        className="flex min-w-0 flex-1 cursor-pointer flex-col gap-0.5"
+                        className={`flex min-w-0 flex-1 flex-col gap-0.5 ${
+                          blockedByOtherOrg ? "cursor-not-allowed" : "cursor-pointer"
+                        }`}
                       >
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="truncate text-sm font-medium">
                             {page.name}
                           </span>
-                          {page.alreadyConnected && (
-                            <Badge variant="secondary" className="text-[11px]">
-                              Connected
+                          {blockedByOtherOrg ? (
+                            <Badge variant="destructive" className="text-[11px]">
+                              Connected in another org
                             </Badge>
+                          ) : (
+                            page.alreadyConnected && (
+                              <Badge variant="secondary" className="text-[11px]">
+                                Connected
+                              </Badge>
+                            )
                           )}
                         </div>
                         <span className="text-xs text-muted-foreground">
                           {page.category} ·{" "}
                           <span className="font-mono">{page.id}</span>
                         </span>
+                        {blockedByOtherOrg && (
+                          <span className="pt-0.5 text-[11px] text-destructive">
+                            This page is already connected to another
+                            organization. Disconnect it there first to connect
+                            it here.
+                          </span>
+                        )}
                       </label>
                     </div>
 

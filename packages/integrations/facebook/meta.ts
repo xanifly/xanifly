@@ -420,3 +420,154 @@ export async function downloadFacebookPageLogoFile(
     return undefined;
   }
 }
+
+export async function sendFacebookGraphMessage(params: {
+  pageId: string;
+  accessToken: string;
+  recipientId: string;
+  text: string;
+}): Promise<{ ok: true; messageId?: string } | { ok: false; error: string }> {
+  const { pageId, accessToken, recipientId, text } = params;
+  if (!accessToken || !recipientId || !text.trim()) {
+    return { ok: false, error: "Missing accessToken, recipientId, or text." };
+  }
+
+  try {
+    const url = `https://graph.facebook.com/${GRAPH_VERSION}/${encodeURIComponent(pageId || "me")}/messages`;
+    const res = await fetch(url, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${accessToken}`,
+      },
+      body: JSON.stringify({
+        messaging_type: "RESPONSE",
+        recipient: { id: recipientId },
+        message: { text: text.trim() },
+      }),
+      signal: AbortSignal.timeout(10_000),
+    });
+
+    const data = (await res.json().catch(() => ({}))) as {
+      message_id?: string;
+      error?: { message?: string };
+    };
+
+    if (!res.ok) {
+      return {
+        ok: false,
+        error: data?.error?.message || `Facebook API error (${res.status})`,
+      };
+    }
+
+    return { ok: true, messageId: data.message_id };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "Failed to call Facebook API",
+    };
+  }
+}
+
+export async function fetchFacebookUserProfile(params: {
+  senderId: string;
+  accessToken: string;
+}): Promise<
+  | { ok: true; name: string | null; firstName: string | null; lastName: string | null; avatarUrl: string | null }
+  | { ok: false; error: string }
+> {
+  const { senderId, accessToken } = params;
+  if (!senderId || !accessToken) {
+    return { ok: false, error: "Missing senderId or accessToken." };
+  }
+  try {
+    const url = new URL(
+      `https://graph.facebook.com/${GRAPH_VERSION}/${encodeURIComponent(senderId)}`,
+    );
+    url.searchParams.set("fields", "first_name,last_name,name,profile_pic");
+    url.searchParams.set("access_token", accessToken);
+
+    const res = await fetch(url.toString(), {
+      signal: AbortSignal.timeout(6_000),
+    });
+    const data = (await res.json().catch(() => ({}))) as {
+      name?: string;
+      first_name?: string;
+      last_name?: string;
+      profile_pic?: string;
+      error?: { message?: string };
+    };
+    if (!res.ok || data?.error) {
+      return {
+        ok: false,
+        error: data?.error?.message || `Facebook API error (${res.status})`,
+      };
+    }
+
+    const firstName = data.first_name?.trim() || null;
+    const lastName = data.last_name?.trim() || null;
+    const fullName =
+      data.name?.trim() ||
+      [firstName, lastName].filter(Boolean).join(" ").trim() ||
+      null;
+    const avatarUrl = data.profile_pic?.trim() || null;
+
+    return {
+      ok: true,
+      name: fullName,
+      firstName,
+      lastName,
+      avatarUrl,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      error:
+        err instanceof Error
+          ? err.message
+          : "Failed to fetch Facebook user profile",
+    };
+  }
+}
+
+export async function sendFacebookSenderAction(params: {
+  pageId: string;
+  accessToken: string;
+  recipientId: string;
+  action: "typing_on" | "typing_off" | "mark_seen";
+}): Promise<{ ok: true } | { ok: false; error: string }> {
+  const { pageId, accessToken, recipientId, action } = params;
+  if (!accessToken || !recipientId) {
+    return { ok: false, error: "Missing accessToken or recipientId." };
+  }
+  try {
+    const url = `https://graph.facebook.com/${GRAPH_VERSION}/${encodeURIComponent(pageId || "me")}/messages`;
+    const res = await fetch(url, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${accessToken}`,
+      },
+      body: JSON.stringify({
+        recipient: { id: recipientId },
+        sender_action: action,
+      }),
+      signal: AbortSignal.timeout(8_000),
+    });
+    if (!res.ok) {
+      const data = (await res.json().catch(() => ({}))) as {
+        error?: { message?: string };
+      };
+      return {
+        ok: false,
+        error: data?.error?.message || `Facebook API error (${res.status})`,
+      };
+    }
+    return { ok: true };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "Failed to send sender action",
+    };
+  }
+}

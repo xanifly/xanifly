@@ -1,0 +1,156 @@
+import { OrganizationIntegrationModel } from "xanos";
+import { createEventBus } from "xanos/server";
+import {
+  fetchFacebookUserProfile,
+  sendFacebookGraphMessage,
+  sendFacebookSenderAction,
+} from "./meta";
+
+export interface FacebookMessageEvent {
+  orgId: number;
+  branchId: number | null;
+  integrationId: number;
+  pageId: string;
+  pageName?: string | null;
+  pageLogo?: string | null;
+  senderId: string;
+  recipientId: string;
+  text: string;
+  timestamp: number;
+  raw: Record<string, any>;
+}
+
+export interface FacebookChangeEvent {
+  orgId: number;
+  branchId: number | null;
+  integrationId: number;
+  pageId: string;
+  field: string;
+  value: unknown;
+  raw: Record<string, any>;
+}
+
+export interface FacebookEvents {
+  message: FacebookMessageEvent;
+  change: FacebookChangeEvent;
+}
+
+/**
+ * One-way typed event bus for the Facebook Page integration.
+ *
+ * Apps import this bus and subscribe to only the events they care about:
+ *   import { Facebook } from "@xanos/facebook/events";
+ *   Facebook.on("message", async (msg) => { ... });
+ */
+export const Facebook = createEventBus<FacebookEvents>("facebook");
+
+async function resolveFacebookPageCredentials(
+  orgId: number,
+  pageId?: string | null,
+): Promise<
+  | { ok: true; pageId: string; accessToken: string }
+  | { ok: false; error: string }
+> {
+  const cleanPageId = pageId ? String(pageId).trim() : "";
+  const where: Record<string, any> = {
+    organization: orgId,
+    integration: "facebook",
+    status: "active",
+  };
+  if (cleanPageId) where.identifier = cleanPageId;
+
+  const conn: any = await OrganizationIntegrationModel.findOne({ where });
+  if (!conn) {
+    return {
+      ok: false,
+      error: "No active Facebook Page connection found for this organization.",
+    };
+  }
+
+  let parsedConfig: Record<string, any> = {};
+  if (typeof conn.config === "string" && conn.config.trim()) {
+    try {
+      parsedConfig = JSON.parse(conn.config) as Record<string, any>;
+    } catch {
+      parsedConfig = {};
+    }
+  } else if (conn.config && typeof conn.config === "object") {
+    parsedConfig = conn.config as Record<string, any>;
+  }
+
+  const accessToken = String(
+    parsedConfig.accessToken ?? parsedConfig.secret ?? "",
+  ).trim();
+  const resolvedPageId = String(conn.identifier ?? cleanPageId ?? "me").trim();
+
+  if (!accessToken) {
+    return {
+      ok: false,
+      error: "Facebook Page access token is missing. Please reconnect the page.",
+    };
+  }
+
+  return { ok: true, pageId: resolvedPageId, accessToken };
+}
+
+/**
+ * Outbound helper: sends a Messenger reply using the org's connected Facebook Page token.
+ */
+export async function sendFacebookMessage(params: {
+  orgId: number;
+  pageId?: string | null;
+  recipientId: string;
+  text: string;
+}): Promise<{ ok: true; messageId?: string } | { ok: false; error: string }> {
+  const creds = await resolveFacebookPageCredentials(params.orgId, params.pageId);
+  if (!creds.ok) return creds;
+
+  return sendFacebookGraphMessage({
+    pageId: creds.pageId,
+    accessToken: creds.accessToken,
+    recipientId: params.recipientId,
+    text: params.text,
+  });
+}
+
+/**
+ * Outbound helper: sends typing indicator or read receipt (`typing_on`, `typing_off`, `mark_seen`)
+ * from the org's connected Facebook Page to the customer in Messenger.
+ */
+export async function sendFacebookTyping(params: {
+  orgId: number;
+  pageId?: string | null;
+  recipientId: string;
+  action: "typing_on" | "typing_off" | "mark_seen";
+}): Promise<{ ok: true } | { ok: false; error: string }> {
+  const creds = await resolveFacebookPageCredentials(params.orgId, params.pageId);
+  if (!creds.ok) return creds;
+
+  return sendFacebookSenderAction({
+    pageId: creds.pageId,
+    accessToken: creds.accessToken,
+    recipientId: params.recipientId,
+    action: params.action,
+  });
+}
+
+/**
+ * Fetches a Messenger customer's real display name & profile picture
+ * using the org's connected Facebook Page access token.
+ */
+export async function getFacebookUserProfile(params: {
+  orgId: number;
+  pageId?: string | null;
+  senderId: string;
+}): Promise<
+  | { ok: true; name: string | null; firstName: string | null; lastName: string | null; avatarUrl: string | null }
+  | { ok: false; error: string }
+> {
+  const creds = await resolveFacebookPageCredentials(params.orgId, params.pageId);
+  if (!creds.ok) return creds;
+
+  return fetchFacebookUserProfile({
+    senderId: params.senderId,
+    accessToken: creds.accessToken,
+  });
+}

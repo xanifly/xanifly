@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
-import { OrganizationIntegrationModel } from "xanos";
+import { OrganizationIntegrationModel, extractRelationId } from "xanos";
+import { Facebook } from "./events";
 import { getMetaAppConfig } from "./meta";
 
 function verifyMetaSignature(
@@ -89,10 +90,76 @@ export async function handleMetaWebhookRequest(
         },
       });
 
-      if (matched) {
-        console.info(
-          `[meta-webhook] page=${pageId} orgIntegration=${matched.id} messaging=${entry.messaging?.length ?? 0} changes=${entry.changes?.length ?? 0}`,
-        );
+      if (!matched) continue;
+
+      const orgId = extractRelationId(matched.organization);
+      const rawBranchId = extractRelationId(matched.branch);
+      const branchId = rawBranchId > 0 ? rawBranchId : null;
+      const integrationId = Number(matched.id);
+
+      let parsedConfig: Record<string, any> = {};
+      if (typeof matched.config === "string" && matched.config.trim()) {
+        try {
+          parsedConfig = JSON.parse(matched.config) as Record<string, any>;
+        } catch {
+          parsedConfig = {};
+        }
+      } else if (matched.config && typeof matched.config === "object") {
+        parsedConfig = matched.config as Record<string, any>;
+      }
+
+      const pageName =
+        (typeof matched.label === "string" && matched.label.trim()) ||
+        (typeof parsedConfig.pageName === "string" &&
+          parsedConfig.pageName.trim()) ||
+        null;
+      const pageLogo =
+        (typeof matched.logo === "string" && matched.logo.trim()) ||
+        (typeof parsedConfig.pictureUrl === "string" &&
+          parsedConfig.pictureUrl.trim()) ||
+        null;
+
+      console.info(
+        `[meta-webhook] page=${pageId} org=${orgId} orgIntegration=${integrationId} messaging=${entry.messaging?.length ?? 0} changes=${entry.changes?.length ?? 0}`,
+      );
+
+      if (Array.isArray(entry.messaging)) {
+        for (const item of entry.messaging) {
+          const m = item as Record<string, any>;
+          const senderId = m?.sender?.id ? String(m.sender.id) : "";
+          const recipientId = m?.recipient?.id ? String(m.recipient.id) : pageId;
+          const text = typeof m?.message?.text === "string" ? m.message.text : "";
+          if (!senderId || !text) continue;
+
+          await Facebook.emit("message", {
+            orgId,
+            branchId,
+            integrationId,
+            pageId,
+            pageName,
+            pageLogo,
+            senderId,
+            recipientId,
+            text,
+            timestamp: Number(m?.timestamp ?? entry.time ?? Date.now()),
+            raw: m,
+          });
+        }
+      }
+
+      if (Array.isArray(entry.changes)) {
+        for (const item of entry.changes) {
+          const ch = item as Record<string, any>;
+          await Facebook.emit("change", {
+            orgId,
+            branchId,
+            integrationId,
+            pageId,
+            field: String(ch?.field ?? ""),
+            value: ch?.value ?? null,
+            raw: ch,
+          });
+        }
       }
     }
   }

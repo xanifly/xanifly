@@ -1,4 +1,4 @@
-import { Package } from "lucide-react";
+import { Package, Plus, Printer } from "lucide-react";
 import type { AppConfig } from "xanos";
 import { ProductsDocs } from "./docs";
 import { productDrawers } from "./drawers";
@@ -33,6 +33,20 @@ const config: AppConfig = {
   },
   permissions: productsPermission,
   drawers: productDrawers,
+  contextMenu: [
+    {
+      label: "New Product",
+      icon: Plus,
+      drawer: "products:create",
+      permission: "create",
+    },
+    {
+      label: "Barcode Labels",
+      icon: Printer,
+      href: "/labels",
+      permission: "view",
+    },
+  ],
 };
 
 export default config;

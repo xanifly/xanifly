@@ -7,6 +7,7 @@ import AuthTokenSchema from "./schemas/auth/AuthTokenSchema";
 import UserSessionSchema from "./schemas/auth/UserSessionSchema";
 import OrganizationSchema from "./schemas/organization/OrganizationSchema";
 import OrganizationAppSchema from "./schemas/organization/OrganizationAppSchema";
+import OrganizationSolutionSchema from "./schemas/organization/OrganizationSolutionSchema";
 import BranchSchema from "./schemas/organization/BranchSchema";
 import OrganizationIntegrationSchema from "./schemas/organization/OrganizationIntegrationSchema";
 import UserOrganizationSchema from "./schemas/organization/UserOrganizationSchema";
@@ -34,6 +35,7 @@ export const AuthTokenModel = db.model(AuthTokenSchema);
 export const UserSessionModel = db.model(UserSessionSchema);
 export const OrganizationModel = db.model(OrganizationSchema);
 export const OrganizationAppModel = db.model(OrganizationAppSchema);
+export const OrganizationSolutionModel = db.model(OrganizationSolutionSchema);
 export const BranchModel = db.model(BranchSchema);
 export const OrganizationIntegrationModel = db.model(
   OrganizationIntegrationSchema,

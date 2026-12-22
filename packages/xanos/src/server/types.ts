@@ -20,6 +20,13 @@ export type XanosUploadsOption =
       enabled?: boolean;
     };
 
+export type XanosSocketOption =
+  | false
+  | {
+      path?: string;
+      enabled?: boolean;
+    };
+
 export type XanosRoutesOption =
   | ((app: Express) => void | Promise<void>)
   | {
@@ -45,6 +52,8 @@ export interface XanosServeOptions {
   xansql?: XanosXansqlOption;
   /** Configure `/uploads/:filename` static resolution, or `false` to disable. */
   uploads?: XanosUploadsOption;
+  /** Configure the generic WebSocket relay hub (`/ws`), or `false` to disable. */
+  socket?: XanosSocketOption;
   /** Custom Express routes / hooks and Xanix routing overrides. */
   routes?: XanosRoutesOption;
   /** Shortcut for Xanix `resolveApp` handler. */

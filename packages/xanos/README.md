@@ -191,6 +191,75 @@ Confirm.isOpen();
 
 ---
 
+### `Socket` (Generic WebSocket Relay)
+
+Global WebSocket client exported from **`xanos`** (backed by `<SocketHost />` mounted once in user/admin layouts and `mountSocketServer` attached to the HTTP server on `/ws`).
+
+Apps do **not** need to pass `orgId` manually — `<SocketHost />` keeps the active `userId`, `orgId`, and `isAdmin` context synced automatically, and the server namespaces and verifies every room (`org:<orgId>:<room>` or `admin:<room>`).
+
+```tsx
+import { Socket } from "xanos";
+
+// Join a room (auto-scoped to active orgId, or admin scope in admin layout)
+Socket.join("chat:conv:42");
+
+// Emit a generic event into a room
+Socket.emit("chat:conv:42", "chat:message_new", { text: "Hello!" });
+
+// Listen for events (returns an unsubscribe callback)
+const unsub = Socket.on("chat:message_new", (data, meta) => {
+  console.log(meta.rawRoom, data);
+});
+
+// Leave room & clean up
+unsub();
+Socket.leave("chat:conv:42");
+```
+
+#### Admin Usage
+
+Admins default to `admin:<room>` inside the admin layout, and can optionally target any org room:
+
+```tsx
+Socket.join("system:alerts"); // internally -> admin:system:alerts
+Socket.join("chat:conv:42", { orgId: 5 }); // internally -> org:5:chat:conv:42
+Socket.emit("chat:conv:42", "chat:message_new", payload, { orgId: 5 });
+```
+
+#### Client Methods
+
+| Method | Signature | Description |
+| --- | --- | --- |
+| `Socket.join` | `(room: string, options?: SocketTargetOptions) => void` | Joins a room (remembered and auto re-joined after reconnect). |
+| `Socket.leave` | `(room: string, options?: SocketTargetOptions) => void` | Leaves a previously joined room. |
+| `Socket.emit` | `(room: string, event: string, data?: unknown, options?: SocketEmitOptions) => void` | Relays an event to all sockets in that room (`includeSelf` defaults to `false`). |
+| `Socket.on` | `<T>(event: string, handler: (data: T, meta: SocketEventMeta) => void) => () => void` | Subscribes to an event (or `"*"` for all events). Returns unsubscribe fn. |
+| `Socket.off` | `<T>(event: string, handler: SocketHandler<T>) => void` | Unsubscribes a handler. |
+| `Socket.status` | `() => "connected" \| "connecting" \| "offline"` | Returns the current connection state. |
+| `Socket.onStatusChange` | `(cb: (status: SocketStatus) => void) => () => void` | Subscribes to connection state changes. |
+
+#### Server API (`xanos/server`)
+
+`serve()` automatically mounts the WebSocket relay hub on `/ws` (configurable via `serve({ socket: { path: "/ws" } })` or disabled with `socket: false`). From webhooks, cron jobs, or API handlers:
+
+```ts
+import { SocketServer } from "xanos/server";
+
+SocketServer.emitToOrg(orgId, "chat:inbox", "chat:conversation_updated", { conversationId: 42 });
+SocketServer.emitToAdmin("system:alerts", "alerts:new", payload);
+SocketServer.emitToScopedRoom("org:1:orders", "orders:created", order);
+SocketServer.getRoomSize("org:1:chat:inbox");
+```
+
+#### Wire Protocol (Client → Server)
+
+- `{ action: "auth", userId, orgId, isAdmin }` — verified server-side against `UserModel`, `OrganizationModel`, and `UserOrganizationModel` (60s cache)
+- `{ action: "join" | "leave", room, orgId?, scope? }`
+- `{ action: "emit", room, event, data?, orgId?, scope?, includeSelf? }`
+- `{ action: "ping" }` → `{ event: "pong" }`
+
+---
+
 ## Auth (`xanos` / `xanos/auth`)
 
 - **`Auth`** — session controller (`Auth.data()`, etc.)
@@ -294,6 +363,6 @@ Layout & Brand:
 - `SectionSidebarLayout` (and `SectionPageHeader`, types `SectionSidebarGroup`, `SectionSidebarItem`, `SectionSidebarLayoutProps`)
 
 UI Primitives:
-- `alert`, `avatar`, `badge`, `button`, `card`, `card-sparkline`, `chart`, `checkbox`, `data-table`, `dialog`, `dropdown-menu`, `empty`, `input`, `label`, `popover`, `scroll-area`, `select`, `separator`, `sheet`, `skeleton`, `switch`, `table`, `tabs`, `textarea`, `toast`, `tooltip`
+- `alert`, `avatar`, `badge`, `button`, `calendar`, `card`, `card-sparkline`, `chart`, `checkbox`, `data-table`, `dialog`, `dropdown-menu`, `empty`, `input`, `label`, `popover`, `scroll-area`, `select`, `separator`, `sheet`, `skeleton`, `switch`, `table`, `tabs`, `textarea`, `toast`, `tooltip`
 
-> Note: `Drawer`, `DrawerHost`, `Confirm`, and `ConfirmHost` are intentionally exported from **`xanos`** (not `xanos/ui`).
+> Note: `Drawer`, `DrawerHost`, `Confirm`, `ConfirmHost`, `Socket`, and `SocketHost` are intentionally exported from **`xanos`** (not `xanos/ui`).

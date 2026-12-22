@@ -4,7 +4,9 @@ import {
   Bot,
   Building2,
   GitBranch,
+  Layers,
   LayoutGrid,
+  PanelLeft,
   Plug,
   Users,
 } from "lucide-react";
@@ -81,11 +83,29 @@ export default function OrganizationSettingsLayout({
           exact: false,
           ownerOnly: true,
         },
+        {
+          label: "Dock",
+          title: "Dock Settings",
+          description: "Customize dock apps, order & appearance",
+          href: `${baseHref}/dock`,
+          icon: PanelLeft,
+          exact: false,
+          ownerOnly: false,
+        },
       ],
     },
     {
       label: "Integrations",
       items: [
+        {
+          label: "Solutions",
+          title: "Solutions",
+          description: "Install or remove bundled business solutions",
+          href: `${baseHref}/solutions`,
+          icon: Layers,
+          exact: false,
+          ownerOnly: true,
+        },
         {
           label: "Apps",
           title: "Installed Apps",

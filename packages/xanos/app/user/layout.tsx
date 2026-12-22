@@ -1,6 +1,6 @@
 import { Suspense, lazy, useState, type ReactNode } from "react";
 import { Wallet } from "lucide-react";
-import { navigate, pathname } from "xanix";
+import { cookies, navigate, pathname } from "xanix";
 import { useSync } from "xansync";
 import { cn } from "cn";
 import "@/styles/globals.css";
@@ -21,7 +21,9 @@ import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Toaster } from "@/components/ui/toast";
 import { ConfirmHost } from "@/components/layout/ConfirmHost";
+import { ContextMenuHost } from "@/components/layout/ContextMenuHost";
 import { DrawerHost } from "@/components/layout/DrawerHost";
+import { SocketHost } from "@/socket/SocketHost";
 import { Auth } from "@/auth/session";
 import {
   useWorkspace,
@@ -203,24 +205,61 @@ export default function UserLayout({
             showDock ? "pb-16 md:pb-0" : "",
           )}
         >
-          {inBranch && workspaceLoading && !branchWorkspace && (
-            <aside className="hidden md:flex h-full w-[50px] shrink-0 flex-col items-center justify-between border-r bg-card py-2.5">
-              <div className="flex flex-col items-center gap-2">
-                {[0, 1, 2, 3].map((idx) => (
-                  <Skeleton key={idx} className="size-8 rounded-md" />
-                ))}
-              </div>
-              <div className="flex flex-col items-center gap-2">
-                <Skeleton className="size-8 rounded-md" />
-                <Skeleton className="size-8 rounded-full" />
-              </div>
-            </aside>
-          )}
+          {inBranch && workspaceLoading && !branchWorkspace && (() => {
+            const isSidebarHint =
+              cookies().get("xanos_dock_mode") === "sidebar";
+            return isSidebarHint ? (
+              <aside className="hidden md:flex h-full w-56 shrink-0 flex-col justify-between border-r bg-card px-2.5 py-2.5">
+                <div className="flex flex-col gap-1.5">
+                  {[0, 1, 2, 3, 4, 5].map((idx) => (
+                    <div
+                      key={idx}
+                      className="flex h-9 items-center gap-2.5 rounded-lg px-2.5"
+                    >
+                      <Skeleton className="size-5 shrink-0 rounded-md" />
+                      <Skeleton className="h-3.5 w-24 rounded" />
+                    </div>
+                  ))}
+                </div>
+                <div className="flex flex-col gap-2 border-t pt-2.5">
+                  <div className="flex h-9 items-center gap-2.5 px-2.5">
+                    <Skeleton className="size-5 shrink-0 rounded-md" />
+                    <Skeleton className="h-3.5 w-16 rounded" />
+                  </div>
+                  <div className="flex items-center gap-2.5 px-2">
+                    <Skeleton className="size-8 shrink-0 rounded-full" />
+                    <Skeleton className="h-3.5 w-28 rounded" />
+                  </div>
+                </div>
+              </aside>
+            ) : (
+              <aside className="hidden md:flex h-full w-[50px] shrink-0 flex-col items-center justify-between border-r bg-card py-2.5">
+                <div className="flex flex-col items-center gap-2">
+                  {[0, 1, 2, 3].map((idx) => (
+                    <Skeleton key={idx} className="size-8 rounded-md" />
+                  ))}
+                </div>
+                <div className="flex flex-col items-center gap-2">
+                  <Skeleton className="size-8 rounded-md" />
+                  <Skeleton className="size-8 rounded-full" />
+                </div>
+              </aside>
+            );
+          })()}
 
           {showDock && branchWorkspace && (
             <Suspense
               fallback={
-                <aside className="hidden md:flex h-full w-[50px] shrink-0 border-r bg-card" />
+                <aside
+                  className={cn(
+                    "hidden md:flex h-full shrink-0 border-r bg-card",
+                    branchWorkspace.preferences?.dock?.[
+                      String(branchWorkspace.org.id)
+                    ]?.displayMode === "sidebar"
+                      ? "w-56"
+                      : "w-[50px]",
+                  )}
+                />
               }
             >
               <BranchDock
@@ -312,6 +351,8 @@ export default function UserLayout({
         isOwner={branchWorkspace?.org.isOwner}
       />
       <ConfirmHost />
+      <ContextMenuHost branchWorkspace={branchWorkspace} />
+      <SocketHost />
     </Toaster>
   );
 }

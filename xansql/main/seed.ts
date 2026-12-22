@@ -9,10 +9,7 @@ import db, {
   WalletModel,
   WalletTransactionModel,
 } from "./index";
-import {
-  DEFAULT_BUSINESS_TYPE,
-  getRequiredAppIdsForBusinessType,
-} from "../../packages/xanos/src/config/businessApps";
+import { getRequiredAppsForSolutions } from "../../packages/xanos/src/config/solutions";
 
 async function ensureUser({
   name,
@@ -133,7 +130,7 @@ async function seed() {
       data: {
         oid: "demostore0000001",
         name: "Xanifly Demo Store",
-        businessType: DEFAULT_BUSINESS_TYPE,
+        businessType: "ecommerce_omnichannel",
         email: "store@xanifly.local",
         currency: "USD",
         timezone: "Asia/Dhaka",
@@ -167,7 +164,7 @@ async function seed() {
       },
     });
 
-    const requiredApps = getRequiredAppIdsForBusinessType(DEFAULT_BUSINESS_TYPE);
+    const requiredApps = getRequiredAppsForSolutions(["ecommerce_omnichannel"]);
     for (const appId of requiredApps) {
       await OrganizationAppModel.create({
         data: {

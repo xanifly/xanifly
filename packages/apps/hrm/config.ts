@@ -1,4 +1,4 @@
-import { UserCheck } from "lucide-react";
+import { CalendarCheck, Plus, UserCheck, Users } from "lucide-react";
 import type { AppConfig } from "xanos";
 import { HrmDocs } from "./docs";
 import { hrmDrawers } from "./drawers";
@@ -39,6 +39,26 @@ const config: AppConfig = {
   },
   permissions: hrmPermission,
   drawers: hrmDrawers,
+  contextMenu: [
+    {
+      label: "Add Employee",
+      icon: Plus,
+      drawer: "hrm:employee",
+      permission: "manage",
+    },
+    {
+      label: "Employees",
+      icon: Users,
+      href: "/employees",
+      permission: "view",
+    },
+    {
+      label: "Mark Attendance",
+      icon: CalendarCheck,
+      href: "/attendance",
+      permission: "view",
+    },
+  ],
 };
 
 export default config;

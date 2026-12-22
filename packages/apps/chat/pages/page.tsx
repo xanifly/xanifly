@@ -21,7 +21,7 @@ import {
   Zap,
 } from "lucide-react";
 import { useSync } from "xansync";
-import { Auth, Confirm, Drawer } from "xanos";
+import { Auth, Confirm, Drawer, Socket, type SocketStatus } from "xanos";
 import { useUserBranchWorkspace } from "xanos/hooks";
 import {
   Badge,
@@ -89,6 +89,7 @@ export default function ChatInboxPage() {
   const [sending, setSending] = useState(false);
   const [quickOpen, setQuickOpen] = useState(false);
   const [notesDraft, setNotesDraft] = useState("");
+  const [rtStatus, setRtStatus] = useState<SocketStatus>(() => Socket.status());
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
 
   const convState = useSync(async () => {
@@ -164,6 +165,41 @@ export default function ChatInboxPage() {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages.length, selectedId]);
 
+  // Subscribe to org-scoped Socket events (orgId handled internally by xanos)
+  useEffect(() => {
+    const unsubStatus = Socket.onStatusChange(setRtStatus);
+    Socket.join("chat:inbox");
+
+    const unsubConv = Socket.on("chat:conversation_updated", () => {
+      void convState.reload();
+    });
+    const unsubMsg = Socket.on<{ conversationId?: number }>(
+      "chat:message_new",
+      (payload) => {
+        void convState.reload();
+        if (payload?.conversationId && payload.conversationId === selectedId) {
+          void msgState.reload();
+        }
+      },
+    );
+
+    return () => {
+      unsubStatus();
+      unsubConv();
+      unsubMsg();
+      Socket.leave("chat:inbox");
+    };
+  }, [selectedId]);
+
+  useEffect(() => {
+    if (!selectedId) return;
+    const room = `chat:conv:${selectedId}`;
+    Socket.join(room);
+    return () => {
+      Socket.leave(room);
+    };
+  }, [selectedId]);
+
   const handleSelectConv = async (conv: any) => {
     const id = Number(conv.id);
     setSelectedId(id);
@@ -217,6 +253,12 @@ export default function ChatInboxPage() {
         },
       });
       await Promise.all([msgState.reload(), convState.reload()]);
+      Socket.emit(`chat:conv:${convId}`, "chat:message_new", {
+        conversationId: convId,
+      });
+      Socket.emit("chat:inbox", "chat:conversation_updated", {
+        conversationId: convId,
+      });
     } catch {
       setComposer(body);
       toast.add({ title: "Failed to send message.", type: "error" });
@@ -238,6 +280,9 @@ export default function ChatInboxPage() {
       type: "success",
     });
     await convState.reload();
+    Socket.emit("chat:inbox", "chat:conversation_updated", {
+      conversationId: Number(activeConv.id),
+    });
   };
 
   const handleStatusChange = async (status: ConversationStatus) => {
@@ -248,6 +293,9 @@ export default function ChatInboxPage() {
     });
     toast.add({ title: `Marked as ${status}.`, type: "success" });
     await convState.reload();
+    Socket.emit("chat:inbox", "chat:conversation_updated", {
+      conversationId: Number(activeConv.id),
+    });
   };
 
   const handleSaveNotes = async () => {
@@ -273,6 +321,9 @@ export default function ChatInboxPage() {
         toast.add({ title: "Conversation deleted.", type: "success" });
         setSelectedId(null);
         await convState.reload();
+        Socket.emit("chat:inbox", "chat:conversation_updated", {
+          conversationId: id,
+        });
       },
     });
   };
@@ -285,6 +336,9 @@ export default function ChatInboxPage() {
         onSuccess: async (res: any) => {
           await convState.reload();
           if (res?.conversationId) setSelectedId(Number(res.conversationId));
+          Socket.emit("chat:inbox", "chat:conversation_updated", {
+            conversationId: res?.conversationId ?? null,
+          });
         },
       },
     );
@@ -292,10 +346,11 @@ export default function ChatInboxPage() {
 
   const openCallAction = () => {
     if (!activeConv) return;
+    const convId = Number(activeConv.id);
     Drawer.open(
       "chat:log_call",
       {
-        conversationId: Number(activeConv.id),
+        conversationId: convId,
         contactName: String(activeConv.contactName ?? "Contact"),
         channel: activeConv.channel as ConversationChannel,
         phone: activeConv.contactPhone ?? null,
@@ -303,6 +358,9 @@ export default function ChatInboxPage() {
       {
         onSuccess: async () => {
           await Promise.all([msgState.reload(), convState.reload()]);
+          Socket.emit(`chat:conv:${convId}`, "chat:message_new", {
+            conversationId: convId,
+          });
         },
       },
     );
@@ -324,6 +382,16 @@ export default function ChatInboxPage() {
         }`}
       >
         <div className="flex h-14 shrink-0 items-center justify-between gap-2 border-b px-3">
+          <span
+            className={`size-2 shrink-0 rounded-full ${
+              rtStatus === "connected"
+                ? "bg-emerald-500"
+                : rtStatus === "connecting"
+                  ? "animate-pulse bg-amber-500"
+                  : "bg-muted-foreground/40"
+            }`}
+            title={`Socket: ${rtStatus}`}
+          />
           <div className="relative flex-1">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
             <Input

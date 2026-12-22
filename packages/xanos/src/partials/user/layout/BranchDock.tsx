@@ -1,11 +1,21 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
+  Check,
   ChevronRight,
+  ChevronsUpDown,
   LayoutDashboard,
   LayoutGrid,
   Settings,
 } from "lucide-react";
+import {
+  GridLayout,
+  verticalCompactor,
+  type Layout,
+  type LayoutItem,
+} from "react-grid-layout";
+import "react-grid-layout/css/styles.css";
 import { navigate, pathname } from "xanix";
+import { useSync } from "xansync";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -16,16 +26,29 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
+import { toast } from "@/components/ui/toast";
 import {
   Tooltip,
   TooltipContent,
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { UserProfileModel } from "xanos/db";
 import type { BranchWorkspaceData } from "@/hooks";
 import { getRegisteredApps, sortOrgApps } from "@/lib/appRegistry";
 import { createPermissionChecker } from "@/lib/permissions";
 import { UserOrgSwitcher } from "@/partials/user/layout/UserOrgSwitcher";
+import { subscribeDockAction } from "@/partials/user/layout/dockEvents";
+
+type DockPreferences = {
+  order: string[];
+  hidden: string[];
+  dividersAfter: string[];
+  sectionLabels: Record<string, string>;
+  showTooltips: boolean;
+  iconSize: "compact" | "default" | "large";
+  displayMode: "dock" | "sidebar";
+};
 
 function dockButtonClass(active: boolean, extra?: string) {
   return cn(
@@ -35,6 +58,53 @@ function dockButtonClass(active: boolean, extra?: string) {
       : "text-foreground/55 hover:text-foreground",
     extra,
   );
+}
+
+function parsePreferencesObject(rawPreferences: unknown): Record<string, any> {
+  if (typeof rawPreferences === "string" && rawPreferences.trim()) {
+    try {
+      return JSON.parse(rawPreferences) as Record<string, any>;
+    } catch {
+      return {};
+    }
+  }
+  if (rawPreferences && typeof rawPreferences === "object") {
+    return { ...(rawPreferences as Record<string, any>) };
+  }
+  return {};
+}
+
+function readDockPrefs(
+  rawPreferences: unknown,
+  orgId: number,
+): DockPreferences {
+  const prefsObj = parsePreferencesObject(rawPreferences);
+  const dockMap =
+    prefsObj.dock && typeof prefsObj.dock === "object" ? prefsObj.dock : {};
+  const entry = dockMap[String(orgId)];
+  const rawLabels =
+    entry?.sectionLabels && typeof entry.sectionLabels === "object"
+      ? (entry.sectionLabels as Record<string, unknown>)
+      : {};
+  const sectionLabels: Record<string, string> = {};
+  for (const [k, v] of Object.entries(rawLabels)) {
+    if (typeof v === "string" && v.trim()) sectionLabels[k] = v.trim();
+  }
+  return {
+    order: Array.isArray(entry?.order) ? entry.order.map(String) : [],
+    hidden: Array.isArray(entry?.hidden) ? entry.hidden.map(String) : [],
+    dividersAfter: Array.isArray(entry?.dividersAfter)
+      ? entry.dividersAfter.map(String)
+      : [],
+    sectionLabels,
+    showTooltips:
+      typeof entry?.showTooltips === "boolean" ? entry.showTooltips : true,
+    iconSize:
+      entry?.iconSize === "compact" || entry?.iconSize === "large"
+        ? entry.iconSize
+        : "default",
+    displayMode: entry?.displayMode === "sidebar" ? "sidebar" : "dock",
+  };
 }
 
 export default function BranchDock({
@@ -53,9 +123,82 @@ export default function BranchDock({
   settingsLabel: string;
 }) {
   const currentPath = pathname();
-  const [appsDrawerOpen, setAppsDrawerOpen] = useState(false);
+  const orgId = branchWorkspace.org.id;
 
-  const visibleApps = useMemo(() => {
+  const [appsDrawerOpen, setAppsDrawerOpen] = useState(false);
+  const [editMode, setEditMode] = useState(false);
+  const [localPrefs, setLocalPrefs] = useState<DockPreferences>(() =>
+    readDockPrefs(branchWorkspace.preferences, orgId),
+  );
+  const [animateWidth, setAnimateWidth] = useState(false);
+
+  const profileState = useSync(async () => {
+    if (!userId) return null;
+    try {
+      return await UserProfileModel.findOne({ where: { user: userId } });
+    } catch {
+      return null;
+    }
+  }, [userId]);
+
+  useEffect(() => {
+    const next = readDockPrefs(branchWorkspace.preferences, orgId);
+    setLocalPrefs(next);
+    if (typeof document !== "undefined") {
+      document.cookie = `xanos_dock_mode=${next.displayMode}; path=/; max-age=31536000; SameSite=Lax`;
+    }
+  }, [branchWorkspace.preferences, orgId]);
+
+  useEffect(() => {
+    if (typeof document !== "undefined") {
+      document.cookie = `xanos_dock_mode=${localPrefs.displayMode}; path=/; max-age=31536000; SameSite=Lax`;
+    }
+  }, [localPrefs.displayMode]);
+
+  useEffect(() => {
+    if (profileState.isLoading) return;
+    if (profileState.data) {
+      setLocalPrefs(readDockPrefs(profileState.data.preferences, orgId));
+    }
+    const id = requestAnimationFrame(() => setAnimateWidth(true));
+    return () => cancelAnimationFrame(id);
+  }, [profileState.isLoading, profileState.data, orgId]);
+
+  const prefsLoaded = true;
+
+  const persistDockPrefs = async (next: DockPreferences) => {
+    setLocalPrefs(next);
+    try {
+      const existing = profileState.data;
+      const rootPrefs = parsePreferencesObject(existing?.preferences);
+      const dockMap =
+        rootPrefs.dock && typeof rootPrefs.dock === "object"
+          ? { ...rootPrefs.dock }
+          : {};
+      dockMap[String(orgId)] = next;
+      const updatedPreferences = { ...rootPrefs, dock: dockMap };
+
+      if (existing?.id) {
+        await UserProfileModel.update({
+          where: { id: Number(existing.id) },
+          data: { preferences: updatedPreferences },
+        });
+      } else {
+        await UserProfileModel.create({
+          data: {
+            user: userId,
+            preferences: updatedPreferences,
+          },
+        });
+      }
+      await profileState.reload();
+    } catch {
+      toast.add({ title: "Could not save dock preferences.", type: "error" });
+    }
+  };
+
+  // All installed + permitted apps in default org order
+  const baseApps = useMemo(() => {
     const { installedApps, permissions, isOwner, businessType } =
       branchWorkspace.org;
     const installedSet = new Set(installedApps);
@@ -65,30 +208,172 @@ export default function BranchDock({
     });
     return sortOrgApps(
       getRegisteredApps("organization").filter(
-        (app) =>
-          installedSet.has(app.id) &&
-          checker.canApp(app.id),
+        (app) => installedSet.has(app.id) && checker.canApp(app.id),
       ),
       businessType,
     );
   }, [branchWorkspace]);
 
-  const pinnedMobileApps = useMemo(() => visibleApps.slice(0, 2), [visibleApps]);
+  // Apply user's custom dock order
+  const orderedApps = useMemo(() => {
+    if (localPrefs.order.length === 0) return baseApps;
+    const rank = new Map<string, number>();
+    localPrefs.order.forEach((id, idx) => rank.set(id, idx));
+    return [...baseApps].sort((a, b) => {
+      const ra = rank.has(a.id) ? rank.get(a.id)! : 9999;
+      const rb = rank.has(b.id) ? rank.get(b.id)! : 9999;
+      return ra - rb;
+    });
+  }, [baseApps, localPrefs.order]);
+
+  const hiddenSet = useMemo(
+    () => new Set(localPrefs.hidden),
+    [localPrefs.hidden],
+  );
+  const dividerSet = useMemo(
+    () => new Set(localPrefs.dividersAfter),
+    [localPrefs.dividersAfter],
+  );
+
+  // Apps visible on the desktop dock
+  const dockApps = useMemo(
+    () => orderedApps.filter((app) => !hiddenSet.has(app.id)),
+    [orderedApps, hiddenSet],
+  );
+
+  const isSidebar = localPrefs.displayMode === "sidebar";
+  const gridWidth = isSidebar ? 204 : 38;
+  const rowHeight = isSidebar ? 16 : 18;
+
+  // Build vertical grid items with real breathing-room divider rows
+  const dockLayout = useMemo<LayoutItem[]>(() => {
+    const items: LayoutItem[] = [];
+    let cursorY = 0;
+    for (const app of dockApps) {
+      items.push({
+        i: app.id,
+        x: 0,
+        y: cursorY,
+        w: 1,
+        h: 2,
+        isResizable: false,
+      });
+      cursorY += 2;
+      if (dividerSet.has(app.id)) {
+        const hasTitle =
+          isSidebar && Boolean(localPrefs.sectionLabels[app.id]?.trim());
+        items.push({
+          i: `__div__:${app.id}`,
+          x: 0,
+          y: cursorY,
+          w: 1,
+          h: hasTitle ? 2 : 1,
+          isResizable: false,
+          isDraggable: false,
+        });
+        cursorY += hasTitle ? 2 : 1;
+      }
+    }
+    return items;
+  }, [dockApps, dividerSet, isSidebar, localPrefs.sectionLabels]);
+
+  const handleDockLayoutCommit = (nextLayout: Layout) => {
+    const sortedVisibleIds = [...nextLayout]
+      .filter((item) => !item.i.startsWith("__div__:"))
+      .sort((a, b) => a.y - b.y)
+      .map((item) => item.i);
+
+    const visibleSet = new Set(sortedVisibleIds);
+    const currentVisibleIds = dockApps.map((a) => a.id);
+    const unchanged =
+      currentVisibleIds.length === sortedVisibleIds.length &&
+      currentVisibleIds.every((id, idx) => id === sortedVisibleIds[idx]);
+    if (unchanged) return;
+
+    const hiddenIds = orderedApps
+      .map((a) => a.id)
+      .filter((id) => !visibleSet.has(id));
+    void persistDockPrefs({
+      ...localPrefs,
+      order: [...sortedVisibleIds, ...hiddenIds],
+    });
+  };
+
+  // Listen to internal Dock ContextMenu actions
+  useEffect(() => {
+    return subscribeDockAction((action) => {
+      if (action.type === "toggle_edit") {
+        setEditMode((prev) => !prev);
+      } else if (action.type === "hide_app") {
+        setLocalPrefs((prev) => {
+          if (prev.hidden.includes(action.appId)) return prev;
+          const next = { ...prev, hidden: [...prev.hidden, action.appId] };
+          void persistDockPrefs(next);
+          toast.add({
+            title: "Hidden from Dock. Right-click Dock to restore.",
+            type: "success",
+          });
+          return next;
+        });
+      } else if (action.type === "toggle_divider") {
+        setLocalPrefs((prev) => {
+          const exists = prev.dividersAfter.includes(action.appId);
+          const nextDividers = exists
+            ? prev.dividersAfter.filter((id) => id !== action.appId)
+            : [...prev.dividersAfter, action.appId];
+          const next = { ...prev, dividersAfter: nextDividers };
+          void persistDockPrefs(next);
+          toast.add({
+            title: exists ? "Divider removed." : "Divider added.",
+            type: "success",
+          });
+          return next;
+        });
+      } else if (action.type === "show_all") {
+        if (localPrefs.hidden.length === 0) return;
+        void persistDockPrefs({ ...localPrefs, hidden: [] });
+        toast.add({ title: "All apps restored to Dock.", type: "success" });
+      } else if (action.type === "reset") {
+        void persistDockPrefs({
+          order: [],
+          hidden: [],
+          dividersAfter: [],
+          sectionLabels: {},
+          showTooltips: true,
+          iconSize: "default",
+          displayMode: "dock",
+        });
+        setEditMode(false);
+        toast.add({ title: "Dock reset to default.", type: "success" });
+      } else if (action.type === "prefs_updated") {
+        void profileState.reload();
+      }
+    });
+  }, [orgId, profileState.data, localPrefs]);
+
+  const iconSizeClass =
+    localPrefs.iconSize === "compact"
+      ? "size-4"
+      : localPrefs.iconSize === "large"
+        ? "size-5.5"
+        : "size-5";
+
+  const pinnedMobileApps = useMemo(() => orderedApps.slice(0, 2), [orderedApps]);
   const isAnyAppActive = useMemo(
     () =>
-      visibleApps.some((app) =>
+      orderedApps.some((app) =>
         currentPath.is(`${branchBaseHref}/${app.id}`, { exact: false }),
       ),
-    [visibleApps, currentPath, branchBaseHref],
+    [orderedApps, currentPath, branchBaseHref],
   );
   const isUnpinnedAppActive = useMemo(() => {
     const pinnedIds = new Set(pinnedMobileApps.map((a) => a.id));
-    return visibleApps.some(
+    return orderedApps.some(
       (app) =>
         !pinnedIds.has(app.id) &&
         currentPath.is(`${branchBaseHref}/${app.id}`, { exact: false }),
     );
-  }, [visibleApps, pinnedMobileApps, currentPath, branchBaseHref]);
+  }, [orderedApps, pinnedMobileApps, currentPath, branchBaseHref]);
 
   const handleMobileNavigate = (href: string) => {
     setAppsDrawerOpen(false);
@@ -97,82 +382,326 @@ export default function BranchDock({
 
   return (
     <TooltipProvider delay={150}>
-      {/* Desktop Left Dock (only shown inside /[org]/[branch]) */}
-      <aside className="hidden md:flex h-full w-[50px] shrink-0 flex-col items-center justify-between border-r bg-card py-2">
+      {/* Desktop Left Dock / Expanded Sidebar (right-click anywhere for internal Dock Context Menu) */}
+      <aside
+        data-dock-context="true"
+        className={cn(
+          "hidden md:flex h-full shrink-0 flex-col justify-between border-r bg-card py-2",
+          animateWidth && "transition-[width] duration-200",
+          isSidebar ? "w-56 items-stretch" : "w-[50px] items-center",
+        )}
+      >
         <ScrollArea className="min-h-0 flex-1 w-full">
-          <nav className="flex flex-col items-center gap-1.5 px-1.5 py-0.5">
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-lg"
-                    onClick={() => navigate(branchBaseHref)}
-                    className={dockButtonClass(isDashboardActive)}
-                    aria-label="Dashboard"
-                  />
-                }
-              >
-                <LayoutDashboard className="size-5" />
-              </TooltipTrigger>
-              <TooltipContent side="right">Dashboard</TooltipContent>
-            </Tooltip>
-
-            {visibleApps.map((app) => {
-              const Icon = app.icon;
-              const appHref = `${branchBaseHref}/${app.id}`;
-              const active = currentPath.is(appHref, { exact: false });
-              return (
-                <Tooltip key={app.id}>
+          <nav
+            className={cn(
+              "flex flex-col gap-1.5 py-0.5",
+              isSidebar ? "items-stretch px-2.5" : "items-center px-1.5",
+            )}
+          >
+            {editMode &&
+              (isSidebar ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => setEditMode(false)}
+                  className="mb-1 w-full justify-center gap-1.5 rounded-lg"
+                >
+                  <Check className="size-4" />
+                  Done Editing
+                </Button>
+              ) : (
+                <Tooltip>
                   <TooltipTrigger
                     render={
                       <Button
                         type="button"
-                        variant="ghost"
-                        size="icon-lg"
-                        onClick={() => navigate(appHref)}
-                        className={dockButtonClass(active)}
-                        aria-label={app.name}
+                        size="icon-sm"
+                        onClick={() => setEditMode(false)}
+                        className="mb-1 rounded-lg"
+                        aria-label="Done editing dock"
                       />
                     }
                   >
-                    <Icon className="size-5" />
+                    <Check className="size-4" />
                   </TooltipTrigger>
-                  <TooltipContent side="right">{app.name}</TooltipContent>
+                  <TooltipContent side="right">Done editing dock</TooltipContent>
                 </Tooltip>
-              );
-            })}
+              ))}
+
+            {isSidebar ? (
+              <button
+                type="button"
+                onClick={() => navigate(branchBaseHref)}
+                className={cn(
+                  "flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-sm font-medium transition-colors",
+                  isDashboardActive
+                    ? "bg-primary/10 text-primary"
+                    : "text-foreground/75 hover:bg-muted hover:text-foreground",
+                )}
+              >
+                <LayoutDashboard className={cn(iconSizeClass, "shrink-0")} />
+                <span className="truncate">Dashboard</span>
+              </button>
+            ) : (
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-lg"
+                      onClick={() => navigate(branchBaseHref)}
+                      className={dockButtonClass(isDashboardActive)}
+                      aria-label="Dashboard"
+                    />
+                  }
+                >
+                  <LayoutDashboard className="size-5" />
+                </TooltipTrigger>
+                <TooltipContent side="right">Dashboard</TooltipContent>
+              </Tooltip>
+            )}
+
+            {!prefsLoaded ? (
+              <div
+                className={cn(
+                  "flex flex-col gap-1.5 py-0.5",
+                  isSidebar ? "items-stretch" : "items-center",
+                )}
+              >
+                {baseApps.map((app) => (
+                  <div
+                    key={app.id}
+                    className={cn(
+                      "animate-pulse rounded-lg bg-muted/60",
+                      isSidebar ? "h-9 w-full" : "size-9",
+                    )}
+                  />
+                ))}
+              </div>
+            ) : (
+              dockApps.length > 0 && (
+                <div
+                  className={cn(
+                    "xanos-dock-rgl",
+                    isSidebar ? "w-[204px]" : "w-[38px]",
+                  )}
+                >
+                  <GridLayout
+                    width={gridWidth}
+                    layout={dockLayout}
+                    gridConfig={{
+                      cols: 1,
+                      rowHeight,
+                      margin: [0, 4],
+                      containerPadding: [0, 0],
+                    }}
+                    dragConfig={{
+                      enabled: editMode,
+                      bounded: true,
+                    }}
+                    resizeConfig={{
+                      enabled: false,
+                    }}
+                    compactor={verticalCompactor}
+                    onDragStop={(nextLayout) =>
+                      handleDockLayoutCommit(nextLayout)
+                    }
+                  >
+                    {dockLayout.flatMap((slot) => {
+                      if (slot.i.startsWith("__div__:")) {
+                        const divAppId = slot.i.slice("__div__:".length);
+                        const sectionTitle =
+                          localPrefs.sectionLabels[divAppId] ?? "";
+                        return [
+                          <div
+                            key={slot.i}
+                            className={cn(
+                              "pointer-events-none flex",
+                              isSidebar && sectionTitle
+                                ? "items-end pb-1.5 pt-3"
+                                : "items-center",
+                            )}
+                          >
+                            {isSidebar && sectionTitle ? (
+                              <span className="truncate px-2.5 text-[10px] font-semibold tracking-wider text-muted-foreground uppercase">
+                                {sectionTitle}
+                              </span>
+                            ) : (
+                              <span
+                                aria-hidden
+                                className={cn(
+                                  "h-px w-full bg-border",
+                                  isSidebar ? "mx-0" : "mx-1",
+                                )}
+                              />
+                            )}
+                          </div>,
+                        ];
+                      }
+                      const app = dockApps.find((a) => a.id === slot.i);
+                      if (!app) return [];
+                      const Icon = app.icon;
+                      const appHref = `${branchBaseHref}/${app.id}`;
+                      const active = currentPath.is(appHref, { exact: false });
+
+                      return [
+                        <div
+                          key={app.id}
+                          data-dock-app={app.id}
+                          className={cn(
+                            "relative flex items-center rounded-lg transition-colors",
+                            isSidebar ? "justify-start" : "justify-center",
+                            editMode &&
+                              "cursor-grab border border-dashed border-primary/45 bg-background/80 active:cursor-grabbing",
+                          )}
+                        >
+                          {isSidebar ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (editMode) return;
+                                navigate(appHref);
+                              }}
+                              className={cn(
+                                "flex h-full w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-sm font-medium transition-colors",
+                                active
+                                  ? "bg-primary/10 text-primary"
+                                  : "text-foreground/75 hover:bg-muted hover:text-foreground",
+                              )}
+                            >
+                              <Icon className={cn(iconSizeClass, "shrink-0")} />
+                              <span className="truncate">{app.name}</span>
+                            </button>
+                          ) : (
+                            <Tooltip
+                              open={localPrefs.showTooltips ? undefined : false}
+                            >
+                              <TooltipTrigger
+                                render={
+                                  <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="icon-lg"
+                                    onClick={() => {
+                                      if (editMode) return;
+                                      navigate(appHref);
+                                    }}
+                                    className={dockButtonClass(active)}
+                                    aria-label={app.name}
+                                  />
+                                }
+                              >
+                                <Icon className={iconSizeClass} />
+                              </TooltipTrigger>
+                              <TooltipContent side="right">
+                                {editMode
+                                  ? `Drag to reorder ${app.name}`
+                                  : app.name}
+                              </TooltipContent>
+                            </Tooltip>
+                          )}
+                        </div>,
+                      ];
+                    })}
+                  </GridLayout>
+                </div>
+              )
+            )}
           </nav>
         </ScrollArea>
 
-        <div className="flex flex-col items-center gap-1.5">
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-lg"
-                  onClick={() => navigate(`${branchBaseHref}/settings`)}
-                  className={dockButtonClass(isSettingsActive)}
-                  aria-label="Settings"
-                />
-              }
-            >
-              <Settings className="size-5" />
-            </TooltipTrigger>
-            <TooltipContent side="right">{settingsLabel}</TooltipContent>
-          </Tooltip>
+        <div
+          className={cn(
+            "flex flex-col gap-1.5 border-t pt-2",
+            isSidebar ? "items-stretch px-2.5" : "items-center border-t-0 pt-0",
+          )}
+        >
+          {isSidebar ? (
+            <>
+              <button
+                type="button"
+                onClick={() => navigate(`${branchBaseHref}/settings`)}
+                className={cn(
+                  "flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-sm font-medium transition-colors",
+                  isSettingsActive
+                    ? "bg-primary/10 text-primary"
+                    : "text-foreground/75 hover:bg-muted hover:text-foreground",
+                )}
+              >
+                <Settings className={cn(iconSizeClass, "shrink-0")} />
+                <span className="truncate">{settingsLabel}</span>
+              </button>
 
-          <UserOrgSwitcher
-            userId={userId}
-            activeOrg={branchWorkspace.org}
-            side="right"
-            onCreateOrg={() => navigate("/create-org")}
-          />
+              <div className="flex items-center gap-2.5 rounded-xl border bg-muted/25 px-2 py-2 transition-colors hover:bg-muted/50">
+                <UserOrgSwitcher
+                  userId={userId}
+                  activeOrg={branchWorkspace.org}
+                  side="right"
+                  onCreateOrg={() => navigate("/create-org")}
+                  triggerClassName="size-8 shrink-0 rounded-full ring-0"
+                  avatarClassName="size-8"
+                />
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-xs font-semibold leading-tight text-foreground">
+                    {branchWorkspace.org.name}
+                  </div>
+                  <div className="truncate text-[10px] text-muted-foreground">
+                    {branchWorkspace.branch.name}
+                  </div>
+                </div>
+                <ChevronsUpDown className="size-3.5 shrink-0 text-muted-foreground/60" />
+              </div>
+            </>
+          ) : (
+            <>
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-lg"
+                      onClick={() => navigate(`${branchBaseHref}/settings`)}
+                      className={dockButtonClass(isSettingsActive)}
+                      aria-label="Settings"
+                    />
+                  }
+                >
+                  <Settings className="size-5" />
+                </TooltipTrigger>
+                <TooltipContent side="right">{settingsLabel}</TooltipContent>
+              </Tooltip>
+
+              <UserOrgSwitcher
+                userId={userId}
+                activeOrg={branchWorkspace.org}
+                side="right"
+                onCreateOrg={() => navigate("/create-org")}
+              />
+            </>
+          )}
         </div>
       </aside>
+
+      {/* Theme-matched placeholder & vertical-axis lock for smooth dock dragging */}
+      <style>{`
+        .xanos-dock-rgl .react-grid-item {
+          left: 0 !important;
+          right: 0 !important;
+          width: 100% !important;
+        }
+        .xanos-dock-rgl .react-grid-item.react-grid-placeholder {
+          background: color-mix(in oklab, var(--primary) 15%, transparent) !important;
+          border: 1.5px dashed color-mix(in oklab, var(--primary) 55%, transparent) !important;
+          border-radius: 0.5rem !important;
+          opacity: 1 !important;
+        }
+        .xanos-dock-rgl .react-grid-item.react-draggable-dragging {
+          z-index: 40 !important;
+          box-shadow: 0 8px 20px -4px rgb(0 0 0 / 0.22) !important;
+        }
+      `}</style>
 
       {/* Mobile Bottom Dock (only shown inside /[org]/[branch]) */}
       <nav className="md:hidden fixed inset-x-0 bottom-0 z-40 flex h-16 items-center justify-around border-t bg-card px-2 shadow-sm">
@@ -288,12 +817,12 @@ export default function BranchDock({
                 <ChevronRight className="size-4 text-muted-foreground/50" />
               </button>
 
-              {visibleApps.length > 0 && (
+              {orderedApps.length > 0 && (
                 <>
                   <div className="mt-3 mb-1 px-3 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
                     Apps
                   </div>
-                  {visibleApps.map((app) => {
+                  {orderedApps.map((app) => {
                     const Icon = app.icon;
                     const appHref = `${branchBaseHref}/${app.id}`;
                     const active = currentPath.is(appHref, { exact: false });

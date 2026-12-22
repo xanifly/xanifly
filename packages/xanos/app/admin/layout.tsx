@@ -24,6 +24,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { Auth } from "@/auth/session";
+import { SocketHost } from "@/socket/SocketHost";
 import { getRegisteredApps } from "@/lib/appRegistry";
 import { permission } from "@/lib/permissions";
 
@@ -242,6 +243,7 @@ export default function AdminLayout({
           </main>
         </div>
       </div>
+      <SocketHost scopeOverride="admin" />
     </TooltipProvider>
   );
 }

@@ -1,4 +1,3 @@
-import { getRequiredAppIdsForBusinessType } from "@/config/businessApps";
 import { extractOwnerId, extractRelationId } from "@/lib/utils";
 import {
   BranchModel,
@@ -84,10 +83,7 @@ export async function resolveUserOrgAccess(
     branches[0]!;
 
   const installedApps = Array.from(
-    new Set([
-      ...getRequiredAppIdsForBusinessType(orgRow.businessType),
-      ...(orgApps as Array<Record<string, any>>).map((a) => String(a.app)),
-    ]),
+    new Set((orgApps as Array<Record<string, any>>).map((a) => String(a.app))),
   );
 
   return {

@@ -5,8 +5,11 @@ import type { XanosServeOptions, XanosServeResult } from "./types";
 import { mountUploadsHandler } from "./uploads";
 import { mountXansqlBridge, normalizeXansqlOption } from "./xansql";
 import { mountXanixRouter } from "./xanix";
+import { mountSocketServer, SocketServer } from "./socket";
 
+export { SocketServer, mountSocketServer };
 export type {
+  XanosSocketOption,
   XanosRoutesOption,
   XanosServeOptions,
   XanosServeResult,
@@ -78,6 +81,8 @@ export async function serve(
     }
     console.log(`Server is running on http://${host}:${port}`);
   });
+
+  mountSocketServer(server, options.socket);
 
   return { app, server, db: xansqlConfig.db };
 }

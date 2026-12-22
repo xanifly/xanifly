@@ -42,7 +42,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { getBusinessTypeDefinition } from "@/config/businessApps";
+import { getSolutionDefinition } from "@/config/solutions";
 import type { WorkspaceOrg } from "@/hooks";
 import { OrganizationModel } from "xanos/db";
 
@@ -284,7 +284,7 @@ export function OwnerSettings({
               <Input
                 id="settings-org-business-type"
                 value={
-                  getBusinessTypeDefinition(org.businessType)?.label ??
+                  getSolutionDefinition(org.businessType)?.label ??
                   org.businessType
                 }
                 readOnly

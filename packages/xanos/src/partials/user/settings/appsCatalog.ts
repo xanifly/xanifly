@@ -8,11 +8,6 @@ import {
   Layers,
   UserCheck,
 } from "lucide-react";
-import {
-  getRequiredAppIdsForBusinessType,
-  resolveBusinessTypeKey,
-  type BusinessTypeKey,
-} from "@/config/businessApps";
 import type { RegisteredAppEntry } from "@/lib/appRegistry";
 import type {
   AppCategory,
@@ -29,7 +24,7 @@ export type CatalogAppItem = {
   icon: AppIconComponent;
   color: string;
   category?: AppCategory;
-  businessTypes?: readonly BusinessTypeKey[];
+  businessTypes?: readonly string[];
   onUninstall?: AppUninstallConfig;
   appdocs?: AppDocsComponent;
   permissions: readonly AppPermission[];
@@ -246,21 +241,10 @@ const EXTRA_APP_CATALOG: Array<Omit<CatalogAppItem, "live">> = [
 ];
 
 export function getRequiredAppSet(
-  businessType: string,
-  registeredApps: readonly RegisteredAppEntry[],
+  _businessType: string,
+  _registeredApps: readonly RegisteredAppEntry[],
 ): Set<string> {
-  const resolvedType = resolveBusinessTypeKey(businessType);
-  const ids = new Set<string>(getRequiredAppIdsForBusinessType(businessType));
-  for (const app of registeredApps) {
-    if (
-      app.required &&
-      (!app.businessTypes ||
-        (resolvedType !== undefined && app.businessTypes.includes(resolvedType)))
-    ) {
-      ids.add(app.id);
-    }
-  }
-  return ids;
+  return new Set<string>();
 }
 
 export function buildOrgAppCatalog({
@@ -317,22 +301,11 @@ export function buildOrgAppCatalog({
     }
   }
 
-  const resolvedType = resolveBusinessTypeKey(businessType);
-
-  return Array.from(byId.values())
-    .filter((item) => {
-      const isRequired = requiredSet.has(item.id);
-      const isEnabled = isRequired || installedApps.includes(item.id);
-      const isRelated = Boolean(
-        resolvedType && item.businessTypes?.includes(resolvedType),
-      );
-      return isRequired || isRelated || isEnabled;
-    })
-    .sort((a, b) => {
-      const aReq = requiredSet.has(a.id) ? 0 : 1;
-      const bReq = requiredSet.has(b.id) ? 0 : 1;
-      return aReq - bReq;
-    });
+  return Array.from(byId.values()).sort((a, b) => {
+    const aReq = requiredSet.has(a.id) ? 0 : 1;
+    const bReq = requiredSet.has(b.id) ? 0 : 1;
+    return aReq - bReq;
+  });
 }
 
 export function resolveUninstallInfo(item: CatalogAppItem): {

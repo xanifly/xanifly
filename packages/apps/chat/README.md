@@ -16,6 +16,11 @@ All drawers are pure-content global drawers registered via `chatDrawers`:
 - `chat:canned_reply` — Create/edit `/slash` quick reply templates
 - `chat:log_call` — Place/log channel-native outbound calls (WhatsApp, Messenger, SIP Trunk)
 
+## Realtime (`Socket` from `xanos`)
+- Joins `chat:inbox` and active `chat:conv:<id>` rooms (org scoping handled automatically by `<SocketHost />`).
+- Broadcasts & listens to `chat:message_new` and `chat:conversation_updated` on send, AI toggle, status change, call log, create, and delete.
+- Shows live connection status dot in the inbox header.
+
 ## Routes
 - `/:org/:branch/chat` — 3-column Unified Inbox (conversations, message/call timeline, AI On/Off handoff, contact info & quick actions)
 - `/:org/:branch/chat/calls` — Unified Call Logs & KPI summary

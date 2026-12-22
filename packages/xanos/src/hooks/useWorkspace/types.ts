@@ -60,6 +60,8 @@ export type BranchWorkspaceData = {
   branch: WorkspaceBranch;
   branches: WorkspaceBranch[];
   wallet: WorkspaceWallet | null;
+  profileId?: number | null;
+  preferences?: Record<string, any> | null;
 };
 
 export type UseWorkspaceResult = {

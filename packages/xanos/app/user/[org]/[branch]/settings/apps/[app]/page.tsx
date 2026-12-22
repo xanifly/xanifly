@@ -7,6 +7,7 @@ import {
   Lock,
 } from "lucide-react";
 import { navigate, pathname } from "xanix";
+import { useSync } from "xansync";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { toast } from "@/components/ui/toast";
 import { Badge } from "@/components/ui/badge";
@@ -30,9 +31,12 @@ import {
 } from "@/partials/user/settings/AppActionDialogs";
 import {
   buildOrgAppCatalog,
-  getRequiredAppSet,
 } from "@/partials/user/settings/appsCatalog";
-import { OrganizationAppModel } from "xanos/db";
+import {
+  getRequiredAppsForSolutions,
+  getSolutionsByApp,
+} from "@/config/solutions";
+import { OrganizationAppModel, OrganizationSolutionModel } from "xanos/db";
 
 export default function AppDetailPage() {
   const user = Auth.data()!;
@@ -48,11 +52,30 @@ export default function AppDetailPage() {
   const [error, setError] = useState<string | null>(null);
 
   const orgBusinessType = workspace?.org.businessType ?? "";
+  const orgId = workspace?.org.id ?? 0;
   const installedApps = workspace?.org.installedApps ?? [];
 
+  const solutionsState = useSync(async () => {
+    if (!orgId) return [] as any[];
+    return OrganizationSolutionModel.find({ where: { organization: orgId } });
+  }, [orgId]);
+
+  const installedSolutionKeys = useMemo(
+    () =>
+      Array.from(
+        new Set((solutionsState.data ?? []).map((r: any) => String(r.solution))),
+      ),
+    [solutionsState.data],
+  );
+
+  const solutionsByApp = useMemo(
+    () => getSolutionsByApp(installedSolutionKeys),
+    [installedSolutionKeys],
+  );
+
   const requiredSet = useMemo(
-    () => getRequiredAppSet(orgBusinessType, registeredApps),
-    [orgBusinessType, registeredApps],
+    () => new Set(getRequiredAppsForSolutions(installedSolutionKeys)),
+    [installedSolutionKeys],
   );
 
   const item = useMemo(() => {
@@ -166,9 +189,7 @@ export default function AppDetailPage() {
       setPendingAction(null);
     } catch (err) {
       setError(
-        err instanceof Error
-          ? err.message
-          : `Failed to ${mode} ${item.name}`,
+        err instanceof Error ? err.message : `Failed to ${mode} ${item.name}`,
       );
     } finally {
       setBusy(false);

@@ -1,7 +1,5 @@
 import type { ComponentType } from "react";
-import type { BusinessTypeKey } from "@/config/businessApps";
 import type { Permission } from "@/lib/permissions";
-
 export type AppAudience = "organization" | "admin" | "both";
 
 export type AppCategory =
@@ -82,6 +80,19 @@ export interface AppDrawerConfig<TProps = any, TResult = any> {
   component: ComponentType<AppDrawerComponentProps<TProps, TResult>>;
 }
 
+export interface AppContextMenuItem {
+  label: string;
+  icon?: AppIconComponent;
+  /** Optional relative route inside the app (e.g. `"/reports"` or `"/attendance"`). */
+  href?: string;
+  /** Optional global drawer ID to open (e.g. `"orders:create"`). */
+  drawer?: string;
+  /** Optional app permission key required to show this item. */
+  permission?: string;
+  /** Renders a divider above this item. */
+  separatorBefore?: boolean;
+}
+
 export interface AppConfig {
   type?: "app";
   id: string;
@@ -91,7 +102,7 @@ export interface AppConfig {
   color?: string;
   category?: AppCategory;
   audience: AppAudience;
-  businessTypes?: readonly BusinessTypeKey[];
+  businessTypes?: readonly string[];
   order?: number;
   required?: boolean;
   badge?: string;
@@ -100,4 +111,5 @@ export interface AppConfig {
   permissions: readonly AppPermission[] | Permission;
   widgets?: readonly AppWidgetConfig[];
   drawers?: Record<string, AppDrawerConfig<any, any>>;
+  contextMenu?: readonly AppContextMenuItem[];
 }

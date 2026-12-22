@@ -1,6 +1,6 @@
 import xanosConfigs from "virtual:xanos-configs";
 import { Layers } from "lucide-react";
-import { getRequiredAppIdsForBusinessType } from "@/config/businessApps";
+import { getSolutionDefinition } from "@/config/solutions";
 import { Permission } from "@/lib/permissions";
 import { collectCategoryTabs, formatCategoryLabel } from "@/lib/utils";
 import type {
@@ -96,6 +96,7 @@ export function getRegisteredApps(
       appdocs: cfg.appdocs,
       widgets: cfg.widgets,
       drawers: cfg.drawers,
+      contextMenu: cfg.contextMenu,
       permissions:
         cfg.permissions instanceof Permission
           ? cfg.permissions.definitions()
@@ -113,7 +114,7 @@ export function sortOrgApps(
   businessType?: string,
 ): RegisteredAppEntry[] {
   const coreOrder = new Map<string, number>(
-    getRequiredAppIdsForBusinessType(businessType ?? "").map((id, idx) => [
+    (getSolutionDefinition(businessType ?? "")?.apps ?? []).map((id, idx) => [
       id,
       idx,
     ]),

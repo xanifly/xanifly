@@ -1,4 +1,4 @@
-import { MessageSquareText } from "lucide-react";
+import { MessageSquareText, Phone, Plus, PlugZap } from "lucide-react";
 import type { AppConfig } from "xanos";
 import { ChatDocs } from "./docs";
 import { chatDrawers } from "./drawers";
@@ -34,6 +34,26 @@ const config: AppConfig = {
   },
   permissions: chatPermission,
   drawers: chatDrawers,
+  contextMenu: [
+    {
+      label: "New / Simulate Chat",
+      icon: Plus,
+      drawer: "chat:new_conversation",
+      permission: "reply",
+    },
+    {
+      label: "Call Logs",
+      icon: Phone,
+      href: "/calls",
+      permission: "view",
+    },
+    {
+      label: "Channels & AI",
+      icon: PlugZap,
+      href: "/channels",
+      permission: "manage",
+    },
+  ],
 };
 
 export default config;

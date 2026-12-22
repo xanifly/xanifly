@@ -14,6 +14,16 @@ export {
   type DrawerOpenOptions,
 } from "./components/layout/DrawerHost";
 export {
+  Socket,
+  type SocketEmitOptions,
+  type SocketEventMeta,
+  type SocketHandler,
+  type SocketScope,
+  type SocketStatus,
+  type SocketTargetOptions,
+} from "./socket/client";
+export { SocketHost } from "./socket/SocketHost";
+export {
   ADMIN_PERMISSIONS,
   Permission,
   WORKSPACE_PERM_STATE_KEY,

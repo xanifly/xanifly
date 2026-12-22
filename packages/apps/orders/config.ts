@@ -1,4 +1,4 @@
-import { ShoppingBag } from "lucide-react";
+import { BarChart3, Plus, ShoppingBag } from "lucide-react";
 import type { AppConfig } from "xanos";
 import { OrdersDocs } from "./docs";
 import { orderDrawers } from "./drawers";
@@ -34,6 +34,20 @@ const config: AppConfig = {
   permissions: ordersPermission,
   widgets: orderWidgets,
   drawers: orderDrawers,
+  contextMenu: [
+    {
+      label: "New Order",
+      icon: Plus,
+      drawer: "orders:create",
+      permission: "create",
+    },
+    {
+      label: "Order Reports",
+      icon: BarChart3,
+      href: "/reports",
+      permission: "view",
+    },
+  ],
 };
 
 export default config;

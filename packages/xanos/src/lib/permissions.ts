@@ -1,6 +1,5 @@
 import { context, redirect, states } from "xanix";
 import type { AuthUser } from "@/auth/session";
-import { getRequiredAppIdsForBusinessType } from "@/config/businessApps";
 import { extractOwnerId } from "@/lib/utils";
 import {
   OrganizationAppModel,
@@ -323,16 +322,9 @@ export const permission = {
 
     const orgApps = await OrganizationAppModel.find({
       where: { organization: orgId },
-      cache: true,
     });
-    const requiredApps = getRequiredAppIdsForBusinessType(
-      String(activeMembership.organization.businessType ?? ""),
-    );
     const installedApps = Array.from(
-      new Set([
-        ...requiredApps,
-        ...(orgApps as any[]).map((r) => String(r.app)),
-      ]),
+      new Set((orgApps as any[]).map((r) => String(r.app))),
     );
 
     setActiveWorkspacePermissions({

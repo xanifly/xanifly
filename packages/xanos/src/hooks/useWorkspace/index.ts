@@ -5,7 +5,6 @@ import createStore, { useStore } from "react-rock";
 import { pathname } from "xanix";
 import { xv } from "xanv";
 import { Auth } from "@/auth/session";
-import { getRequiredAppIdsForBusinessType } from "@/config/businessApps";
 import { setActiveWorkspacePermissions } from "@/lib/permissions";
 import { extractOwnerId, extractRelationId } from "@/lib/utils";
 import {
@@ -13,6 +12,7 @@ import {
   OrganizationAppModel,
   OrganizationModel,
   UserOrganizationModel,
+  UserProfileModel,
   WalletModel,
 } from "xanos/db";
 import type {
@@ -33,6 +33,8 @@ export const workspaceStore = createStore(
     branch: xv.any<WorkspaceBranch | null>().default(null),
     branches: xv.any<WorkspaceBranch[]>().default([]),
     wallet: xv.any<WorkspaceWallet | null>().default(null),
+    profileId: xv.any<number | null>().default(null),
+    preferences: xv.any<Record<string, any> | null>().default(null),
     isLoading: xv.boolean().default(true),
     error: xv.any<Error | null>().default(null),
     workspaceKey: xv.string().default(""),
@@ -66,6 +68,8 @@ function getCurrentWorkspaceData(): BranchWorkspaceData | null {
     branch,
     branches: workspaceStore.getMeta("branches") ?? [],
     wallet: workspaceStore.getMeta("wallet") ?? null,
+    profileId: workspaceStore.getMeta("profileId") ?? null,
+    preferences: workspaceStore.getMeta("preferences") ?? null,
   };
 }
 
@@ -77,6 +81,8 @@ function writeWorkspaceToStore(
   workspaceStore.setMeta("branch", data?.branch ?? null, false);
   workspaceStore.setMeta("branches", data?.branches ?? [], false);
   workspaceStore.setMeta("wallet", data?.wallet ?? null, false);
+  workspaceStore.setMeta("profileId", data?.profileId ?? null, false);
+  workspaceStore.setMeta("preferences", data?.preferences ?? null, false);
   if (options?.workspaceKey !== undefined) {
     workspaceStore.setMeta("workspaceKey", options.workspaceKey, false);
   }
@@ -100,32 +106,35 @@ async function fetchBranchWorkspace(
   });
   if (!orgRow) return null;
 
-  const [memberships, branchRows, orgApps, walletRow] = await Promise.all([
-    UserOrganizationModel.find({
-      where: { user: userId, organization: orgRow.id, status: "active" },
-      select: {
-        id: true,
-        permissions: true,
-        isDefault: true,
-        branch: { id: true, name: true, bid: true },
-      },
-      order: { isDefault: "desc", id: "asc" },
-      cache: true,
-    }),
-    BranchModel.find({
-      where: { organization: orgRow.id, status: "active" },
-      order: { isMain: "desc", id: "asc" },
-      cache: true,
-    }),
-    OrganizationAppModel.find({
-      where: { organization: orgRow.id },
-      cache: true,
-    }),
-    WalletModel.findOne({
-      where: { user: userId },
-      cache: true,
-    }),
-  ]);
+  const [memberships, branchRows, orgApps, walletRow, profileRow] =
+    await Promise.all([
+      UserOrganizationModel.find({
+        where: { user: userId, organization: orgRow.id, status: "active" },
+        select: {
+          id: true,
+          permissions: true,
+          isDefault: true,
+          branch: { id: true, name: true, bid: true },
+        },
+        order: { isDefault: "desc", id: "asc" },
+        cache: true,
+      }),
+      BranchModel.find({
+        where: { organization: orgRow.id, status: "active" },
+        order: { isMain: "desc", id: "asc" },
+        cache: true,
+      }),
+      OrganizationAppModel.find({
+        where: { organization: orgRow.id },
+      }),
+      WalletModel.findOne({
+        where: { user: userId },
+        cache: true,
+      }),
+      UserProfileModel.findOne({
+        where: { user: userId },
+      }).catch(() => null),
+    ]);
 
   const membershipList = memberships as any[];
   if (!membershipList.length) return null;
@@ -185,10 +194,7 @@ async function fetchBranchWorkspace(
       ? activeBranchMembership.permissions
       : [];
   const installedApps = Array.from(
-    new Set([
-      ...getRequiredAppIdsForBusinessType(orgRow.businessType),
-      ...(orgApps as any[]).map((a) => String(a.app)),
-    ]),
+    new Set((orgApps as any[]).map((a) => String(a.app))),
   );
 
   const wallet: WorkspaceWallet | null = walletRow
@@ -199,6 +205,18 @@ async function fetchBranchWorkspace(
         lowBalanceThreshold: Number(walletRow.lowBalanceThreshold ?? 2),
       }
     : null;
+
+  let parsedPreferences: Record<string, any> | null = null;
+  const rawPrefs = (profileRow as any)?.preferences;
+  if (typeof rawPrefs === "string" && rawPrefs.trim()) {
+    try {
+      parsedPreferences = JSON.parse(rawPrefs) as Record<string, any>;
+    } catch {
+      parsedPreferences = null;
+    }
+  } else if (rawPrefs && typeof rawPrefs === "object") {
+    parsedPreferences = rawPrefs as Record<string, any>;
+  }
 
   return {
     org: {
@@ -226,6 +244,8 @@ async function fetchBranchWorkspace(
     branch,
     branches,
     wallet,
+    profileId: (profileRow as any)?.id ? Number((profileRow as any).id) : null,
+    preferences: parsedPreferences,
   };
 }
 
@@ -348,6 +368,8 @@ export function useWorkspace(): UseWorkspaceResult {
   const rawBranch = store.getMeta("branch") ?? null;
   const rawBranches = store.getMeta("branches") ?? [];
   const rawWallet = store.getMeta("wallet") ?? null;
+  const rawProfileId = store.getMeta("profileId") ?? null;
+  const rawPreferences = store.getMeta("preferences") ?? null;
   const error = store.getMeta("error") ?? null;
   const loadedKey = store.getMeta("workspaceKey") ?? "";
   const hasMatchingOrg = Boolean(
@@ -358,13 +380,17 @@ export function useWorkspace(): UseWorkspaceResult {
   const branch = hasMatchingOrg ? rawBranch : null;
   const branches = hasMatchingOrg ? rawBranches : [];
   const wallet = hasMatchingOrg ? rawWallet : null;
+  const profileId = hasMatchingOrg ? rawProfileId : null;
+  const preferences = hasMatchingOrg ? rawPreferences : null;
 
   const isLoading =
     Boolean(targetKey) &&
     (Boolean(store.getMeta("isLoading")) || loadedKey !== targetKey);
 
   const data: BranchWorkspaceData | null =
-    org && branch ? { org, branch, branches, wallet } : null;
+    org && branch
+      ? { org, branch, branches, wallet, profileId, preferences }
+      : null;
 
   return {
     data,

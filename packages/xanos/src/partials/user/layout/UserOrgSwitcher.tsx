@@ -13,11 +13,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
-import {
-  DEFAULT_BUSINESS_TYPE,
-  getBusinessTypeDefinition,
-  getRequiredAppIdsForBusinessType,
-} from "@/config/businessApps";
+import { getSolutionDefinition } from "@/config/solutions";
 import type { WorkspaceOrg } from "@/hooks";
 import { getRegisteredApps } from "@/lib/appRegistry";
 import { extractOwnerId } from "@/lib/utils";
@@ -91,7 +87,7 @@ export function UserOrgSwitcher({
         id: Number(org.id),
         name: String(org.name),
         oid: String(org.oid),
-        businessType: String(org.businessType || DEFAULT_BUSINESS_TYPE),
+        businessType: String(org.businessType || "ecommerce_omnichannel"),
         logo: typeof org.logo === "string" ? org.logo : null,
         isOwner,
         permissions: isOwner
@@ -107,7 +103,7 @@ export function UserOrgSwitcher({
 
   const otherOrgs = (orgs ?? []).filter((org) => org.id !== activeOrg.id);
   const businessLabel =
-    getBusinessTypeDefinition(activeOrg.businessType)?.label ??
+    getSolutionDefinition(activeOrg.businessType)?.label ??
     activeOrg.businessType;
 
   const handleSelectOrg = async (org: QuickOrgEntry) => {
@@ -127,13 +123,9 @@ export function UserOrgSwitcher({
     if (isAppRoute) {
       const orgApps = await OrganizationAppModel.find({
         where: { organization: org.id },
-        cache: true,
       });
       installedApps = Array.from(
-        new Set([
-          ...getRequiredAppIdsForBusinessType(org.businessType),
-          ...(orgApps as any[]).map((a) => String(a.app)),
-        ]),
+        new Set((orgApps as any[]).map((a) => String(a.app))),
       );
     }
 

@@ -1,11 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
-import {
-  AlertCircleIcon,
-  LayoutGrid,
-  Lock,
-  Search,
-} from "lucide-react";
+import { AlertCircleIcon, LayoutGrid, Lock, Search } from "lucide-react";
 import { navigate } from "xanix";
+import { useSync } from "xansync";
 import { SectionPageHeader } from "@/components/layout/SectionSidebarLayout";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { toast } from "@/components/ui/toast";
@@ -44,7 +40,11 @@ import {
   buildOrgAppCatalog,
   getRequiredAppSet,
 } from "@/partials/user/settings/appsCatalog";
-import { OrganizationAppModel } from "xanos/db";
+import {
+  getRequiredAppsForSolutions,
+  getSolutionsByApp,
+} from "@/config/solutions";
+import { OrganizationAppModel, OrganizationSolutionModel } from "xanos/db";
 
 export default function OrganizationAppsSettingsPage() {
   const user = Auth.data()!;
@@ -63,10 +63,33 @@ export default function OrganizationAppsSettingsPage() {
   const [error, setError] = useState<string | null>(null);
 
   const orgBusinessType = workspace?.org.businessType ?? "";
+  const orgId = workspace?.org.id ?? 0;
+
+  const solutionsState = useSync(async () => {
+    if (!orgId) return [] as any[];
+    return OrganizationSolutionModel.find({
+      where: { organization: orgId },
+    });
+  }, [orgId]);
+
+  const installedSolutionKeys = useMemo(
+    () =>
+      Array.from(
+        new Set(
+          (solutionsState.data ?? []).map((r: any) => String(r.solution)),
+        ),
+      ),
+    [solutionsState.data],
+  );
+
+  const solutionsByApp = useMemo(
+    () => getSolutionsByApp(installedSolutionKeys),
+    [installedSolutionKeys],
+  );
 
   const requiredSet = useMemo(
-    () => getRequiredAppSet(orgBusinessType, registeredApps),
-    [orgBusinessType, registeredApps],
+    () => new Set(getRequiredAppsForSolutions(installedSolutionKeys)),
+    [installedSolutionKeys],
   );
 
   useEffect(() => {
@@ -191,9 +214,7 @@ export default function OrganizationAppsSettingsPage() {
       setPendingAction(null);
     } catch (err) {
       setError(
-        err instanceof Error
-          ? err.message
-          : `Failed to ${mode} ${item.name}`,
+        err instanceof Error ? err.message : `Failed to ${mode} ${item.name}`,
       );
     } finally {
       setBusy(false);
@@ -309,7 +330,10 @@ export default function OrganizationAppsSettingsPage() {
 
                 <CardFooter className="justify-between border-t">
                   <div className="flex items-center gap-1.5">
-                    <Badge variant="outline" className="text-[11px] font-normal">
+                    <Badge
+                      variant="outline"
+                      className="text-[11px] font-normal"
+                    >
                       {getAppCategoryLabel(item.category)}
                     </Badge>
                     <span className="text-xs text-muted-foreground">
@@ -328,11 +352,20 @@ export default function OrganizationAppsSettingsPage() {
                         variant="outline"
                         disabled
                         className="h-7 gap-1 px-2.5 text-xs"
-                        title="Required for this business"
+                        title={
+                          solutionsByApp.get(item.id)?.length
+                            ? `Managed by Solution: ${solutionsByApp
+                                .get(item.id)!
+                                .map((s) => s.label)
+                                .join(", ")}`
+                            : "Required for this business"
+                        }
                         onClick={(e) => e.stopPropagation()}
                       >
                         <Lock className="size-3" />
-                        Required
+                        {solutionsByApp.get(item.id)?.length
+                          ? "Solution"
+                          : "Required"}
                       </Button>
                     ) : enabled ? (
                       <Button

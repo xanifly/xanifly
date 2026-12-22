@@ -27,7 +27,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { getBusinessTypeDefinition } from "@/config/businessApps";
+import { getSolutionDefinition } from "@/config/solutions";
 import { setWorkspaceState, type WorkspaceOrg } from "@/hooks";
 import { UserOrganizationModel, UserSessionModel } from "xanos/db";
 
@@ -48,7 +48,7 @@ export function MemberOrgInfo({
   const [leaving, setLeaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const typeInfo = getBusinessTypeDefinition(org.businessType);
+  const typeInfo = getSolutionDefinition(org.businessType);
 
   const handleLeave = async () => {
     setLeaving(true);

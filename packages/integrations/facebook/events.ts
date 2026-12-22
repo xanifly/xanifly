@@ -6,6 +6,13 @@ import {
   sendFacebookSenderAction,
 } from "./meta";
 
+export interface FacebookMessageAttachment {
+  type: string;
+  url: string | null;
+  stickerId?: string | null;
+  raw?: Record<string, any>;
+}
+
 export interface FacebookMessageEvent {
   orgId: number;
   branchId: number | null;
@@ -16,6 +23,7 @@ export interface FacebookMessageEvent {
   senderId: string;
   recipientId: string;
   text: string;
+  attachments?: FacebookMessageAttachment[];
   timestamp: number;
   raw: Record<string, any>;
 }

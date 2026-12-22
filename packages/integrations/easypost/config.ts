@@ -9,8 +9,8 @@ const config: IntegrationConfig = {
   color: "#4f46e5",
   category: "shipping",
   order: 120,
-  onGetStarted({ scrollToConfig }) {
-    scrollToConfig();
+  onGetStarted() {
+    window.dispatchEvent(new CustomEvent("xanos:easypost:connect"));
   },
 };
 

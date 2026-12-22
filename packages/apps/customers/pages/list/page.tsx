@@ -557,6 +557,11 @@ export default function CustomersPage() {
                   })
                 : null
             }
+            onOverview={() =>
+              Drawer.open("customers:overview", {
+                customerId: row.original.id,
+              })
+            }
             onAdjustBalance={
               canAdjustBalance ? () => openBalance(row.original) : undefined
             }

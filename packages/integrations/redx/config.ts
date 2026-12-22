@@ -9,8 +9,8 @@ const config: IntegrationConfig = {
   color: "#eb2127",
   category: "shipping",
   order: 30,
-  onGetStarted({ scrollToConfig }) {
-    scrollToConfig();
+  onGetStarted() {
+    window.dispatchEvent(new CustomEvent("xanos:redx:connect"));
   },
 };
 

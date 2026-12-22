@@ -10,8 +10,8 @@ const config: IntegrationConfig = {
   color: "#f59e0b",
   category: "shipping",
   order: 70,
-  onGetStarted({ scrollToConfig }) {
-    scrollToConfig();
+  onGetStarted() {
+    window.dispatchEvent(new CustomEvent("xanos:dhl:connect"));
   },
 };
 

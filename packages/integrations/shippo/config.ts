@@ -9,8 +9,8 @@ const config: IntegrationConfig = {
   color: "#047857",
   category: "shipping",
   order: 110,
-  onGetStarted({ scrollToConfig }) {
-    scrollToConfig();
+  onGetStarted() {
+    window.dispatchEvent(new CustomEvent("xanos:shippo:connect"));
   },
 };
 

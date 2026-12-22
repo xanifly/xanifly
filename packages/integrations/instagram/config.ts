@@ -15,8 +15,8 @@ const config: IntegrationConfig = {
     "Instagram account linked to a Facebook Page",
     "Connected messages toggle enabled in Instagram settings",
   ],
-  onGetStarted({ scrollToConfig }) {
-    scrollToConfig();
+  onGetStarted({ org, branch }) {
+    window.location.href = `/api/integrations/instagram/connect?org=${encodeURIComponent(org.oid)}&branch=${encodeURIComponent(branch.bid)}`;
   },
 };
 

@@ -1,4 +1,4 @@
-import { MessageCircle, MoreHorizontal, Pencil, Phone, Trash2, Wallet } from "lucide-react";
+import { BarChart3, MessageCircle, MoreHorizontal, Pencil, Phone, Trash2, Wallet } from "lucide-react";
 import {
   Button,
   DropdownMenu,
@@ -16,6 +16,7 @@ export function RowActionsMenu({
   balanceLabel = "Payment / Balance",
   phone,
   whatsappUrl,
+  onOverview,
   onEdit,
   onAdjustBalance,
   onDelete,
@@ -26,11 +27,12 @@ export function RowActionsMenu({
   balanceLabel?: string;
   phone?: string | null;
   whatsappUrl?: string | null;
+  onOverview?: () => void;
   onEdit?: () => void;
   onAdjustBalance?: () => void;
   onDelete?: () => void;
 }) {
-  if (!onEdit && !onAdjustBalance && !onDelete && !phone && !whatsappUrl) {
+  if (!onOverview && !onEdit && !onAdjustBalance && !onDelete && !phone && !whatsappUrl) {
     return null;
   }
 
@@ -54,6 +56,12 @@ export function RowActionsMenu({
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-48">
           <DropdownMenuGroup>
+            {onOverview && (
+              <DropdownMenuItem onClick={onOverview}>
+                <BarChart3 />
+                <span className="whitespace-nowrap">360° Overview</span>
+              </DropdownMenuItem>
+            )}
             {onAdjustBalance && (
               <DropdownMenuItem onClick={onAdjustBalance}>
                 <Wallet />

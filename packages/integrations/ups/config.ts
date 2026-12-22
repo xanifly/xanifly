@@ -9,8 +9,8 @@ const config: IntegrationConfig = {
   color: "#92400e",
   category: "shipping",
   order: 90,
-  onGetStarted({ scrollToConfig }) {
-    scrollToConfig();
+  onGetStarted() {
+    window.dispatchEvent(new CustomEvent("xanos:ups:connect"));
   },
 };
 

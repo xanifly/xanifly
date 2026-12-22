@@ -15,8 +15,8 @@ const config: IntegrationConfig = {
     "Bot username (@your_business_bot) and HTTP API token",
     "Target branch for handling incoming bot messages",
   ],
-  onGetStarted({ scrollToConfig }) {
-    scrollToConfig();
+  onGetStarted() {
+    window.dispatchEvent(new CustomEvent("xanos:telegram:connect"));
   },
 };
 

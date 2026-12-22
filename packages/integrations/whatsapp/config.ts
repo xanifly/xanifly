@@ -16,8 +16,8 @@ const config: IntegrationConfig = {
     "Dedicated phone number not linked to standard WhatsApp App",
     "WhatsApp Phone Number ID and permanent Cloud API token",
   ],
-  onGetStarted({ scrollToConfig }) {
-    scrollToConfig();
+  onGetStarted() {
+    window.dispatchEvent(new CustomEvent("xanos:whatsapp:connect"));
   },
 };
 

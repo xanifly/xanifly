@@ -77,8 +77,11 @@ export function getRegisteredIntegrations(): IntegrationConfig[] {
 }
 
 export function findIntegration(id: string): IntegrationConfig | null {
+  const normalized = id.replace(/_/g, "-");
   return (
-    collectIntegrationConfigs().find((item) => item.id === id) ?? null
+    collectIntegrationConfigs().find(
+      (item) => item.id === id || item.id.replace(/_/g, "-") === normalized,
+    ) ?? null
   );
 }
 
@@ -94,7 +97,7 @@ export function integrationHref(
   branchBid: string,
   integration: Pick<IntegrationConfig, "id">,
 ): string {
-  return `${integrationsCatalogHref(orgOid, branchBid)}/${encodeURIComponent(integration.id)}`;
+  return `${integrationsCatalogHref(orgOid, branchBid)}/${encodeURIComponent(integration.id.replace(/_/g, "-"))}`;
 }
 
 export type ConnectedIntegrationConfig = {

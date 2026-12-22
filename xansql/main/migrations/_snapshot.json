@@ -2251,6 +2251,7 @@
         "whatsapp",
         "messenger",
         "instagram",
+        "telegram",
         "sms",
         "call"
       ]
@@ -2355,6 +2356,28 @@
       "indexed": false,
       "hasDefault": true,
       "defaultValue": true
+    },
+    "aiPausedUntil": {
+      "kind": "date",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false
+    },
+    "isBlocked": {
+      "kind": "boolean",
+      "nullable": false,
+      "unique": false,
+      "indexed": true,
+      "hasDefault": true,
+      "defaultValue": false
+    },
+    "blockedAt": {
+      "kind": "date",
+      "nullable": true,
+      "unique": false,
+      "indexed": false,
+      "hasDefault": false
     },
     "unreadCount": {
       "kind": "number",
@@ -2505,7 +2528,7 @@
       "unique": false,
       "indexed": false,
       "hasDefault": false,
-      "length": 500
+      "length": 2000
     },
     "metaJson": {
       "kind": "string",

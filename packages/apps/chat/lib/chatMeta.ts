@@ -24,6 +24,21 @@ export function MessengerIcon({ className = "size-3" }: { className?: string }) 
   );
 }
 
+export function TelegramIcon({ className = "size-3" }: { className?: string }) {
+  return createElement(
+    "svg",
+    {
+      viewBox: "0 0 24 24",
+      fill: "currentColor",
+      className,
+      "aria-hidden": true,
+    },
+    createElement("path", {
+      d: "M21.94 4.3a1 1 0 0 0-1.08-.18L3.1 11.15a.9.9 0 0 0 .06 1.7l4.3 1.4 1.65 5.2a.8.8 0 0 0 1.35.3l2.4-2.3 4.55 3.35a1 1 0 0 0 1.57-.58l3.1-14.9a1 1 0 0 0-.14-1.02zm-4.1 3.7-7.8 7.05-.3 3.2-1.15-3.6 9.25-6.65z",
+    }),
+  );
+}
+
 export type ChannelIconComponent = LucideIcon | ComponentType<{ className?: string }>;
 
 export type ChannelMeta = {
@@ -44,6 +59,7 @@ export const CHANNEL_LIST: ConversationChannel[] = [
   "whatsapp",
   "messenger",
   "instagram",
+  "telegram",
   "sms",
   "call",
 ];
@@ -102,6 +118,19 @@ export const CHANNEL_META: Record<ConversationChannel, ChannelMeta> = {
     callLabel: "Call (SIP)",
     callNote: "Uses customer phone number via SIP Trunk if available.",
     integrationNote: "Instagram Direct Messaging API integration.",
+  },
+  telegram: {
+    key: "telegram",
+    label: "Telegram",
+    shortLabel: "TG",
+    icon: TelegramIcon,
+    badgeClass:
+      "border-sky-500/30 bg-sky-500/10 text-sky-600 dark:text-sky-400",
+    avatarBadgeClass: "bg-[#26A5E4] text-white shadow-xs",
+    dotClass: "bg-[#26A5E4]",
+    callLabel: "Call (SIP)",
+    callNote: "Uses customer phone number via SIP Trunk if available.",
+    integrationNote: "Telegram Bot API webhook integration.",
   },
   sms: {
     key: "sms",

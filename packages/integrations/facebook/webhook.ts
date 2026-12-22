@@ -3,6 +3,25 @@ import { OrganizationIntegrationModel, extractRelationId } from "xanos";
 import { Facebook } from "./events";
 import { getMetaAppConfig } from "./meta";
 
+const SEEN_MID_TTL_MS = 2 * 60_000;
+const g = globalThis as typeof globalThis & {
+  __XANOS_FB_SEEN_MIDS__?: Map<string, number>;
+};
+function isDuplicateMid(mid: string): boolean {
+  if (!mid) return false;
+  const store = g.__XANOS_FB_SEEN_MIDS__ ?? (g.__XANOS_FB_SEEN_MIDS__ = new Map());
+  const now = Date.now();
+  if (store.size > 500) {
+    for (const [k, exp] of store) {
+      if (exp <= now) store.delete(k);
+    }
+  }
+  const existing = store.get(mid);
+  if (existing && existing > now) return true;
+  store.set(mid, now + SEEN_MID_TTL_MS);
+  return false;
+}
+
 function verifyMetaSignature(
   rawBody: string,
   signatureHeader: string | null,
@@ -126,10 +145,47 @@ export async function handleMetaWebhookRequest(
       if (Array.isArray(entry.messaging)) {
         for (const item of entry.messaging) {
           const m = item as Record<string, any>;
+          if (m?.message?.is_echo) continue;
+          const mid = typeof m?.message?.mid === "string" ? m.message.mid.trim() : "";
+          if (mid && isDuplicateMid(mid)) {
+            console.info(`[meta-webhook] skipped duplicate mid=${mid}`);
+            continue;
+          }
           const senderId = m?.sender?.id ? String(m.sender.id) : "";
           const recipientId = m?.recipient?.id ? String(m.recipient.id) : pageId;
           const text = typeof m?.message?.text === "string" ? m.message.text : "";
-          if (!senderId || !text) continue;
+          const rawAttachments = Array.isArray(m?.message?.attachments)
+            ? (m.message.attachments as Array<Record<string, any>>)
+            : [];
+          const seenAttKeys = new Set<string>();
+          const attachments = rawAttachments
+            .map((att) => {
+              const type = String(att?.type ?? "file");
+              const url =
+                typeof att?.payload?.url === "string" && att.payload.url.trim()
+                  ? att.payload.url.trim()
+                  : typeof att?.url === "string" && att.url.trim()
+                    ? att.url.trim()
+                    : null;
+              const stickerId = att?.payload?.sticker_id
+                ? String(att.payload.sticker_id)
+                : null;
+              return { type, url, stickerId, raw: att };
+            })
+            .filter((att) => {
+              const hasCoords = Boolean(att.raw?.payload?.coordinates);
+              if (!att.url && !att.stickerId && !hasCoords) return false;
+              const dedupeKey = att.stickerId
+                ? `sticker:${att.stickerId}`
+                : att.url
+                  ? `url:${att.url}`
+                  : `loc:${att.raw?.payload?.coordinates?.lat},${att.raw?.payload?.coordinates?.long}`;
+              if (seenAttKeys.has(dedupeKey)) return false;
+              seenAttKeys.add(dedupeKey);
+              return true;
+            });
+
+          if (!senderId || (!text && attachments.length === 0)) continue;
 
           await Facebook.emit("message", {
             orgId,
@@ -141,6 +197,7 @@ export async function handleMetaWebhookRequest(
             senderId,
             recipientId,
             text,
+            attachments,
             timestamp: Number(m?.timestamp ?? entry.time ?? Date.now()),
             raw: m,
           });

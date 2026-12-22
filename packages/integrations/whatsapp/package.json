@@ -6,7 +6,9 @@
   "exports": {
     ".": "./config.ts",
     "./config": "./config.ts",
-    "./db": "./db.ts"
+    "./db": "./db.ts",
+    "./events": "./events.ts",
+    "./webhook": "./webhook.ts"
   },
   "peerDependencies": {
     "xanos": "*"

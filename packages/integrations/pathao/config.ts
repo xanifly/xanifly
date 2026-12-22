@@ -10,8 +10,8 @@ const config: IntegrationConfig = {
   color: "#e83330",
   category: "shipping",
   order: 20,
-  onGetStarted({ scrollToConfig }) {
-    scrollToConfig();
+  onGetStarted() {
+    window.dispatchEvent(new CustomEvent("xanos:pathao:connect"));
   },
 };
 

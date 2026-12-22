@@ -9,8 +9,8 @@ const config: IntegrationConfig = {
   color: "#b91c1c",
   category: "shipping",
   order: 100,
-  onGetStarted({ scrollToConfig }) {
-    scrollToConfig();
+  onGetStarted() {
+    window.dispatchEvent(new CustomEvent("xanos:aramex:connect"));
   },
 };
 

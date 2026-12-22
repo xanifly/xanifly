@@ -6,6 +6,7 @@ export type ConversationChannel =
   | "whatsapp"
   | "messenger"
   | "instagram"
+  | "telegram"
   | "sms"
   | "call";
 
@@ -22,6 +23,7 @@ class ChatConversationSchema extends Model {
       "whatsapp",
       "messenger",
       "instagram",
+      "telegram",
       "sms",
       "call",
     ] as const)
@@ -41,6 +43,9 @@ class ChatConversationSchema extends Model {
       .default("open")
       .index(),
     aiEnabled: XQL.boolean().default(true),
+    aiPausedUntil: XQL.date().nullable(),
+    isBlocked: XQL.boolean().default(false).index(),
+    blockedAt: XQL.date().nullable(),
     unreadCount: XQL.number().int().default(0),
     lastMessagePreview: XQL.string(250).nullable(),
     lastMessageAt: XQL.date().nullable().index(),

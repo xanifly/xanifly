@@ -15,8 +15,8 @@ const config: IntegrationConfig = {
     "Access to paste a small script snippet in your site header",
     "Preferred branch for routing live visitor chats",
   ],
-  onGetStarted({ scrollToConfig }) {
-    scrollToConfig();
+  onGetStarted() {
+    window.dispatchEvent(new CustomEvent("xanos:live_chat:connect"));
   },
 };
 

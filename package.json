@@ -13,7 +13,8 @@
     "start": "xanix start",
     "dev": "xanix dev",
     "build": "xanix build",
-    "studio": "xql studio main"
+    "studio": "xql studio main",
+    "tunnel": "cloudflared tunnel --protocol http2 run xanifly-dev"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",

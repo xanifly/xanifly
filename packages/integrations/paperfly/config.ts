@@ -9,8 +9,8 @@ const config: IntegrationConfig = {
   color: "#0284c7",
   category: "shipping",
   order: 50,
-  onGetStarted({ scrollToConfig }) {
-    scrollToConfig();
+  onGetStarted() {
+    window.dispatchEvent(new CustomEvent("xanos:paperfly:connect"));
   },
 };
 

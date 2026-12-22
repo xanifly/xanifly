@@ -34,7 +34,7 @@ class ChatMessageSchema extends Model {
       .default("text")
       .index(),
     body: XQL.string(4000).nullable(),
-    attachmentUrl: XQL.string(500).nullable(),
+    attachmentUrl: XQL.string(2000).nullable(),
     metaJson: XQL.string(4000).nullable(), // JSON: call duration/status, order/product details
     createdAt: XQL.createdAt(),
     updatedAt: XQL.updatedAt(),

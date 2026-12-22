@@ -3,6 +3,7 @@ import { useUserBranchWorkspace } from "xanos/hooks";
 import type { CustomerRow } from "./lib/customerUtils";
 import { CustomerBalanceDrawer } from "./partials/CustomerBalanceDrawer";
 import { CustomerDrawer } from "./partials/CustomerDrawer";
+import { CustomerOverviewDrawer } from "./partials/CustomerOverviewDrawer";
 import { customersPermission } from "./permission";
 
 export type CustomerDrawerActionProps = {
@@ -14,6 +15,10 @@ export type CustomerDrawerActionProps = {
 export type CustomerBalanceDrawerActionProps = {
   customer: CustomerRow;
   branchId?: number;
+};
+
+export type CustomerOverviewDrawerActionProps = {
+  customerId: number;
 };
 
 function GlobalCustomerDrawer({
@@ -84,6 +89,27 @@ function GlobalCustomerBalanceDrawer({
   );
 }
 
+function GlobalCustomerOverviewDrawer({
+  open,
+  props,
+  close,
+}: AppDrawerComponentProps<CustomerOverviewDrawerActionProps, void>) {
+  const workspace = useUserBranchWorkspace();
+  if (!workspace || !props?.customerId) return null;
+
+  return (
+    <CustomerOverviewDrawer
+      open={open}
+      orgId={workspace.org.id}
+      customerId={Number(props.customerId)}
+      currency={workspace.org.currency ?? "BDT"}
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen) close();
+      }}
+    />
+  );
+}
+
 export const customerDrawers: Record<string, AppDrawerConfig<any, any>> = {
   create: {
     title: "Add Customer",
@@ -117,5 +143,11 @@ export const customerDrawers: Record<string, AppDrawerConfig<any, any>> = {
     description: "Due, store credit & loyalty ledger.",
     size: "lg",
     component: GlobalCustomerBalanceDrawer,
+  },
+  overview: {
+    title: "Customer 360° Overview",
+    description: "Purchase history, delivery success rate & cancellation behavior.",
+    size: "lg",
+    component: GlobalCustomerOverviewDrawer,
   },
 };

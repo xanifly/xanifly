@@ -10,8 +10,8 @@ const config: IntegrationConfig = {
   color: "#00bf6f",
   category: "shipping",
   order: 10,
-  onGetStarted({ scrollToConfig }) {
-    scrollToConfig();
+  onGetStarted() {
+    window.dispatchEvent(new CustomEvent("xanos:steadfast:connect"));
   },
 };
 

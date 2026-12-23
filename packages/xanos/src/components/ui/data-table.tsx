@@ -316,10 +316,7 @@ export function DataTable<TData, TValue = unknown>({
         cellClassName: "w-10",
       } satisfies DataTableColumnMeta,
       header: ({ table }) => (
-        <div
-          className="flex items-center"
-          onClick={(e) => e.stopPropagation()}
-        >
+        <div className="flex items-center" onClick={(e) => e.stopPropagation()}>
           <Checkbox
             checked={table.getIsAllPageRowsSelected()}
             indeterminate={
@@ -334,10 +331,7 @@ export function DataTable<TData, TValue = unknown>({
         </div>
       ),
       cell: ({ row }) => (
-        <div
-          className="flex items-center"
-          onClick={(e) => e.stopPropagation()}
-        >
+        <div className="flex items-center" onClick={(e) => e.stopPropagation()}>
           <Checkbox
             checked={row.getIsSelected()}
             disabled={!row.getCanSelect()}
@@ -466,11 +460,11 @@ export function DataTable<TData, TValue = unknown>({
       )}
 
       {!isLoading && data.length === 0 ? (
-        emptyState ?? (
+        (emptyState ?? (
           <div className="rounded-xl border bg-card p-8 text-center text-sm text-muted-foreground">
             No records found.
           </div>
-        )
+        ))
       ) : (
         <div className="min-w-0 overflow-hidden rounded-xl border bg-card">
           <Table className="[&_th:first-child]:pl-4 [&_td:first-child]:pl-4 [&_th:last-child]:pr-4 [&_td:last-child]:pr-4">
@@ -479,8 +473,7 @@ export function DataTable<TData, TValue = unknown>({
                 <TableRow key={headerGroup.id}>
                   {headerGroup.headers.map((header) => {
                     const meta = header.column.columnDef.meta as
-                      | DataTableColumnMeta
-                      | undefined;
+                      DataTableColumnMeta | undefined;
                     return (
                       <TableHead
                         key={header.id}
@@ -506,8 +499,7 @@ export function DataTable<TData, TValue = unknown>({
                       <TableRow key={`skeleton-${rowIdx}`}>
                         {visibleCols.map((col, colIdx) => {
                           const meta = col.columnDef.meta as
-                            | DataTableColumnMeta
-                            | undefined;
+                            DataTableColumnMeta | undefined;
                           return (
                             <TableCell
                               key={col.id}
@@ -541,15 +533,12 @@ export function DataTable<TData, TValue = unknown>({
                       data-state={row.getIsSelected() ? "selected" : undefined}
                       className={onRowClick ? "cursor-pointer" : undefined}
                       onClick={
-                        onRowClick
-                          ? () => onRowClick(row.original)
-                          : undefined
+                        onRowClick ? () => onRowClick(row.original) : undefined
                       }
                     >
                       {row.getVisibleCells().map((cell) => {
                         const meta = cell.column.columnDef.meta as
-                          | DataTableColumnMeta
-                          | undefined;
+                          DataTableColumnMeta | undefined;
                         return (
                           <TableCell
                             key={cell.id}
@@ -564,8 +553,8 @@ export function DataTable<TData, TValue = unknown>({
                       })}
                     </TableRow>
                   ))}
-              </TableBody>
-            </Table>
+            </TableBody>
+          </Table>
 
           {!isLoading && pagination && <DataTablePagination {...pagination} />}
         </div>

@@ -51,13 +51,20 @@ export async function bkashGrantToken(
         signal: AbortSignal.timeout(12_000),
       },
     );
-    const json = (await res.json().catch(() => ({}))) as {
+    const rawText = await res.text().catch(() => "");
+    let json: {
       id_token?: string;
       refresh_token?: string;
       expires_in?: number;
       statusMessage?: string;
       msg?: string;
-    };
+    } = {};
+    try {
+      json = JSON.parse(rawText);
+    } catch {
+      const m = rawText.match(/"statusMessage"\s*:\s*"([^"]*)"/s);
+      if (m?.[1]) json.statusMessage = m[1].trim();
+    }
     if (!res.ok || !json.id_token) {
       return {
         ok: false,
@@ -208,6 +215,51 @@ async function resolveBkashSession(orgId: number): Promise<
   return { ok: true, env, creds: { username, password, appKey, appSecret } };
 }
 
+export async function bkashQueryPayment(
+  env: BkashEnv,
+  creds: BkashCredentials,
+  paymentID: string,
+) {
+  const tok = await bkashGrantToken(env, creds);
+  if (!tok.ok) return { ok: false as const, error: tok.error };
+  try {
+    const res = await fetch(
+      `${getBkashBaseUrl(env)}/tokenized/checkout/payment/status`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+          Authorization: tok.idToken,
+          "X-APP-Key": creds.appKey.trim(),
+        },
+        body: JSON.stringify({ paymentID }),
+        signal: AbortSignal.timeout(15_000),
+      },
+    );
+    const rawText = await res.text().catch(() => "");
+    let json: Record<string, any> = {};
+    try {
+      json = JSON.parse(rawText);
+    } catch {
+      const m = rawText.match(/"statusMessage"\s*:\s*"([^"]*)"/s);
+      if (m?.[1]) json.statusMessage = m[1].trim();
+    }
+    if (!res.ok) {
+      return {
+        ok: false as const,
+        error: json.statusMessage || `bKash query failed (${res.status}).`,
+      };
+    }
+    return { ok: true as const, data: json };
+  } catch (err) {
+    return {
+      ok: false as const,
+      error: err instanceof Error ? err.message : "Could not reach bKash API.",
+    };
+  }
+}
+
 export async function createBkashCheckout(
   orgId: number,
   input: Parameters<typeof bkashCreatePayment>[2],
@@ -221,4 +273,10 @@ export async function executeBkashCheckout(orgId: number, paymentID: string) {
   const s = await resolveBkashSession(orgId);
   if (!s.ok) return s;
   return bkashExecutePayment(s.env, s.creds, paymentID);
+}
+
+export async function queryBkashCheckout(orgId: number, paymentID: string) {
+  const s = await resolveBkashSession(orgId);
+  if (!s.ok) return s;
+  return bkashQueryPayment(s.env, s.creds, paymentID);
 }

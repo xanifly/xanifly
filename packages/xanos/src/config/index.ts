@@ -56,7 +56,9 @@ function buildPackageAppRoots(pkg: DiscoveredXanosPackage): AppRootEntry[] {
       dir: pkg.publicDir,
       basePath:
         pkg.meta.publicBasePath ??
-        (pkg.kind === "app" ? `/${pkg.slug}` : ""),
+        (pkg.kind === "app"
+          ? `/${pkg.slug}`
+          : `/api/webhooks/${pkg.slug}`),
     });
   }
 

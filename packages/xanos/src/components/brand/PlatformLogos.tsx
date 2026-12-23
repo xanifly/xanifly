@@ -581,11 +581,13 @@ export function ManualCourierLogo({ className }: LogoProps) {
 export function ResendLogo({ className }: LogoProps) {
   return (
     <SvgIcon className={className}>
-      <rect x="3" y="3" width="34" height="34" rx="9" fill="#09090B" />
-      <path
-        d="M12.5 11H21.8C25.3 11 27.6 13.05 27.6 16.3C27.6 18.8 26.25 20.65 23.95 21.3L28.1 29H23.75L20.1 21.9H16.4V29H12.5V11ZM16.4 14.3V18.7H21.2C22.85 18.7 23.7 17.85 23.7 16.5C23.7 15.15 22.85 14.3 21.2 14.3H16.4Z"
-        fill="#FFFFFF"
-      />
+      <rect x="3" y="3" width="34" height="34" rx="9" fill="#000000" />
+      <g transform="translate(10.4 10.4) scale(0.8)">
+        <path
+          d="M14.679 0c4.648 0 7.413 2.765 7.413 6.434s-2.765 6.434-7.413 6.434H12.33L24 24h-8.245l-8.88-8.44c-.636-.588-.93-1.273-.93-1.86c0-.831.587-1.565 1.713-1.883l4.574-1.224c1.737-.465 2.936-1.81 2.936-3.572c0-2.153-1.761-3.4-3.939-3.4H0V0z"
+          fill="#FFFFFF"
+        />
+      </g>
     </SvgIcon>
   );
 }

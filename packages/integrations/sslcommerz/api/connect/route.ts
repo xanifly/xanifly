@@ -60,8 +60,14 @@ export async function POST() {
     if (!check.ok) {
       return Response.json({ ok: false, error: check.error }, { status: 400 });
     }
+    const apiConnect = String(check.data?.APIConnect ?? "").toUpperCase();
+    const statusText = String(check.data?.status ?? "").toUpperCase();
     const rawMsg = JSON.stringify(check.data ?? {}).toLowerCase();
     if (
+      apiConnect === "FAILED" ||
+      apiConnect === "INVALID_REQUEST" ||
+      statusText === "INVALID_STORE" ||
+      statusText === "FAILED" ||
       /invalid[_\s-]*store|wrong[_\s-]*password|invalid[_\s-]*credential|store\s*not\s*found|unauthorized/.test(
         rawMsg,
       )
@@ -70,7 +76,7 @@ export async function POST() {
         {
           ok: false,
           error:
-            "SSLCommerz rejected these credentials. Please check your Store ID, Store Password, and environment.",
+            "SSLCommerz rejected these credentials (APIConnect: FAILED). Please check your Store ID, Store Password, and environment.",
         },
         { status: 400 },
       );

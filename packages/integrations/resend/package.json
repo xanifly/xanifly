@@ -1,0 +1,19 @@
+{
+  "name": "@xanos/resend",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./config.ts",
+    "./config": "./config.ts",
+    "./db": "./db.ts",
+    "./client": "./client.ts"
+  },
+  "peerDependencies": {
+    "xanos": "*"
+  },
+  "xanos": {
+    "kind": "integration",
+    "slug": "resend"
+  }
+}

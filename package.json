@@ -55,6 +55,7 @@
     "@xanos/purchases": "*",
     "@xanos/razorpay": "*",
     "@xanos/redx": "*",
+    "@xanos/resend": "*",
     "@xanos/shipments": "*",
     "@xanos/shippo": "*",
     "@xanos/sms-gateway": "*",

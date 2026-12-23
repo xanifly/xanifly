@@ -5,7 +5,7 @@ const config: IntegrationConfig = {
   id: "email",
   name: "Business Email (SMTP / IMAP)",
   description:
-    "Connect your support email address to receive and reply to customer threads centrally.",
+    "Connect your support email address (Gmail, Zoho, cPanel, Namecheap) centrally.",
   icon: "email",
   color: "#f59e0b",
   category: "messaging",
@@ -15,8 +15,8 @@ const config: IntegrationConfig = {
     "App password or SMTP/IMAP authentication credentials",
     "SPF/DKIM verified domain for reliable delivery",
   ],
-  onGetStarted({ scrollToConfig }) {
-    scrollToConfig();
+  onGetStarted() {
+    window.dispatchEvent(new CustomEvent("xanos:email:connect"));
   },
 };
 

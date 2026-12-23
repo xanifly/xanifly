@@ -214,11 +214,24 @@ export function BkashLogo({ className }: LogoProps) {
 export function SslCommerzLogo({ className }: LogoProps) {
   return (
     <SvgIcon className={className}>
-      <rect x="3" y="3" width="34" height="34" rx="9" fill="#1D4ED8" />
+      <defs>
+        <linearGradient id="sslc-bg" x1="3" y1="3" x2="37" y2="37" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#003E78" />
+          <stop offset="100%" stopColor="#275CAB" />
+        </linearGradient>
+      </defs>
+      <rect x="3" y="3" width="34" height="34" rx="9" fill="url(#sslc-bg)" />
+      {/* SSLCOMMERZ stylized double-swoosh mark */}
       <path
-        d="M20 9.5L28.5 13V19.8C28.5 24.9 24.87 29.46 20 30.8C15.13 29.46 11.5 24.9 11.5 19.8V13L20 9.5ZM18.4 23.5L24.7 17.2L23.25 15.75L18.4 20.6L16.35 18.55L14.9 20L18.4 23.5Z"
+        d="M27.8 14.3C26.2 12.1 23.4 10.8 20 10.8C15.1 10.8 11.7 13.3 11.7 16.9C11.7 20.1 14.1 21.7 18.6 22.4L20.8 22.8C23.1 23.2 24.1 23.9 24.1 25.1C24.1 26.6 22.5 27.5 19.9 27.5C17.1 27.5 14.9 26.4 13.4 24.5L10.7 27.1C12.8 29.7 16 31.1 20 31.1C25.3 31.1 28.7 28.5 28.7 24.7C28.7 21.2 26.1 19.6 21.3 18.8L19.1 18.4C17 18.1 16.2 17.5 16.2 16.4C16.2 15.1 17.7 14.2 20 14.2C22.2 14.2 24 15.1 25.3 16.6L27.8 14.3Z"
         fill="#FFFFFF"
       />
+      {/* Signature SSL sky-blue accent arc */}
+      <path
+        d="M11.5 11.6C13.8 9.9 16.8 9 20 9C23.6 9 26.9 10.2 29.3 12.4L27.4 14.2C25.5 12.5 22.9 11.5 20 11.5C17.3 11.5 14.9 12.3 13 13.6L11.5 11.6Z"
+        fill="#00AEEF"
+      />
+      <rect x="11.5" y="32.2" width="17" height="2" rx="1" fill="#00AEEF" />
     </SvgIcon>
   );
 }
@@ -263,9 +276,29 @@ export function createCourierLogo(colorClass: string, label?: string) {
 export function NagadLogo({ className }: LogoProps) {
   return (
     <SvgIcon className={className}>
-      <rect x="3" y="3" width="34" height="34" rx="9" fill="#F25C19" />
-      <circle cx="20" cy="20" r="8.5" stroke="#FFFFFF" strokeWidth="2.6" />
-      <path d="M16.5 23.5L23.5 16.5" stroke="#FFFFFF" strokeWidth="2.6" strokeLinecap="round" />
+      <defs>
+        <linearGradient id="nagad-bg" x1="6" y1="3" x2="34" y2="37" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#F7941D" />
+          <stop offset="55%" stopColor="#F25C19" />
+          <stop offset="100%" stopColor="#ED1C24" />
+        </linearGradient>
+      </defs>
+      <rect x="3" y="3" width="34" height="34" rx="9" fill="url(#nagad-bg)" />
+      {/* Nagad emblem: white circular base + layered flame/ribbon petals */}
+      <circle cx="20" cy="20.5" r="10.2" fill="#FFFFFF" />
+      <path
+        d="M20 11.6C16.2 13.6 13.9 16.9 13.9 20.6C13.9 24.1 16.4 27 20 27.6C17.9 25.7 16.9 23.2 17.4 20.4C17.9 17.7 19.6 15.5 22.1 14C21.6 13 20.9 12.2 20 11.6Z"
+        fill="#ED1C24"
+      />
+      <path
+        d="M22.9 13.3C20.4 15.4 19 18.1 19 21.1C19 24 20.5 26.5 22.9 28.2C25.5 26.9 27.1 24.2 27.1 21C27.1 17.6 25.5 14.8 22.9 13.3Z"
+        fill="#F7941D"
+      />
+      <path
+        d="M20 10.2C22.4 11.1 24.1 12.9 24.6 15.3C22.8 14.6 21.2 14.6 19.6 15.3C19.1 13.4 19.3 11.7 20 10.2Z"
+        fill="#F7941D"
+      />
+      <circle cx="20" cy="20.5" r="2.2" fill="#FFFFFF" />
     </SvgIcon>
   );
 }

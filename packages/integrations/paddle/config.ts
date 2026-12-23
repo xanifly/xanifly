@@ -10,8 +10,8 @@ const config: IntegrationConfig = {
   color: "#facc15",
   category: "payment",
   order: 80,
-  onGetStarted({ scrollToConfig }) {
-    scrollToConfig();
+  onGetStarted() {
+    window.dispatchEvent(new CustomEvent("xanos:paddle:connect"));
   },
 };
 

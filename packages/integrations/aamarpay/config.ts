@@ -10,8 +10,8 @@ const config: IntegrationConfig = {
   color: "#16a34a",
   category: "payment",
   order: 40,
-  onGetStarted({ scrollToConfig }) {
-    scrollToConfig();
+  onGetStarted() {
+    window.dispatchEvent(new CustomEvent("xanos:aamarpay:connect"));
   },
 };
 

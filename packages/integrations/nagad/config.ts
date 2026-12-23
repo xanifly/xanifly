@@ -10,8 +10,8 @@ const config: IntegrationConfig = {
   color: "#f25c19",
   category: "payment",
   order: 20,
-  onGetStarted({ scrollToConfig }) {
-    scrollToConfig();
+  onGetStarted() {
+    window.dispatchEvent(new CustomEvent("xanos:nagad:connect"));
   },
 };
 

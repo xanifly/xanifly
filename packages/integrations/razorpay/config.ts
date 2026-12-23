@@ -10,8 +10,8 @@ const config: IntegrationConfig = {
   color: "#3395ff",
   category: "payment",
   order: 90,
-  onGetStarted({ scrollToConfig }) {
-    scrollToConfig();
+  onGetStarted() {
+    window.dispatchEvent(new CustomEvent("xanos:razorpay:connect"));
   },
 };
 

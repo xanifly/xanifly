@@ -10,8 +10,8 @@ const config: IntegrationConfig = {
   color: "#10b981",
   category: "payment",
   order: 50,
-  onGetStarted({ scrollToConfig }) {
-    scrollToConfig();
+  onGetStarted() {
+    window.dispatchEvent(new CustomEvent("xanos:cod:connect"));
   },
 };
 

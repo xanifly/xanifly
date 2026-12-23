@@ -11,8 +11,8 @@ const config: IntegrationConfig = {
   color: "#e2136e",
   category: "payment",
   order: 10,
-  onGetStarted({ scrollToConfig }) {
-    scrollToConfig();
+  onGetStarted() {
+    window.dispatchEvent(new CustomEvent("xanos:bkash:connect"));
   },
 };
 

@@ -11,8 +11,8 @@ const config: IntegrationConfig = {
   color: "#1d4ed8",
   category: "payment",
   order: 30,
-  onGetStarted({ scrollToConfig }) {
-    scrollToConfig();
+  onGetStarted() {
+    window.dispatchEvent(new CustomEvent("xanos:sslcommerz:connect"));
   },
 };
 

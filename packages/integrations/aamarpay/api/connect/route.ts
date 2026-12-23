@@ -5,7 +5,10 @@ import {
   OrganizationModel,
   saveOrgIntegration,
 } from "xanos";
-import type { AamarpayEnv } from "../../client";
+import {
+  aamarpayVerifyTransaction,
+  type AamarpayEnv,
+} from "../../client";
 
 export async function POST() {
   const user = Auth.data();
@@ -46,6 +49,30 @@ export async function POST() {
       return Response.json(
         { ok: false, error: "Organization not found." },
         { status: 404 },
+      );
+    }
+
+    const check = await aamarpayVerifyTransaction(
+      env,
+      { storeId, signatureKey },
+      "xanifly_ping",
+    );
+    if (!check.ok) {
+      return Response.json({ ok: false, error: check.error }, { status: 400 });
+    }
+    const rawMsg = JSON.stringify(check.data ?? {}).toLowerCase();
+    if (
+      /invalid[_\s-]*store|invalid[_\s-]*signature|wrong[_\s-]*signature|merchant\s*not\s*found|unauthorized|invalid[_\s-]*credential/.test(
+        rawMsg,
+      )
+    ) {
+      return Response.json(
+        {
+          ok: false,
+          error:
+            "aamarPay rejected these credentials. Please check your Store ID, Signature Key, and environment.",
+        },
+        { status: 400 },
       );
     }
 

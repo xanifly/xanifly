@@ -5,7 +5,10 @@ import {
   OrganizationModel,
   saveOrgIntegration,
 } from "xanos";
-import type { SslcommerzEnv } from "../../client";
+import {
+  sslcommerzValidateOrder,
+  type SslcommerzEnv,
+} from "../../client";
 
 export async function POST() {
   const user = Auth.data();
@@ -46,6 +49,30 @@ export async function POST() {
       return Response.json(
         { ok: false, error: "Organization not found." },
         { status: 404 },
+      );
+    }
+
+    const check = await sslcommerzValidateOrder(
+      env,
+      { storeId, storePassword },
+      "xanifly_ping",
+    );
+    if (!check.ok) {
+      return Response.json({ ok: false, error: check.error }, { status: 400 });
+    }
+    const rawMsg = JSON.stringify(check.data ?? {}).toLowerCase();
+    if (
+      /invalid[_\s-]*store|wrong[_\s-]*password|invalid[_\s-]*credential|store\s*not\s*found|unauthorized/.test(
+        rawMsg,
+      )
+    ) {
+      return Response.json(
+        {
+          ok: false,
+          error:
+            "SSLCommerz rejected these credentials. Please check your Store ID, Store Password, and environment.",
+        },
+        { status: 400 },
       );
     }
 

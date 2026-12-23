@@ -5,7 +5,7 @@ import {
   OrganizationModel,
   saveOrgIntegration,
 } from "xanos";
-import type { DhlEnv } from "../../client";
+import { dhlTrackShipment, type DhlEnv } from "../../client";
 
 export async function POST() {
   const user = Auth.data();
@@ -47,6 +47,24 @@ export async function POST() {
       return Response.json(
         { ok: false, error: "Organization not found." },
         { status: 404 },
+      );
+    }
+
+    const check = await dhlTrackShipment(
+      env,
+      { apiKey, apiSecret, accountNumber: accountNumber || undefined },
+      "0000000000",
+    );
+    if (!check.ok && (check.status === 401 || check.status === 403 || check.status === 500)) {
+      return Response.json(
+        {
+          ok: false,
+          error:
+            check.status === 401 || check.status === 403
+              ? "DHL Express rejected these API credentials. Please check your API Key, API Secret, and environment."
+              : check.error,
+        },
+        { status: 400 },
       );
     }
 

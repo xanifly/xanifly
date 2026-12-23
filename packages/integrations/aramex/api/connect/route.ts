@@ -5,7 +5,7 @@ import {
   OrganizationModel,
   saveOrgIntegration,
 } from "xanos";
-import type { AramexEnv } from "../../client";
+import { aramexTrackShipments, type AramexEnv } from "../../client";
 
 export async function POST() {
   const user = Auth.data();
@@ -64,6 +64,35 @@ export async function POST() {
         { ok: false, error: "Organization not found." },
         { status: 404 },
       );
+    }
+
+    const check = await aramexTrackShipments(
+      env,
+      {
+        userName,
+        password,
+        accountNumber,
+        accountPin,
+        accountEntity,
+        accountCountryCode,
+      },
+      ["0000000000"],
+    );
+    if (!check.ok) {
+      const lower = (check.error ?? "").toLowerCase();
+      if (
+        check.status === 401 ||
+        check.status === 403 ||
+        check.status === 500 ||
+        /invalid.*(user|pass|account|pin|entity|country|credential|login)|auth/.test(
+          lower,
+        )
+      ) {
+        return Response.json(
+          { ok: false, error: check.error },
+          { status: 400 },
+        );
+      }
     }
 
     const existing: any = await OrganizationIntegrationModel.findOne({

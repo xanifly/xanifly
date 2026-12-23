@@ -5,7 +5,7 @@ import {
   OrganizationModel,
   saveOrgIntegration,
 } from "xanos";
-import type { PaperflyEnv } from "../../client";
+import { paperflyTrackOrder, type PaperflyEnv } from "../../client";
 
 export async function POST() {
   const user = Auth.data();
@@ -50,6 +50,32 @@ export async function POST() {
         { ok: false, error: "Organization not found." },
         { status: 404 },
       );
+    }
+
+    const check = await paperflyTrackOrder(
+      env,
+      { username, password, paperflyKey },
+      "xanifly_ping",
+    );
+    if (!check.ok) {
+      const lower = (check.error ?? "").toLowerCase();
+      if (
+        check.status === 401 ||
+        check.status === 403 ||
+        check.status === 500 ||
+        /unauthorized|invalid.*key|invalid.*user|invalid.*pass|auth/.test(lower)
+      ) {
+        return Response.json(
+          {
+            ok: false,
+            error:
+              check.status === 401 || check.status === 403
+                ? "Paperfly rejected these credentials. Please check your Username, Password, PaperflyKey, and environment."
+                : check.error,
+          },
+          { status: 400 },
+        );
+      }
     }
 
     const existing: any = await OrganizationIntegrationModel.findOne({

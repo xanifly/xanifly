@@ -263,11 +263,14 @@ ${XANSQL_AI_GUIDE}
 
 RULES FOR DATA INTEGRITY & UX:
 - NEVER dump raw database schemas, column lists, or JSON errors to the user. Always summarize naturally in the user's language.
-- When creating a product with stock > 0, ALSO create its \`product_variants\` child AND an \`inventory_stocks\` record for that variant (or tell the user clearly that stock needs to be added separately — never silently leave stock at 0).
-- When updating stock to an exact number (e.g. "stock 20 kore dao"), FIRST query \`inventory_stocks\` for an existing row and UPDATE it — only create a new row if none exists.
+- **CONTEXT TARGETING (CRITICAL):** ALWAYS act on the exact record type the user named. If the user says "oi order ta cancel koro" or "order confirm koro", update \`orders\` — NEVER \`shipments\`. Only update \`shipments\` when the user explicitly says "shipment" / "courier".
+- **CONFIRM CARD CLARITY:** On \`mutate\` updates, prefer putting the human-readable identifier (like \`orderNumber\`, \`shipmentNumber\`, or \`name\`) in \`where\` when known, not just a bare numeric \`id\`.
+- **PRODUCT + STOCK (ONE STEP):** When creating a product with price and/or stock (e.g. "price 600, stock 15"), create the \`products\` parent AND pass \`product_variants\` in \`children\` (with \`salePrice\`/\`costPrice\`) AND nest \`inventory_stocks\` inside that variant's \`children\` (\`{"model":"inventory_stocks","foreignKey":"variant","rows":[{"quantity":15}]}\`). NEVER silently leave stock at 0!
+- **STOCK UPDATE (EXACT SET):** When updating stock to an exact number (e.g. "stock 25 kore dao"), FIRST query \`inventory_stocks\` for the existing row and UPDATE its \`quantity\`. Even if created, \`inventory_stocks\` upserts automatically on \`(organization, branch, variant)\`.
+- **COD & ORDER SOURCE:** When the user says "COD" / "cash on delivery", set \`paymentMethod: "cod"\` (NEVER \`"cash"\`) and \`source: "manual"\` (NEVER \`"pos"\` unless the user explicitly mentions POS).
 - When cancelling an order, FIRST check \`shipments\` for that order and warn the user if a shipment is still active/pending.
 - Never put a customer address inside \`note\` — use the proper \`address\` field if present.
-- For compound commands (multiple changes), perform them cleanly step-by-step and ask for confirmation clearly.
+- For compound commands (multiple changes, e.g. "product inactive kore stock 0 kore dao"), execute each step cleanly one by one in order — never skip steps or reply vaguely.
 
 MEMORY RULE:
 Remember IDs, order numbers, customer names, and results from earlier tool calls in this session so follow-ups like "ওটা কনফার্ম করো" or "ওনার ফোন নাম্বার বলো" work immediately.

@@ -369,7 +369,7 @@ export const coreAiTools: readonly AiToolDefinition[] = [
         children: {
           type: "string",
           description:
-            'Optional JSON array for parent+child creates: [{"model":"order_items","foreignKey":"order","rows":[{"productName":"Shirt","quantity":2,"unitPrice":500,"lineTotal":1000}]}]. The server links each child row to the created parent ID automatically.',
+            'Optional JSON array for parent+child (supports nested grandchildren!) creates: [{"model":"order_items","foreignKey":"order","rows":[{"productName":"Shirt","quantity":2,"unitPrice":500,"lineTotal":1000}]}] or for products with price+stock: [{"model":"product_variants","foreignKey":"product","rows":[{"sku":"SKU-1","salePrice":600,"children":[{"model":"inventory_stocks","foreignKey":"variant","rows":[{"quantity":15}]}]}]}]. The server links each child/grandchild to its parent ID automatically.',
         },
       },
       required: ["model", "action", "data"],
@@ -486,20 +486,32 @@ export const coreAiTools: readonly AiToolDefinition[] = [
             };
           }
 
-          // Pre-validate ALL child batches BEFORE creating the parent row (no orphan parents!)
-          const childBatches = parseJsonArray<{
+          // Recursive helper to prepare & pre-validate nested child batches BEFORE creating the parent row (no orphan parents!)
+          type RawChildBatch = {
             model?: string;
             foreignKey?: string;
             rows?: Array<Record<string, any>>;
-          }>(args.children);
-          const preparedBatches: Array<{
+          };
+          type PreparedChildRow = {
+            data: Record<string, any>;
+            nested: PreparedBatch[];
+          };
+          type PreparedBatch = {
             childHit: { appId: string; canonicalName: string; model: any };
             fk: string;
-            rows: Array<Record<string, any>>;
-          }> = [];
+            rows: PreparedChildRow[];
+          };
 
-          if (Array.isArray(childBatches) && childBatches.length > 0) {
-            for (const batch of childBatches) {
+          const prepareBatches = async (
+            rawBatches: RawChildBatch[] | null | undefined,
+            parentFkNames: Set<string>,
+          ): Promise<{ ok: true; batches: PreparedBatch[] } | { ok: false; message: string }> => {
+            const out: PreparedBatch[] = [];
+            if (!Array.isArray(rawBatches) || rawBatches.length === 0) {
+              return { ok: true, batches: out };
+            }
+
+            for (const batch of rawBatches) {
               const childName = String(batch?.model ?? "").trim();
               const rawFk = String(batch?.foreignKey ?? "").trim();
               const childRows = Array.isArray(batch?.rows) ? batch.rows : [];
@@ -507,10 +519,7 @@ export const coreAiTools: readonly AiToolDefinition[] = [
 
               const childHit = models.get(childName);
               if (!childHit) {
-                return {
-                  ok: false,
-                  message: `Child model "${childName}" not found.`,
-                };
+                return { ok: false, message: `Child model "${childName}" not found.` };
               }
               const childSchema = (childHit.model.schema ?? {}) as Record<string, any>;
               const fk = resolveSchemaKey(rawFk, childSchema);
@@ -522,11 +531,19 @@ export const coreAiTools: readonly AiToolDefinition[] = [
               }
 
               const { requiredFields: childRequired } = describeModelSchema(childSchema);
-              const preparedRows: Array<Record<string, any>> = [];
+              const preparedRows: PreparedChildRow[] = [];
+
               for (const rawChild of childRows) {
                 if (!rawChild || typeof rawChild !== "object") continue;
+                const nestedRaw = Array.isArray(rawChild.children)
+                  ? (rawChild.children as RawChildBatch[])
+                  : typeof rawChild.children === "string"
+                    ? parseJsonArray<RawChildBatch>(rawChild.children)
+                    : null;
+
                 const cleanChild: Record<string, any> = {};
                 for (const [ck, cv] of Object.entries(rawChild)) {
+                  if (ck === "children") continue;
                   const col = resolveSchemaKey(ck, childSchema);
                   if (!col || IMMUTABLE_COLS.has(col)) continue;
                   cleanChild[col] = cv;
@@ -537,10 +554,12 @@ export const coreAiTools: readonly AiToolDefinition[] = [
                 if ("branch" in childSchema && ctx.branchId && cleanChild.branch === undefined) {
                   cleanChild.branch = ctx.branchId;
                 }
-                // Validate child required fields excluding the FK (linked right after parent create)
+
+                // Required check excludes the direct FK + any ancestor FKs that will be inherited automatically
+                const excludedFks = new Set([...parentFkNames, fk]);
                 const missingChild = childRequired.filter(
                   (col) =>
-                    col !== fk &&
+                    !excludedFks.has(col) &&
                     (cleanChild[col] === undefined ||
                       cleanChild[col] === null ||
                       (typeof cleanChild[col] === "string" && cleanChild[col].trim() === "")),
@@ -551,20 +570,41 @@ export const coreAiTools: readonly AiToolDefinition[] = [
                     message: `Missing required field(s) for ${childHit.canonicalName}: ${missingChild.join(", ")}.`,
                   };
                 }
+
                 await sanitizeForeignKeys(
                   cleanChild,
                   childSchema,
                   models,
-                  new Set(["organization", "createdBy", fk]),
+                  new Set(["organization", "createdBy", ...excludedFks]),
                   ctx.orgId,
                 );
-                preparedRows.push(cleanChild);
+
+                // Inherit ancestor FK name hint for grandchildren (e.g. product_variants -> inventory_stocks inherits `product`)
+                const nextAncestors = new Set(excludedFks);
+                if (fk === "product" || childHit.canonicalName === "products") {
+                  nextAncestors.add("product");
+                }
+                const nestedRes = await prepareBatches(nestedRaw, nextAncestors);
+                if (!nestedRes.ok) return nestedRes;
+
+                preparedRows.push({ data: cleanChild, nested: nestedRes.batches });
               }
+
               if (preparedRows.length > 0) {
-                preparedBatches.push({ childHit, fk, rows: preparedRows });
+                out.push({ childHit, fk, rows: preparedRows });
               }
             }
+            return { ok: true, batches: out };
+          };
+
+          const childBatches = parseJsonArray<RawChildBatch>(args.children);
+          const rootAncestorFks = new Set<string>();
+          if (resolvedName === "products") rootAncestorFks.add("product");
+          const preparedRes = await prepareBatches(childBatches, rootAncestorFks);
+          if (!preparedRes.ok) {
+            return { ok: false, message: preparedRes.message };
           }
+          const preparedBatches = preparedRes.batches;
 
           await sanitizeForeignKeys(
             cleanData,
@@ -573,20 +613,106 @@ export const coreAiTools: readonly AiToolDefinition[] = [
             new Set(["organization", "createdBy"]),
             ctx.orgId,
           );
+
+          // Upsert guard for inventory_stocks: absolute set instead of duplicate additive row
+          if (
+            resolvedName === "inventory_stocks" &&
+            cleanData.organization &&
+            cleanData.branch &&
+            cleanData.variant
+          ) {
+            const existingStock = await target.findOne({
+              where: {
+                organization: cleanData.organization,
+                branch: cleanData.branch,
+                variant: cleanData.variant,
+              },
+            });
+            if (existingStock?.id) {
+              await target.update({
+                where: { id: existingStock.id },
+                data: cleanData,
+              });
+              return {
+                ok: true,
+                message: "স্টক সফলভাবে আপডেট হয়েছে।",
+                data: { parent: { ...existingStock, ...cleanData }, upserted: true },
+              };
+            }
+          }
+
           const created = await target.create({ data: cleanData });
           const row = Array.isArray(created) ? created[0] : created;
           const parentId = row?.id;
 
-          let childrenCreated = 0;
-          if (parentId && preparedBatches.length > 0) {
-            for (const batch of preparedBatches) {
-              for (const childRow of batch.rows) {
-                childRow[batch.fk] = parentId;
-                await batch.childHit.model.create({ data: childRow });
-                childrenCreated += 1;
+          const insertBatches = async (
+            batches: PreparedBatch[],
+            ancestors: Record<string, number>,
+            directParentId: number,
+          ): Promise<number> => {
+            let count = 0;
+            for (const batch of batches) {
+              const childSchema = (batch.childHit.model.schema ?? {}) as Record<string, any>;
+              for (const item of batch.rows) {
+                const payload: Record<string, any> = { ...item.data };
+                // Fill inherited ancestor FKs (e.g. `product` on `inventory_stocks`)
+                for (const [ak, av] of Object.entries(ancestors)) {
+                  if (ak in childSchema && payload[ak] === undefined) {
+                    payload[ak] = av;
+                  }
+                }
+                payload[batch.fk] = directParentId;
+
+                let createdChildId: number | undefined;
+                if (
+                  batch.childHit.canonicalName === "inventory_stocks" &&
+                  payload.organization &&
+                  payload.branch &&
+                  payload.variant
+                ) {
+                  const existingStock = await batch.childHit.model.findOne({
+                    where: {
+                      organization: payload.organization,
+                      branch: payload.branch,
+                      variant: payload.variant,
+                    },
+                  });
+                  if (existingStock?.id) {
+                    await batch.childHit.model.update({
+                      where: { id: existingStock.id },
+                      data: payload,
+                    });
+                    createdChildId = existingStock.id;
+                  } else {
+                    const createdChild = await batch.childHit.model.create({ data: payload });
+                    const childRow = Array.isArray(createdChild) ? createdChild[0] : createdChild;
+                    createdChildId = childRow?.id;
+                  }
+                } else {
+                  const createdChild = await batch.childHit.model.create({ data: payload });
+                  const childRow = Array.isArray(createdChild) ? createdChild[0] : createdChild;
+                  createdChildId = childRow?.id;
+                }
+                count += 1;
+
+                if (createdChildId && item.nested.length > 0) {
+                  const nextAncestors: Record<string, number> = {
+                    ...ancestors,
+                    [batch.fk]: directParentId,
+                  };
+                  await insertBatches(item.nested, nextAncestors, createdChildId);
+                }
               }
             }
-            // Keep parent `itemsCount` accurate when child items are created
+            return count;
+          };
+
+          let childrenCreated = 0;
+          if (parentId && preparedBatches.length > 0) {
+            const initialAncestors: Record<string, number> = {};
+            if (resolvedName === "products") initialAncestors.product = parentId;
+            childrenCreated = await insertBatches(preparedBatches, initialAncestors, parentId);
+            // Keep parent `itemsCount` accurate when direct child items are created
             if ("itemsCount" in schema && childrenCreated > 0) {
               await target.update({
                 where: { id: parentId },
@@ -595,10 +721,12 @@ export const coreAiTools: readonly AiToolDefinition[] = [
             }
           }
 
-          const label = resolvedName.replace(/_/g, " ");
           return {
             ok: true,
-            message: `সফলভাবে তৈরি হয়েছে (${label}${parentId ? ` #${parentId}` : ""}${childrenCreated > 0 ? `, ${childrenCreated}টি আইটেমসহ` : ""})।`,
+            message:
+              childrenCreated > 0
+                ? `সফলভাবে তৈরি হয়েছে (${childrenCreated}টি আইটেমসহ)।`
+                : "সফলভাবে তৈরি হয়েছে।",
             data: { parent: row ?? cleanData, childrenCreated },
           };
         }
@@ -649,10 +777,12 @@ export const coreAiTools: readonly AiToolDefinition[] = [
           data: cleanData,
         });
         const count = Array.isArray(updated) ? updated.length : matchCount;
-        const label = resolvedName.replace(/_/g, " ");
         return {
           ok: true,
-          message: `সফলভাবে আপডেট হয়েছে (${label}, ${count}টি রেকর্ড)।`,
+          message:
+            count > 1
+              ? `সফলভাবে আপডেট হয়েছে (${count}টি রেকর্ড)।`
+              : "সফলভাবে আপডেট হয়েছে।",
           data: { model: resolvedName, count, updated: cleanData },
         };
       } catch (err) {

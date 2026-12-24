@@ -293,6 +293,17 @@ export default function ShipmentsListPage() {
     }
   }, [listState.data, page]);
 
+  useEffect(() => {
+    const onDataChanged = () => {
+      listState.reload();
+      metaState.reload();
+    };
+    window.addEventListener("xanifly:data-changed", onDataChanged);
+    return () => {
+      window.removeEventListener("xanifly:data-changed", onDataChanged);
+    };
+  }, [listState.reload, metaState.reload]);
+
   const branchNameMap = useMemo(() => {
     const map = new Map<number, string>();
     for (const b of metaState.data?.branches ?? []) {

@@ -290,7 +290,7 @@ export async function runXanosAIStream(
       },
     ];
 
-    const maxRounds = 6;
+    const maxRounds = 10;
     for (let round = 0; round < maxRounds; round += 1) {
       const streamResult = await ai.models.generateContentStream({
         model,
@@ -431,7 +431,9 @@ export async function runXanosAIStream(
       full.trim() ||
       (pendingConfirmation
         ? ""
-        : "অনুরোধটি প্রসেস করা গেছে — অনুগ্রহ করে একটু বিস্তারিত বা নির্দিষ্ট করে বলুন।");
+        : usedTools.length > 0
+          ? "কাজটি প্রসেস করা হয়েছে। কিছু বাকি থাকলে বলুন, সাথে সাথে করে দিচ্ছি।"
+          : "অনুরোধটি বুঝতে একটু অসুবিধা হয়েছে — অনুগ্রহ করে একটু নির্দিষ্ট করে বলুন।");
     if (!full.trim() && finalReply) {
       input.onChunk(finalReply);
     }

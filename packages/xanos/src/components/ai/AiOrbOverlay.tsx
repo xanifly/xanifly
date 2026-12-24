@@ -416,27 +416,47 @@ function ConfirmCard({
                         it.product_name ??
                         it.name ??
                         it.title ??
+                        it.sku ??
                         `Item ${ri + 1}`,
                     );
                     const qty = it.quantity ?? it.qty;
+                    const price = it.salePrice ?? it.unitPrice ?? it.costPrice;
                     const total = it.lineTotal ?? it.total;
+                    const nestedStock = Array.isArray(it.children)
+                      ? it.children.find(
+                          (nc: any) =>
+                            String(nc?.model ?? "").toLowerCase() ===
+                            "inventory_stocks",
+                        )?.rows?.[0]?.quantity
+                      : undefined;
                     return (
                       <div
                         key={ri}
-                        className="flex items-center justify-between gap-2 text-xs"
+                        className="flex flex-col gap-0.5 text-xs"
                       >
-                        <span className="min-w-0 truncate font-medium">
-                          {label}
-                          {qty !== undefined && (
-                            <span className="ml-1 text-muted-foreground">
-                              × {String(qty)}
-                            </span>
-                          )}
-                        </span>
-                        {total !== undefined && (
-                          <span className="shrink-0 font-semibold">
-                            ৳{Number(total).toFixed(2)}
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="min-w-0 truncate font-medium">
+                            {label}
+                            {qty !== undefined && (
+                              <span className="ml-1 text-muted-foreground">
+                                × {String(qty)}
+                              </span>
+                            )}
                           </span>
+                          {total !== undefined ? (
+                            <span className="shrink-0 font-semibold">
+                              ৳{Number(total).toFixed(2)}
+                            </span>
+                          ) : price !== undefined ? (
+                            <span className="shrink-0 font-semibold">
+                              ৳{Number(price).toFixed(2)}
+                            </span>
+                          ) : null}
+                        </div>
+                        {nestedStock !== undefined && (
+                          <div className="text-[11px] text-muted-foreground">
+                            Stock: {String(nestedStock)} pcs
+                          </div>
                         )}
                       </div>
                     );
@@ -1110,6 +1130,13 @@ export function AiOrbOverlay({
           message: "Confirmed.",
           confirmedTool: confirmed,
         });
+        if (res.ok && typeof window !== "undefined") {
+          window.dispatchEvent(
+            new CustomEvent("xanifly:data-changed", {
+              detail: { toolName: confirmed.name, args: confirmed.args },
+            }),
+          );
+        }
         applyStreamActions(res.actions);
         if (res.reply) {
           persistChatMessage("assistant", res.reply);
@@ -1142,6 +1169,13 @@ export function AiOrbOverlay({
     }
 
     const res = await tool.execute(args, toolCtxRef.current);
+    if (res.ok && typeof window !== "undefined") {
+      window.dispatchEvent(
+        new CustomEvent("xanifly:data-changed", {
+          detail: { toolName: pending.toolName, args },
+        }),
+      );
+    }
     if (res.action?.type === "navigate" && res.action.href) {
       navigate(res.action.href);
     } else if (res.action?.type === "open_drawer" && res.action.drawerId) {

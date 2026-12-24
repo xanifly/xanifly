@@ -257,6 +257,18 @@ export default function ProductsListPage() {
     return map;
   }, [branchStockRaw]);
 
+  useEffect(() => {
+    const onDataChanged = () => {
+      reloadProducts();
+      reloadStock();
+      reloadMeta();
+    };
+    window.addEventListener("xanifly:data-changed", onDataChanged);
+    return () => {
+      window.removeEventListener("xanifly:data-changed", onDataChanged);
+    };
+  }, [reloadProducts, reloadStock, reloadMeta]);
+
   const unitMap = useMemo(
     () => new Map(meta.units.map((u) => [u.id, u])),
     [meta.units],

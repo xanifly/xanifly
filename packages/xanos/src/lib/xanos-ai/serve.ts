@@ -534,6 +534,11 @@ export async function runXanosAIStream(
     const confirmPrompt =
       pendingConfirmation && !full.trim()
         ? [
+            pendingConfirmation.preview?.title
+              ? `${pendingConfirmation.preview.title}${pendingConfirmation.preview.recordLabel ? `: ${pendingConfirmation.preview.recordLabel}` : ""}.`
+              : pendingConfirmation.title
+                ? `${pendingConfirmation.title}.`
+                : "",
             pendingConfirmation.preview?.warnings?.length
               ? pendingConfirmation.preview.warnings.join(" ")
               : "",

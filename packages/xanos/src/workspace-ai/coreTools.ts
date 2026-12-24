@@ -344,7 +344,41 @@ export const coreAiTools: readonly AiToolDefinition[] = [
       'Create or update records on ANY registered model using native Xansql (ALWAYS shows ONE Confirm Card first; delete is disabled). Supports optional `children` for atomic parent+child creation (e.g. orders + order_items, purchases + purchase_items). Call `get_schema` first so every field name & enum matches exactly. Organization, branch, and createdBy are auto-injected.',
     scope: "workspace",
     requiresConfirmation: true,
-    confirmationTitle: "Confirm database change",
+    confirmationTitle: "Confirm action",
+    buildConfirmationPreview(args) {
+      const action = String(args.action ?? "update").toLowerCase() === "create" ? "Create" : "Update";
+      const model = String(args.model ?? "").replace(/_/g, " ").trim();
+      const dataObj = parseJsonObject(args.data) ?? {};
+      const whereObj = parseJsonObject(args.where) ?? {};
+      const recordLabel = String(
+        dataObj.name ??
+          dataObj.title ??
+          dataObj.orderNumber ??
+          dataObj.shipmentNumber ??
+          whereObj.orderNumber ??
+          whereObj.shipmentNumber ??
+          whereObj.name ??
+          "",
+      ).trim();
+      const fields = Object.entries(dataObj)
+        .filter(([k]) => !["organization", "branch", "createdBy", "id"].includes(k))
+        .slice(0, 8)
+        .map(([k, v]) => ({
+          label: k
+            .replace(/([a-z])([A-Z])/g, "$1 $2")
+            .replace(/_/g, " ")
+            .replace(/\b\w/g, (m) => m.toUpperCase()),
+          after: typeof v === "object" ? JSON.stringify(v) : String(v ?? ""),
+        }));
+      return {
+        title: model
+          ? `${action} ${model.replace(/s$/, "").replace(/\b\w/g, (m) => m.toUpperCase())}`
+          : `${action} Record`,
+        recordLabel: recordLabel || undefined,
+        fields: fields.length > 0 ? fields : undefined,
+        confirmLabel: "Confirm",
+      };
+    },
     parameters: {
       type: "object",
       properties: {

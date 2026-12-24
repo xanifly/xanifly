@@ -1,6 +1,6 @@
 import { BarChart3, Plus, ShoppingBag } from "lucide-react";
 import type { AppConfig } from "xanos";
-import { getDhakaDayRange, getDhakaMonthRange } from "@/ai/dateContext";
+import { getDhakaDayRange, getDhakaMonthRange } from "@/workspace-ai/dateContext";
 import { OrdersDocs } from "./docs";
 import { orderDrawers } from "./drawers";
 import { ordersPermission } from "./permission";
@@ -66,17 +66,10 @@ const config: AppConfig = {
     ],
     actions: [
       {
-        name: "create_order",
-        description: "Open the New Order creation drawer to create a sales order.",
+        name: "open_order_drawer",
+        description:
+          "Open the New Order creation drawer ONLY when the user explicitly asks to open the form/drawer.",
         drawer: "orders:create",
-        parameters: {
-          type: "object",
-          properties: {
-            customer_id: { type: "number", description: "Customer ID" },
-            customer_name: { type: "string", description: "Customer name" },
-            notes: { type: "string", description: "Optional order notes" },
-          },
-        },
       },
       {
         name: "view_order",
@@ -87,90 +80,6 @@ const config: AppConfig = {
           properties: {
             order_id: { type: "number", description: "Order ID to view" },
           },
-        },
-      },
-      {
-        name: "confirm_order",
-        description:
-          "Confirm a pending/on-hold order directly in the database (asks user confirmation first). Pass order_id or order_number.",
-        requiresConfirmation: true,
-        parameters: {
-          type: "object",
-          properties: {
-            order_id: { type: "number", description: "Numeric order ID" },
-            order_number: { type: "string", description: "Order number e.g. ORD-1001" },
-          },
-        },
-        async execute(args, ctx) {
-          const id = Number(args.order_id ?? 0);
-          const orderNumber = String(args.order_number ?? "").trim();
-          const where: Record<string, any> = { organization: ctx.orgId };
-          if (id > 0) where.id = id;
-          else if (orderNumber) where.orderNumber = orderNumber;
-          else return { ok: false, message: "Please provide order_id or order_number." };
-
-          const rows = await OrderModel.find({ where, limit: { take: 1, skip: 0 } });
-          const order = rows?.[0];
-          if (!order) {
-            return { ok: false, message: "Order not found." };
-          }
-          if (order.status === "cancelled" || order.status === "delivered") {
-            return {
-              ok: false,
-              message: `Order ${order.orderNumber} is already ${order.status} and cannot be confirmed.`,
-            };
-          }
-          await OrderModel.update({
-            where: { id: order.id },
-            data: { status: "confirmed" },
-          });
-          return {
-            ok: true,
-            message: `Order ${order.orderNumber} confirmed.`,
-            data: { id: order.id, orderNumber: order.orderNumber, status: "confirmed" },
-          };
-        },
-      },
-      {
-        name: "cancel_order",
-        description:
-          "Cancel an order directly in the database (asks user confirmation first). Pass order_id or order_number.",
-        requiresConfirmation: true,
-        parameters: {
-          type: "object",
-          properties: {
-            order_id: { type: "number", description: "Numeric order ID" },
-            order_number: { type: "string", description: "Order number e.g. ORD-1001" },
-          },
-        },
-        async execute(args, ctx) {
-          const id = Number(args.order_id ?? 0);
-          const orderNumber = String(args.order_number ?? "").trim();
-          const where: Record<string, any> = { organization: ctx.orgId };
-          if (id > 0) where.id = id;
-          else if (orderNumber) where.orderNumber = orderNumber;
-          else return { ok: false, message: "Please provide order_id or order_number." };
-
-          const rows = await OrderModel.find({ where, limit: { take: 1, skip: 0 } });
-          const order = rows?.[0];
-          if (!order) {
-            return { ok: false, message: "Order not found." };
-          }
-          if (order.status === "delivered" || order.status === "returned") {
-            return {
-              ok: false,
-              message: `Order ${order.orderNumber} is already ${order.status} and cannot be cancelled.`,
-            };
-          }
-          await OrderModel.update({
-            where: { id: order.id },
-            data: { status: "cancelled" },
-          });
-          return {
-            ok: true,
-            message: `Order ${order.orderNumber} cancelled.`,
-            data: { id: order.id, orderNumber: order.orderNumber, status: "cancelled" },
-          };
         },
       },
     ],

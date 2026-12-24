@@ -1,6 +1,6 @@
 import { Landmark } from "lucide-react";
 import type { AppConfig } from "xanos";
-import { getDhakaDayRange, getDhakaMonthRange } from "@/ai/dateContext";
+import { getDhakaDayRange, getDhakaMonthRange } from "@/workspace-ai/dateContext";
 import { FinanceDocs } from "./docs";
 import { financeDrawers } from "./drawers";
 import { financePermission } from "./permission";

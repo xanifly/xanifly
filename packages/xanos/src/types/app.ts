@@ -1,5 +1,5 @@
 import type { ComponentType } from "react";
-import type { AppAiConfig, AiToolDefinition } from "@/ai/types";
+import type { AppAiConfig, AiToolDefinition } from "@/workspace-ai/types";
 import type { Permission } from "@/lib/permissions";
 export type AppAudience = "organization" | "admin" | "both";
 

@@ -1,6 +1,7 @@
 import { context } from "xanix";
 import { Auth } from "@/auth/session";
 import { sendOrgResendEmail } from "@xanos/resend/client";
+import { canUserAccessOrg } from "@/workspace-ai/authGuard";
 
 /**
  * POST /api/ai/send-email
@@ -37,6 +38,9 @@ export async function POST() {
         },
         { status: 400 },
       );
+    }
+    if (!(await canUserAccessOrg(user.id, orgId))) {
+      return Response.json({ ok: false, error: "Forbidden" }, { status: 403 });
     }
 
     const result = await sendOrgResendEmail(orgId, {

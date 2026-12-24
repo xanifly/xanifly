@@ -1,6 +1,5 @@
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ActivitySettingsSkeleton } from "./ActivitySettingsSkeleton";
 import { AiAssistantSettingsSkeleton } from "./AiAssistantSettingsSkeleton";
 import {
   AppDetailSettingsSkeleton,
@@ -15,10 +14,9 @@ import { GeneralSettingsSkeleton } from "./GeneralSettingsSkeleton";
 import { TeamSettingsSkeleton } from "./TeamSettingsSkeleton";
 
 const SIDEBAR_GROUPS = [
-  { labelWidth: "w-14", itemCount: 3 },
-  { labelWidth: "w-18", itemCount: 4 },
+  { labelWidth: "w-14", itemCount: 4 },
+  { labelWidth: "w-20", itemCount: 3 },
   { labelWidth: "w-24", itemCount: 1 },
-  { labelWidth: "w-10", itemCount: 1 },
 ];
 
 function renderSettingsPageSkeleton(section: string, hasSubRoute: boolean) {
@@ -41,8 +39,6 @@ function renderSettingsPageSkeleton(section: string, hasSubRoute: boolean) {
       );
     case "ai-assistant":
       return <AiAssistantSettingsSkeleton />;
-    case "activity":
-      return <ActivitySettingsSkeleton />;
     default:
       return <GeneralSettingsSkeleton />;
   }

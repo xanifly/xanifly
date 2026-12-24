@@ -2,24 +2,117 @@ import { orgBranchHref } from "@/lib/utils";
 import { collectAppAiCatalog } from "./toolRegistry";
 import type { AiToolDefinition, AiUiCard } from "./types";
 
+function resolveSchemaKey(
+  inputKey: string,
+  schema: Record<string, any>,
+): string | null {
+  if (inputKey in schema) return inputKey;
+  const norm = inputKey.toLowerCase().replace(/_/g, "");
+  for (const col of Object.keys(schema)) {
+    if (col.toLowerCase().replace(/_/g, "") === norm) return col;
+  }
+  return null;
+}
+
+function getRelationTargetTable(def: any): string | null {
+  if (!def) return null;
+  if (typeof def?.relation?.table === "string") return def.relation.table;
+  if (typeof def?._relationModel?.table === "string") return def._relationModel.table;
+  if (typeof def?.to === "string") return def.to;
+  if (typeof def?.schema === "function") {
+    try {
+      const inst = new def.schema();
+      if (typeof inst?.table === "string") return inst.table;
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+async function sanitizeForeignKeys(
+  row: Record<string, any>,
+  schema: Record<string, any>,
+  models: Map<string, { appId: string; canonicalName: string; model: any }>,
+  skipKeys: Set<string>,
+  orgId: number,
+) {
+  for (const [col, def] of Object.entries(schema)) {
+    if (skipKeys.has(col)) continue;
+    const val = row[col];
+    if (val === undefined || val === null) continue;
+    const relTable = getRelationTargetTable(def);
+    if (!relTable) continue;
+    const relHit = models.get(relTable);
+    if (!relHit) continue;
+    const numId = Number(val);
+    if (!Number.isFinite(numId) || numId <= 0) {
+      row[col] = null;
+      continue;
+    }
+    const relWhere: Record<string, any> = { id: numId };
+    if ("organization" in (relHit.model.schema ?? {})) {
+      relWhere.organization = orgId;
+    }
+    const exists = await relHit.model.count(relWhere);
+    if (!exists) {
+      row[col] = null;
+    }
+  }
+}
+
 function describeModelSchema(schema: Record<string, any>) {
   const fields: Record<string, any> = {};
+  const requiredFields: string[] = [];
+  const autoCols = new Set([
+    "id",
+    "organization",
+    "branch",
+    "createdBy",
+    "createdAt",
+    "updatedAt",
+  ]);
   for (const [col, def] of Object.entries(schema ?? {})) {
     const d = def as any;
+    const meta = d?.meta ?? {};
+    const kind = meta.kind ?? (typeof d?.type === "string" ? d.type : typeof d);
+    const isNullable = meta.nullable === true;
+    const hasDefault = Boolean(
+      meta.hasDefault === true ||
+        meta.defaultValue !== undefined ||
+        d?.defaultValue !== undefined,
+    );
+    const isRequired =
+      !autoCols.has(col) &&
+      kind !== "id" &&
+      kind !== "many" &&
+      !isNullable &&
+      !hasDefault;
+
     const info: Record<string, any> = {
-      type: d?.type ?? d?.fieldType ?? typeof d,
+      type: kind,
     };
-    if (d?.nullable) info.nullable = true;
-    if (Array.isArray(d?.values)) info.enum = d.values;
-    if (Array.isArray(d?.enum)) info.enum = d.enum;
-    if (d?.relation?.table) {
-      info.relation = d.relation.table;
-    } else if (typeof d?.to === "string") {
-      info.relation = d.to;
+    if (isNullable) info.nullable = true;
+    if (isRequired) {
+      info.required = true;
+      requiredFields.push(col);
+    }
+    if (hasDefault) info.hasDefault = true;
+    const enumVals = Array.isArray(meta.enumValues)
+      ? meta.enumValues
+      : Array.isArray(d?.values)
+        ? d.values
+        : Array.isArray(d?.enum)
+          ? d.enum
+          : null;
+    if (enumVals) info.enum = enumVals;
+    const relTable = getRelationTargetTable(d);
+    if (relTable) {
+      info.relation = relTable;
     }
     fields[col] = info;
   }
-  return fields;
+  return { fields, requiredFields };
 }
 
 function parseJsonObject(raw: unknown): Record<string, any> | undefined {
@@ -97,14 +190,18 @@ export const coreAiTools: readonly AiToolDefinition[] = [
         };
       }
 
+      const { fields, requiredFields } = describeModelSchema(
+        hit.model?.schema ?? {},
+      );
       return {
         ok: true,
-        message: `Schema for ${hit.canonicalName} (${hit.appId}).`,
+        message: `Schema for ${hit.canonicalName} (${hit.appId}). Required on create: ${requiredFields.join(", ") || "none"}.`,
         data: {
           model: hit.canonicalName,
           app: hit.appId,
           table: hit.model?.table,
-          fields: describeModelSchema(hit.model?.schema ?? {}),
+          requiredFields,
+          fields,
         },
       };
     },
@@ -240,6 +337,326 @@ export const coreAiTools: readonly AiToolDefinition[] = [
     },
   },
   {
+    name: "mutate",
+    description:
+      'Create or update records on ANY registered model using native Xansql (ALWAYS shows ONE Confirm Card first; delete is disabled). Supports optional `children` for atomic parent+child creation (e.g. orders + order_items, purchases + purchase_items). Call `get_schema` first so every field name & enum matches exactly. Organization, branch, and createdBy are auto-injected.',
+    scope: "workspace",
+    requiresConfirmation: true,
+    confirmationTitle: "Confirm database change",
+    parameters: {
+      type: "object",
+      properties: {
+        model: {
+          type: "string",
+          description: "Exact registered model name (e.g. orders, customers, products, purchases, finance_transactions).",
+        },
+        action: {
+          type: "string",
+          description: "Write operation: create or update (delete is not allowed).",
+          enum: ["create", "update"],
+        },
+        where: {
+          type: "string",
+          description:
+            'Required for update: Xansql JSON filter object (e.g. {"id":12} or {"orderNumber":"ORD-261225-1234"}).',
+        },
+        data: {
+          type: "string",
+          description:
+            'JSON object of fields to set on the parent record (e.g. {"status":"confirmed"} or {"customerName":"Rahim","subtotal":1000,"grandTotal":1000,"dueAmount":1000}).',
+        },
+        children: {
+          type: "string",
+          description:
+            'Optional JSON array for parent+child creates: [{"model":"order_items","foreignKey":"order","rows":[{"productName":"Shirt","quantity":2,"unitPrice":500,"lineTotal":1000}]}]. The server links each child row to the created parent ID automatically.',
+        },
+      },
+      required: ["model", "action", "data"],
+    },
+    async execute(args, ctx) {
+      const { models } = collectAppAiCatalog(ctx.permissions);
+      const modelName = String(args.model ?? "").trim();
+      const hit = models.get(modelName);
+      if (!hit) {
+        return {
+          ok: false,
+          message: `Model "${modelName}" not found. Available models: ${Array.from(collectAppAiCatalog(ctx.permissions).canonicalModels.keys()).join(", ")}.`,
+        };
+      }
+
+      const resolvedName = hit.canonicalName;
+      const target = hit.model;
+      const schema = (target.schema ?? {}) as Record<string, any>;
+      const action = String(args.action ?? "").trim().toLowerCase();
+
+      if (action !== "create" && action !== "update") {
+        return {
+          ok: false,
+          message: 'Only "create" and "update" are supported by mutate.',
+        };
+      }
+
+      const rawData = parseJsonObject(args.data);
+      if (!rawData || Object.keys(rawData).length === 0) {
+        return {
+          ok: false,
+          message: "Please provide a valid non-empty JSON object for `data`.",
+        };
+      }
+
+      const IMMUTABLE_COLS = new Set([
+        "id",
+        "organization",
+        "createdAt",
+        "updatedAt",
+        "createdBy",
+      ]);
+
+      // Filter to real schema columns (accepting snake_case or camelCase)
+      // and never allow overriding immutable system columns.
+      const cleanData: Record<string, any> = {};
+      for (const [k, v] of Object.entries(rawData)) {
+        const col = resolveSchemaKey(k, schema);
+        if (!col || IMMUTABLE_COLS.has(col)) continue;
+        cleanData[col] = v;
+      }
+
+      if (Object.keys(cleanData).length === 0) {
+        return {
+          ok: false,
+          message: `No valid writable columns found for ${resolvedName}. Valid columns: ${Object.keys(schema).filter((c) => !IMMUTABLE_COLS.has(c)).join(", ")}.`,
+        };
+      }
+
+      // Validate enum values upfront before touching the database
+      for (const [col, val] of Object.entries(cleanData)) {
+        if (val === null || val === undefined) continue;
+        const d = schema[col] as any;
+        const allowed: readonly unknown[] | null = Array.isArray(d?.meta?.enumValues)
+          ? d.meta.enumValues
+          : Array.isArray(d?.values)
+            ? d.values
+            : null;
+        if (allowed && !allowed.includes(val)) {
+          return {
+            ok: false,
+            message: `Invalid value "${String(val)}" for ${resolvedName}.${col}. Allowed: ${allowed.join(", ")}.`,
+          };
+        }
+      }
+
+      try {
+        if (action === "create") {
+          if ("organization" in schema) {
+            cleanData.organization = ctx.orgId;
+          }
+          if ("branch" in schema && ctx.branchId && cleanData.branch === undefined) {
+            cleanData.branch = ctx.branchId;
+          }
+          if ("createdBy" in schema && ctx.userId && cleanData.createdBy === undefined) {
+            cleanData.createdBy = ctx.userId;
+          }
+          // Auto-generate missing document numbers (e.g. shipmentNumber, orderNumber, invoiceNumber)
+          const datePart = new Date().toISOString().slice(2, 10).replace(/-/g, "");
+          const randPart = String(Math.floor(1000 + Math.random() * 9000));
+          for (const [col, def] of Object.entries(schema)) {
+            if (cleanData[col] !== undefined && cleanData[col] !== null && String(cleanData[col]).trim() !== "") {
+              continue;
+            }
+            const d = def as any;
+            const isNullable = d?.meta?.nullable === true;
+            if (!isNullable && /^[a-z]+Number$/i.test(col)) {
+              const prefix = col.replace(/Number$/i, "").slice(0, 3).toUpperCase();
+              cleanData[col] = `${prefix}-${datePart}-${randPart}`;
+            }
+          }
+          // Pre-check required fields before calling Xansql create
+          const { requiredFields } = describeModelSchema(schema);
+          const missing = requiredFields.filter(
+            (col) =>
+              cleanData[col] === undefined ||
+              cleanData[col] === null ||
+              (typeof cleanData[col] === "string" && cleanData[col].trim() === ""),
+          );
+          if (missing.length > 0) {
+            return {
+              ok: false,
+              message: `Missing required field(s) for ${resolvedName}: ${missing.join(", ")}.`,
+            };
+          }
+
+          // Pre-validate ALL child batches BEFORE creating the parent row (no orphan parents!)
+          const childBatches = parseJsonArray<{
+            model?: string;
+            foreignKey?: string;
+            rows?: Array<Record<string, any>>;
+          }>(args.children);
+          const preparedBatches: Array<{
+            childHit: { appId: string; canonicalName: string; model: any };
+            fk: string;
+            rows: Array<Record<string, any>>;
+          }> = [];
+
+          if (Array.isArray(childBatches) && childBatches.length > 0) {
+            for (const batch of childBatches) {
+              const childName = String(batch?.model ?? "").trim();
+              const rawFk = String(batch?.foreignKey ?? "").trim();
+              const childRows = Array.isArray(batch?.rows) ? batch.rows : [];
+              if (!childName || !rawFk || childRows.length === 0) continue;
+
+              const childHit = models.get(childName);
+              if (!childHit) {
+                return {
+                  ok: false,
+                  message: `Child model "${childName}" not found.`,
+                };
+              }
+              const childSchema = (childHit.model.schema ?? {}) as Record<string, any>;
+              const fk = resolveSchemaKey(rawFk, childSchema);
+              if (!fk) {
+                return {
+                  ok: false,
+                  message: `Foreign key "${rawFk}" does not exist on ${childHit.canonicalName}.`,
+                };
+              }
+
+              const { requiredFields: childRequired } = describeModelSchema(childSchema);
+              const preparedRows: Array<Record<string, any>> = [];
+              for (const rawChild of childRows) {
+                if (!rawChild || typeof rawChild !== "object") continue;
+                const cleanChild: Record<string, any> = {};
+                for (const [ck, cv] of Object.entries(rawChild)) {
+                  const col = resolveSchemaKey(ck, childSchema);
+                  if (!col || IMMUTABLE_COLS.has(col)) continue;
+                  cleanChild[col] = cv;
+                }
+                if ("organization" in childSchema) {
+                  cleanChild.organization = ctx.orgId;
+                }
+                if ("branch" in childSchema && ctx.branchId && cleanChild.branch === undefined) {
+                  cleanChild.branch = ctx.branchId;
+                }
+                // Validate child required fields excluding the FK (linked right after parent create)
+                const missingChild = childRequired.filter(
+                  (col) =>
+                    col !== fk &&
+                    (cleanChild[col] === undefined ||
+                      cleanChild[col] === null ||
+                      (typeof cleanChild[col] === "string" && cleanChild[col].trim() === "")),
+                );
+                if (missingChild.length > 0) {
+                  return {
+                    ok: false,
+                    message: `Missing required field(s) for ${childHit.canonicalName}: ${missingChild.join(", ")}.`,
+                  };
+                }
+                await sanitizeForeignKeys(
+                  cleanChild,
+                  childSchema,
+                  models,
+                  new Set(["organization", "branch", fk]),
+                  ctx.orgId,
+                );
+                preparedRows.push(cleanChild);
+              }
+              if (preparedRows.length > 0) {
+                preparedBatches.push({ childHit, fk, rows: preparedRows });
+              }
+            }
+          }
+
+          await sanitizeForeignKeys(
+            cleanData,
+            schema,
+            models,
+            new Set(["organization", "branch", "createdBy"]),
+            ctx.orgId,
+          );
+          const created = await target.create({ data: cleanData });
+          const row = Array.isArray(created) ? created[0] : created;
+          const parentId = row?.id;
+
+          let childrenCreated = 0;
+          if (parentId && preparedBatches.length > 0) {
+            for (const batch of preparedBatches) {
+              for (const childRow of batch.rows) {
+                childRow[batch.fk] = parentId;
+                await batch.childHit.model.create({ data: childRow });
+                childrenCreated += 1;
+              }
+            }
+          }
+
+          return {
+            ok: true,
+            message: `Created ${resolvedName}${parentId ? ` (#${parentId})` : ""}${childrenCreated > 0 ? ` with ${childrenCreated} child item(s)` : ""}.`,
+            data: { parent: row ?? cleanData, childrenCreated },
+          };
+        }
+
+        // action === "update"
+        const whereObj = parseJsonObject(args.where);
+        if (!whereObj || Object.keys(whereObj).length === 0) {
+          return {
+            ok: false,
+            message:
+              'Update requires a non-empty `where` filter (e.g. {"id":12}).',
+          };
+        }
+        const safeWhere: Record<string, any> = {};
+        for (const [wk, wv] of Object.entries(whereObj)) {
+          const col = resolveSchemaKey(wk, schema) ?? wk;
+          safeWhere[col] = wv;
+        }
+        if ("organization" in schema) {
+          safeWhere.organization = ctx.orgId;
+        }
+
+        // Safety guard: verify exact affected row count before mutating
+        const matchCount = Number(await target.count(safeWhere) ?? 0);
+        if (matchCount === 0) {
+          return {
+            ok: false,
+            message: `No matching record found in ${resolvedName}.`,
+          };
+        }
+        if (matchCount > 5) {
+          return {
+            ok: false,
+            message: `Safety block: this update would modify ${matchCount} rows in ${resolvedName}. Narrow \`where\` to specific record(s) (max 5 at a time).`,
+          };
+        }
+
+        await sanitizeForeignKeys(
+          cleanData,
+          schema,
+          models,
+          new Set(["organization", "branch", "createdBy"]),
+          ctx.orgId,
+        );
+
+        const updated = await target.update({
+          where: safeWhere,
+          data: cleanData,
+        });
+        const count = Array.isArray(updated) ? updated.length : matchCount;
+        return {
+          ok: true,
+          message: `Updated ${count} record(s) in ${resolvedName}.`,
+          data: { model: resolvedName, count, updated: cleanData },
+        };
+      } catch (err) {
+        return {
+          ok: false,
+          message:
+            err instanceof Error
+              ? err.message
+              : `Xansql ${action} failed on ${resolvedName}.`,
+        };
+      }
+    },
+  },
+  {
     name: "navigate",
     description:
       "Navigate to a named page registered in any app's `config.ai.navigate` (or a settings page like settings/integrations). ONLY call this when the user explicitly asks to open or go to a page.",
@@ -281,7 +698,6 @@ export const coreAiTools: readonly AiToolDefinition[] = [
         settings_apps: "/settings/apps",
         settings_integrations: "/settings/integrations",
         settings_ai_assistant: "/settings/ai-assistant",
-        settings_activity: "/settings/activity",
       };
 
       const registered = navigate.get(name)?.item.url;
@@ -435,7 +851,7 @@ export const coreAiTools: readonly AiToolDefinition[] = [
   {
     name: "end_call",
     description:
-      "End / hang up the current live voice call. Call this ONLY when the user says goodbye, asks to hang up, cut the call, or stop talking (e.g. 'কল কেটে দাও', 'বাই', 'আল্লাহ হাফেজ', 'এখন রাখি'). Say a very short goodbye first.",
+      "End / hang up the current live voice call AFTER you finish speaking your full answer or goodbye. Always fetch any requested data and give the complete answer first, then call `end_call` last.",
     scope: "workspace",
     parameters: {
       type: "object",

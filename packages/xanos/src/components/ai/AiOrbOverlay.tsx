@@ -1,57 +1,519 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { GoogleGenAI, Modality } from "@google/genai";
-import { Check, Mic, MicOff, PhoneOff, ShieldAlert, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import {
+  BotMessageSquare,
+  Check,
+  Copy,
+  Mic,
+  MicOff,
+  PhoneCall,
+  PhoneOff,
+  RotateCcw,
+  Send,
+  ShieldAlert,
+  Sparkles,
+  X,
+} from "lucide-react";
 import { navigate } from "xanix";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { Drawer } from "@/components/layout/DrawerHost";
-import { collectAppAiCatalog, findAiTool } from "@/ai/toolRegistry";
+import {
+  XanosAI,
+  type XanosAIRealtimeController,
+  type XanosAIRealtimeStatus,
+} from "@/lib/xanos-ai";
+import { collectAppAiCatalog, findAiTool } from "@/workspace-ai/toolRegistry";
 import type {
   AiPendingConfirmation,
   AiToolContext,
   AiUiCard,
   AiUiCardItem,
-} from "@/ai/types";
+} from "@/workspace-ai/types";
 
-type CallStatus =
-  | "connecting"
-  | "listening"
-  | "speaking"
-  | "error"
-  | "ended";
+const QUICK_PROMPTS = [
+  "আজকের সেল ও অর্ডার দেখাও",
+  "আউট অব স্টক প্রোডাক্ট কয়টা?",
+  "এই মাসের আয়-ব্যয় ও লাভ",
+  "ব্যবসা বাড়াতে কী করবো?",
+] as const;
 
-function floatToPcm16Base64(float32: Float32Array): string {
-  const buffer = new ArrayBuffer(float32.length * 2);
-  const view = new DataView(buffer);
-  for (let i = 0; i < float32.length; i++) {
-    const s = Math.max(-1, Math.min(1, float32[i] ?? 0));
-    view.setInt16(i * 2, s < 0 ? s * 0x8000 : s * 0x7fff, true);
-  }
-  const bytes = new Uint8Array(buffer);
-  let binary = "";
-  for (let i = 0; i < bytes.byteLength; i++) {
-    binary += String.fromCharCode(bytes[i] ?? 0);
-  }
-  return btoa(binary);
+function formatDuration(sec: number): string {
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
 }
 
-function base64Pcm16ToFloat32(base64: string): Float32Array<ArrayBuffer> {
-  const binary = atob(base64);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) {
-    bytes[i] = binary.charCodeAt(i);
-  }
-  const view = new DataView(bytes.buffer);
-  const samples = Math.floor(bytes.byteLength / 2);
-  const out = new Float32Array(new ArrayBuffer(samples * 4));
-  for (let i = 0; i < samples; i++) {
-    out[i] = view.getInt16(i * 2, true) / 0x8000;
-  }
-  return out;
+function renderInline(text: string) {
+  const parts = text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
+  return parts.map((part, i) => {
+    if (part.startsWith("**") && part.endsWith("**")) {
+      return (
+        <strong key={i} className="font-semibold">
+          {part.slice(2, -2)}
+        </strong>
+      );
+    }
+    if (part.startsWith("`") && part.endsWith("`")) {
+      return (
+        <code
+          key={i}
+          className="rounded bg-background/70 px-1 py-0.5 font-mono text-[11px]"
+        >
+          {part.slice(1, -1)}
+        </code>
+      );
+    }
+    return <span key={i}>{part}</span>;
+  });
 }
+
+function RichMessage({ content }: { content: string }) {
+  const lines = content.split("\n");
+  return (
+    <div className="flex flex-col gap-1">
+      {lines.map((raw, i) => {
+        const line = raw.trim();
+        if (!line) return <div key={i} className="h-1" />;
+        const bullet = line.match(/^[-*•]\s+(.*)$/);
+        if (bullet) {
+          return (
+            <div key={i} className="flex items-start gap-2 pl-0.5">
+              <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-primary/70" />
+              <span className="min-w-0 flex-1">
+                {renderInline(bullet[1] ?? "")}
+              </span>
+            </div>
+          );
+        }
+        const numbered = line.match(/^(\d+)\.\s+(.*)$/);
+        if (numbered) {
+          return (
+            <div key={i} className="flex items-start gap-1.5 pl-0.5">
+              <span className="shrink-0 font-semibold text-primary">
+                {numbered[1]}.
+              </span>
+              <span className="min-w-0 flex-1">
+                {renderInline(numbered[2] ?? "")}
+              </span>
+            </div>
+          );
+        }
+        return <p key={i}>{renderInline(line)}</p>;
+      })}
+    </div>
+  );
+}
+
+function TemplateCard({
+  card,
+  onPick,
+  onClose,
+}: {
+  card: AiUiCard;
+  onPick: (item: AiUiCardItem) => void;
+  onClose?: () => void;
+}) {
+  return (
+    <div className="w-full overflow-hidden rounded-2xl bg-card shadow-sm ring-1 ring-border/60">
+      <div className="flex items-start justify-between gap-2 px-3.5 pt-3 pb-2">
+        <div className="min-w-0">
+          <div className="truncate text-sm font-semibold leading-tight">
+            {card.title}
+          </div>
+          {card.subtitle && (
+            <div className="mt-0.5 truncate text-xs text-muted-foreground">
+              {card.subtitle}
+            </div>
+          )}
+        </div>
+        {onClose && (
+          <button
+            type="button"
+            onClick={onClose}
+            className="flex size-6 shrink-0 items-center justify-center rounded-full bg-muted/70 text-muted-foreground hover:bg-muted hover:text-foreground"
+            aria-label="Close card"
+          >
+            <X className="size-3.5" />
+          </button>
+        )}
+      </div>
+
+      {card.type === "stat" && card.stats && card.stats.length > 0 && (
+        <div className="grid grid-cols-2 gap-2 px-3.5 pb-3.5">
+          {card.stats.map((st, idx) => (
+            <div
+              key={idx}
+              className="rounded-xl bg-muted/55 px-3 py-2.5"
+            >
+              <div className="truncate text-[11px] font-medium text-muted-foreground">
+                {st.label}
+              </div>
+              <div className="mt-0.5 text-base font-bold tracking-tight">
+                {st.value}
+              </div>
+              {st.hint && (
+                <div className="mt-0.5 truncate text-[11px] text-muted-foreground">
+                  {st.hint}
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {(card.type === "list" || card.type === "picker") &&
+        card.items &&
+        card.items.length > 0 && (
+          <div className="flex flex-col gap-1.5 px-2.5 pb-3">
+            {card.items.map((item) =>
+              card.type === "picker" ? (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => onPick(item)}
+                  className="flex w-full items-center justify-between gap-2.5 rounded-xl bg-muted/45 px-3 py-2.5 text-left transition-colors hover:bg-primary/10"
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-sm font-medium">
+                      {item.title}
+                    </div>
+                    {item.subtitle && (
+                      <div className="truncate text-xs text-muted-foreground">
+                        {item.subtitle}
+                      </div>
+                    )}
+                  </div>
+                  <div className="flex shrink-0 flex-col items-end gap-0.5">
+                    {item.meta && (
+                      <span className="text-sm font-semibold">{item.meta}</span>
+                    )}
+                    {item.badge && (
+                      <span className="rounded-full bg-primary/15 px-2 py-0.5 text-[10px] font-medium text-primary">
+                        {item.badge}
+                      </span>
+                    )}
+                  </div>
+                </button>
+              ) : (
+                <div
+                  key={item.id}
+                  className="flex items-center justify-between gap-2.5 rounded-xl bg-muted/35 px-3 py-2"
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-sm font-medium">
+                      {item.title}
+                    </div>
+                    {item.subtitle && (
+                      <div className="truncate text-xs text-muted-foreground">
+                        {item.subtitle}
+                      </div>
+                    )}
+                  </div>
+                  <div className="flex shrink-0 flex-col items-end gap-0.5">
+                    {item.meta && (
+                      <span className="text-sm font-semibold">{item.meta}</span>
+                    )}
+                    {item.badge && (
+                      <span className="rounded-full bg-primary/15 px-2 py-0.5 text-[10px] font-medium text-primary">
+                        {item.badge}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              ),
+            )}
+          </div>
+        )}
+    </div>
+  );
+}
+
+function humanizeKey(key: string): string {
+  return key
+    .replace(/_/g, " ")
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/^./, (c) => c.toUpperCase());
+}
+
+const CURRENCY_KEYS =
+  /^(grandTotal|subtotal|dueAmount|paidAmount|shippingFee|discountAmount|unitPrice|lineTotal|amount|price|total)$/i;
+const STATUS_KEYS = /^(status|paymentStatus)$/i;
+
+function formatConfirmValue(key: string, value: unknown): React.ReactNode {
+  if (value === null || value === undefined || value === "") {
+    return <span className="text-muted-foreground">—</span>;
+  }
+  const str = typeof value === "object" ? JSON.stringify(value) : String(value);
+  if (STATUS_KEYS.test(key)) {
+    const tone =
+      /paid|confirmed|delivered|active|done/i.test(str)
+        ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+        : /cancelled|failed|inactive|returned/i.test(str)
+          ? "bg-rose-500/15 text-rose-600 dark:text-rose-400"
+          : "bg-amber-500/15 text-amber-600 dark:text-amber-400";
+    return (
+      <span className={cn("inline-flex rounded-full px-2 py-0.5 text-[11px] font-medium capitalize", tone)}>
+        {str.replace(/_/g, " ")}
+      </span>
+    );
+  }
+  if (CURRENCY_KEYS.test(key) && Number.isFinite(Number(value))) {
+    return `৳${Number(value).toFixed(2)}`;
+  }
+  return str;
+}
+
+function parseJsonSafe<T>(raw: unknown): T | null {
+  if (raw === null || raw === undefined) return null;
+  if (typeof raw === "object") return raw as T;
+  if (typeof raw !== "string") return null;
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    return null;
+  }
+}
+
+function ConfirmCard({
+  pending,
+  onConfirm,
+  onCancel,
+  className,
+}: {
+  pending: AiPendingConfirmation;
+  onConfirm: () => void;
+  onCancel: () => void;
+  className?: string;
+}) {
+  const args = pending.args ?? {};
+  const actionType =
+    typeof args.action === "string"
+      ? args.action.toLowerCase()
+      : pending.toolName === "send_email"
+        ? "email"
+        : "";
+  const modelName =
+    typeof args.model === "string" ? args.model.replace(/_/g, " ") : "";
+
+  const displayTitle =
+    pending.toolName === "mutate" && modelName
+      ? `${actionType === "update" ? "Update" : "Create"} ${modelName}`
+      : pending.title.replace(/^Confirm:\s*/i, "");
+
+  const badgeLabel =
+    actionType === "update"
+      ? "Update"
+      : actionType === "create"
+        ? "Create"
+        : actionType === "email"
+          ? "Email"
+          : "Confirm";
+
+  const whereObj = parseJsonSafe<Record<string, any>>(args.where);
+  const dataObj = parseJsonSafe<Record<string, any>>(args.data);
+  const childBatches = parseJsonSafe<
+    Array<{ model?: string; rows?: Array<Record<string, any>> }>
+  >(args.children);
+  const plainEntries = Object.entries(args).filter(
+    ([k]) =>
+      ![
+        "where",
+        "data",
+        "children",
+        "model",
+        "action",
+        "organization",
+        "branch",
+        "createdBy",
+      ].includes(k),
+  );
+
+  return (
+    <div
+      className={cn(
+        "overflow-hidden rounded-2xl bg-card text-card-foreground shadow-lg ring-1 ring-border/70",
+        className,
+      )}
+    >
+      {/* Header */}
+      <div className="flex items-start gap-3 px-4 pt-4 pb-3">
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-amber-500/12 text-amber-500">
+          <ShieldAlert className="size-4.5" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-2">
+            <span className="inline-flex rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-primary">
+              {badgeLabel}
+            </span>
+          </div>
+          <div className="mt-1 truncate text-sm font-semibold leading-tight">
+            {displayTitle}
+          </div>
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            Please review the details before confirming.
+          </p>
+        </div>
+      </div>
+
+      {/* Details */}
+      <div className="flex flex-col gap-2.5 px-4 pb-3">
+        {whereObj && Object.keys(whereObj).length > 0 && (
+          <div className="rounded-xl bg-muted/45 px-3 py-2.5">
+            <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+              Target
+            </div>
+            <div className="flex flex-col gap-1.5">
+              {Object.entries(whereObj).map(([fk, fv]) => (
+                <div
+                  key={fk}
+                  className="flex items-center justify-between gap-3 text-xs"
+                >
+                  <span className="text-muted-foreground">{humanizeKey(fk)}</span>
+                  <span className="min-w-0 break-words text-right font-medium">
+                    {formatConfirmValue(fk, fv)}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {dataObj && Object.keys(dataObj).length > 0 && (
+          <div className="rounded-xl bg-muted/45 px-3 py-2.5">
+            <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+              {actionType === "update" ? "Changes" : "Details"}
+            </div>
+            <div className="flex flex-col gap-1.5">
+              {Object.entries(dataObj).map(([fk, fv]) => (
+                <div
+                  key={fk}
+                  className="flex items-center justify-between gap-3 text-xs"
+                >
+                  <span className="text-muted-foreground">{humanizeKey(fk)}</span>
+                  <span className="min-w-0 break-words text-right font-medium">
+                    {formatConfirmValue(fk, fv)}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {Array.isArray(childBatches) && childBatches.length > 0 && (
+          <div className="flex flex-col gap-1.5">
+            {childBatches.map((b, bi) => (
+              <div key={bi} className="rounded-xl bg-muted/45 px-3 py-2.5">
+                <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  {humanizeKey(String(b.model ?? "Items"))}
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  {(b.rows ?? []).map((it, ri) => {
+                    const label = String(
+                      it.productName ??
+                        it.product_name ??
+                        it.name ??
+                        it.title ??
+                        `Item ${ri + 1}`,
+                    );
+                    const qty = it.quantity ?? it.qty;
+                    const total = it.lineTotal ?? it.total;
+                    return (
+                      <div
+                        key={ri}
+                        className="flex items-center justify-between gap-2 text-xs"
+                      >
+                        <span className="min-w-0 truncate font-medium">
+                          {label}
+                          {qty !== undefined && (
+                            <span className="ml-1 text-muted-foreground">
+                              × {String(qty)}
+                            </span>
+                          )}
+                        </span>
+                        {total !== undefined && (
+                          <span className="shrink-0 font-semibold">
+                            ৳{Number(total).toFixed(2)}
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {plainEntries.length > 0 && (
+          <div className="rounded-xl bg-muted/45 px-3 py-2.5">
+            <div className="flex flex-col gap-1.5">
+              {plainEntries.map(([fk, fv]) => (
+                <div
+                  key={fk}
+                  className="flex items-start justify-between gap-3 text-xs"
+                >
+                  <span className="shrink-0 text-muted-foreground">
+                    {humanizeKey(fk)}
+                  </span>
+                  <span className="min-w-0 break-words text-right font-medium">
+                    {formatConfirmValue(fk, fv)}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Action Buttons */}
+      <div className="grid grid-cols-2 gap-2 px-4 pb-4 pt-1">
+        <Button
+          type="button"
+          size="sm"
+          variant="secondary"
+          className="h-9 rounded-xl text-xs font-medium"
+          onClick={onCancel}
+        >
+          Cancel
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          className="h-9 gap-1.5 rounded-xl text-xs font-semibold"
+          onClick={onConfirm}
+        >
+          <Check className="size-3.5" />
+          Confirm
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+// Lightweight client handle pointing at the server-registered `id: "workspace"` instance.
+// Guarded with `!IS_SSR` so SSR rendering never overwrites the real server instance.
+const workspaceAIClient = !IS_SSR
+  ? new XanosAI({
+      id: "workspace",
+      getConfig: () => {
+        throw new Error(
+          "workspaceAI getConfig runs on the server via /api/xanos-ai.",
+        );
+      },
+    })
+  : null;
 
 export function AiOrbOverlay({
   open,
+  mode = "chat",
+  assistantName,
+  voiceName = "Aoede",
+  language = "auto",
+  tone = "professional",
+  onSwitchMode,
   onClose,
   orgId,
   orgOid,
@@ -62,6 +524,12 @@ export function AiOrbOverlay({
   currency,
 }: {
   open: boolean;
+  mode?: "call" | "chat";
+  assistantName?: string;
+  voiceName?: string;
+  language?: "auto" | "bn" | "en";
+  tone?: "professional" | "friendly" | "concise";
+  onSwitchMode?: (mode: "chat" | "call") => void;
   onClose: () => void;
   orgId: number;
   orgOid: string;
@@ -71,117 +539,104 @@ export function AiOrbOverlay({
   branchName: string | null;
   currency?: string;
 }) {
-  const [status, setStatus] = useState<CallStatus>("connecting");
+  const [status, setStatus] = useState<XanosAIRealtimeStatus>("connecting");
   const [muted, setMuted] = useState(false);
   const [level, setLevel] = useState(0);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [pending, setPending] = useState<AiPendingConfirmation | null>(null);
   const [uiCard, setUiCard] = useState<AiUiCard | null>(null);
+  const [chatInput, setChatInput] = useState("");
+  const [chatBusy, setChatBusy] = useState(false);
+  const [copiedIdx, setCopiedIdx] = useState<number | null>(null);
+  const [callSeconds, setCallSeconds] = useState(0);
+  const [hasMoreHistory, setHasMoreHistory] = useState(false);
+  const [historyCursor, setHistoryCursor] = useState<number | null>(null);
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  const [chatMessages, setChatMessages] = useState<
+    Array<{ id?: number; role: "user" | "assistant"; content: string; card?: AiUiCard }>
+  >([]);
+  const chatEndRef = useRef<HTMLDivElement | null>(null);
+  const scrollAreaRef = useRef<HTMLDivElement | null>(null);
+  const skipAutoScrollRef = useRef(false);
 
-  const mutedRef = useRef(false);
-  const sessionRef = useRef<any>(null);
-  const mediaStreamRef = useRef<MediaStream | null>(null);
-  const inputCtxRef = useRef<AudioContext | null>(null);
-  const outputCtxRef = useRef<AudioContext | null>(null);
-  const processorRef = useRef<ScriptProcessorNode | null>(null);
-  const nextPlayTimeRef = useRef(0);
-  const activeSourcesRef = useRef<Set<AudioBufferSourceNode>>(new Set());
+  const callRef = useRef<XanosAIRealtimeController | null>(null);
   const pendingCallIdRef = useRef<string | null>(null);
   const mountedRef = useRef(false);
+  const streamingMsgActiveRef = useRef(false);
+  const streamDoneRef = useRef(false);
+  const textQueueRef = useRef("");
+  const lastFailedChatRef = useRef<string | null>(null);
+  const rafRef = useRef<number | null>(null);
+  const pendingChatTextRef = useRef<string | null>(null);
+  const onCloseRef = useRef(onClose);
+  const [reconnectTick, setReconnectTick] = useState(0);
 
   useEffect(() => {
-    mutedRef.current = muted;
-  }, [muted]);
+    onCloseRef.current = onClose;
+  }, [onClose]);
 
-  const stopPlayback = useCallback(() => {
-    for (const src of activeSourcesRef.current) {
-      try {
-        src.stop();
-      } catch {
-        // ignore
+  useEffect(() => {
+    if (!open || mode !== "call" || (status !== "listening" && status !== "speaking")) {
+      if (!open || mode !== "call") setCallSeconds(0);
+      return;
+    }
+    const id = setInterval(() => setCallSeconds((s) => s + 1), 1000);
+    return () => clearInterval(id);
+  }, [open, mode, status]);
+
+  const loadOlderMessages = async () => {
+    if (IS_SSR || !orgId || !hasMoreHistory || !historyCursor || loadingOlder) {
+      return;
+    }
+    setLoadingOlder(true);
+    const viewport = scrollAreaRef.current?.querySelector(
+      "[data-slot='scroll-area-viewport']",
+    ) as HTMLElement | null;
+    const prevHeight = viewport?.scrollHeight ?? 0;
+    const prevTop = viewport?.scrollTop ?? 0;
+
+    try {
+      const res = await fetch(
+        `/api/ai/messages?orgId=${encodeURIComponent(String(orgId))}&room=${encodeURIComponent(`chat:${orgId}`)}&limit=15&beforeId=${encodeURIComponent(String(historyCursor))}`,
+      );
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        messages?: Array<{
+          id?: number;
+          role: "user" | "assistant";
+          content: string;
+          card?: AiUiCard;
+        }>;
+        hasMore?: boolean;
+        nextCursor?: number | null;
+      };
+      if (data.ok && Array.isArray(data.messages) && data.messages.length > 0) {
+        skipAutoScrollRef.current = true;
+        setChatMessages((prev) => [...data.messages!, ...prev]);
+        setHasMoreHistory(Boolean(data.hasMore));
+        setHistoryCursor(data.nextCursor ?? null);
+        requestAnimationFrame(() => {
+          if (viewport) {
+            viewport.scrollTop = viewport.scrollHeight - prevHeight + prevTop;
+          }
+        });
+      } else {
+        setHasMoreHistory(false);
+        setHistoryCursor(null);
       }
-    }
-    activeSourcesRef.current.clear();
-    if (outputCtxRef.current) {
-      nextPlayTimeRef.current = outputCtxRef.current.currentTime;
-    }
-  }, []);
-
-  const cleanup = useCallback(() => {
-    stopPlayback();
-    try {
-      processorRef.current?.disconnect();
     } catch {
       // ignore
+    } finally {
+      setLoadingOlder(false);
     }
-    processorRef.current = null;
-    try {
-      mediaStreamRef.current?.getTracks().forEach((t) => t.stop());
-    } catch {
-      // ignore
-    }
-    mediaStreamRef.current = null;
-    try {
-      void inputCtxRef.current?.close();
-    } catch {
-      // ignore
-    }
-    inputCtxRef.current = null;
-    try {
-      void outputCtxRef.current?.close();
-    } catch {
-      // ignore
-    }
-    outputCtxRef.current = null;
-    try {
-      sessionRef.current?.close?.();
-    } catch {
-      // ignore
-    }
-    sessionRef.current = null;
-    setLevel(0);
-  }, [stopPlayback]);
+  };
 
-  const schedulePcmPlayback = useCallback((base64: string) => {
-    const ctx = outputCtxRef.current;
-    if (!ctx) return;
-    if (ctx.state === "suspended") void ctx.resume();
-
-    const samples = base64Pcm16ToFloat32(base64);
-    if (samples.length === 0) return;
-
-    // Update bounce energy level from AI audio
-    let sum = 0;
-    for (let i = 0; i < samples.length; i += 8) {
-      const v = samples[i] ?? 0;
-      sum += v * v;
-    }
-    const rms = Math.sqrt(sum / Math.max(1, samples.length / 8));
-    setLevel(Math.min(1, rms * 4.5));
-
-    const audioBuffer = ctx.createBuffer(1, samples.length, 24000);
-    audioBuffer.copyToChannel(samples, 0);
-
-    const src = ctx.createBufferSource();
-    src.buffer = audioBuffer;
-    src.connect(ctx.destination);
-
-    const now = ctx.currentTime;
-    const startAt = Math.max(now, nextPlayTimeRef.current);
-    nextPlayTimeRef.current = startAt + audioBuffer.duration;
-
-    activeSourcesRef.current.add(src);
-    setStatus("speaking");
-
-    src.onended = () => {
-      activeSourcesRef.current.delete(src);
-      if (activeSourcesRef.current.size === 0 && mountedRef.current) {
-        setStatus("listening");
-        setLevel(0);
-      }
-    };
-    src.start(startAt);
-  }, []);
+  const handleCopyMessage = (idx: number, content: string) => {
+    void navigator.clipboard?.writeText(content).then(() => {
+      setCopiedIdx(idx);
+      setTimeout(() => setCopiedIdx((c) => (c === idx ? null : c)), 1500);
+    });
+  };
 
   const toolCtxRef = useRef<AiToolContext>({
     orgId,
@@ -207,298 +662,468 @@ export function AiOrbOverlay({
     };
   }, [orgId, orgOid, orgName, branchId, branchBid, branchName, currency]);
 
-  const sendToolResponse = useCallback(
-    (callId: string, name: string, response: Record<string, any>) => {
-      try {
-        sessionRef.current?.sendToolResponse?.({
-          functionResponses: [{ id: callId, name, response }],
-        });
-      } catch {
-        // ignore if socket already closed
-      }
-    },
-    [],
-  );
+  useEffect(() => {
+    callRef.current?.setMuted(muted);
+  }, [muted]);
 
   useEffect(() => {
-    if (!open) {
+    if (skipAutoScrollRef.current) {
+      skipAutoScrollRef.current = false;
+      return;
+    }
+    chatEndRef.current?.scrollIntoView({ behavior: "auto" });
+  }, [chatMessages, chatBusy]);
+
+  useEffect(() => {
+    return () => {
+      if (rafRef.current !== null) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+    };
+  }, []);
+
+  const drainTextQueue = () => {
+    if (rafRef.current !== null) return;
+    const step = () => {
+      const queued = textQueueRef.current;
+      if (!queued) {
+        rafRef.current = null;
+        if (streamDoneRef.current) {
+          streamingMsgActiveRef.current = false;
+          streamDoneRef.current = false;
+        }
+        return;
+      }
+      // Smooth adaptive pacing: faster when backlog grows, gentle when short
+      const take = queued.length > 40 ? 4 : queued.length > 15 ? 2 : 1;
+      const slice = queued.slice(0, take);
+      textQueueRef.current = queued.slice(take);
+
+      setChatMessages((prev) => {
+        if (!streamingMsgActiveRef.current || prev.length === 0) {
+          streamingMsgActiveRef.current = true;
+          return [...prev, { role: "assistant", content: slice }];
+        }
+        const next = [...prev];
+        const last = next[next.length - 1];
+        if (last && last.role === "assistant") {
+          next[next.length - 1] = {
+            ...last,
+            content: last.content + slice,
+          };
+        } else {
+          next.push({ role: "assistant", content: slice });
+        }
+        return next;
+      });
+
+      rafRef.current = requestAnimationFrame(step);
+    };
+    rafRef.current = requestAnimationFrame(step);
+  };
+
+  useEffect(() => {
+    if (!open || mode !== "chat" || !orgId || IS_SSR) return;
+    let cancelled = false;
+    const loadHistory = async () => {
+      try {
+        const res = await fetch(
+          `/api/ai/messages?orgId=${encodeURIComponent(String(orgId))}&room=${encodeURIComponent(`chat:${orgId}`)}&limit=15`,
+        );
+        const data = (await res.json().catch(() => ({}))) as {
+          ok?: boolean;
+          messages?: Array<{
+            id?: number;
+            role: "user" | "assistant";
+            content: string;
+            card?: AiUiCard;
+          }>;
+          hasMore?: boolean;
+          nextCursor?: number | null;
+        };
+        if (!cancelled && data.ok && Array.isArray(data.messages)) {
+          setChatMessages(data.messages);
+          setHasMoreHistory(Boolean(data.hasMore));
+          setHistoryCursor(data.nextCursor ?? null);
+        }
+      } catch {
+        // ignore load failure
+      }
+    };
+    void loadHistory();
+    return () => {
+      cancelled = true;
+    };
+  }, [open, mode, orgId]);
+
+  const persistChatMessage = (
+    role: "user" | "assistant",
+    content: string,
+    card?: AiUiCard | null,
+  ) => {
+    if (IS_SSR || !orgId || (!content.trim() && !card)) return;
+    void fetch("/api/ai/messages", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        orgId,
+        room: `chat:${orgId}`,
+        role,
+        content: content.trim(),
+        ...(card ? { card } : {}),
+      }),
+    }).catch(() => {});
+  };
+
+  useEffect(() => {
+    if (!open || mode !== "call") {
       mountedRef.current = false;
-      cleanup();
+      streamingMsgActiveRef.current = false;
+      callRef.current?.end();
+      callRef.current = null;
       setPending(null);
       setUiCard(null);
       setErrorMsg(null);
+      setChatBusy(false);
+      setLevel(0);
       setStatus("connecting");
       return;
     }
 
     mountedRef.current = true;
     let cancelled = false;
+    const isTextMode = false;
 
-    const startCall = async () => {
+    const startRealtime = async () => {
       setStatus("connecting");
       setErrorMsg(null);
       setPending(null);
       setUiCard(null);
 
       try {
-        // 1. Mint ephemeral token securely on our backend (GEMINI_API_KEY stays in .env)
-        const tokenRes = await fetch("/api/ai/live-token", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ orgId, orgName, branchName }),
-        });
-        const tokenData = (await tokenRes.json().catch(() => ({}))) as {
-          ok?: boolean;
-          token?: string;
-          model?: string;
-          userName?: string;
-          permissions?: string[];
-          error?: string;
-        };
-        if (!tokenRes.ok || !tokenData.ok || !tokenData.token) {
-          throw new Error(tokenData.error || "Could not start live AI call.");
-        }
-        if (Array.isArray(tokenData.permissions)) {
-          toolCtxRef.current = {
-            ...toolCtxRef.current,
-            permissions: tokenData.permissions,
-          };
-        }
-        if (cancelled) return;
-
-        // 2. Prepare microphone + playback audio contexts
-        const stream = await navigator.mediaDevices.getUserMedia({
-          audio: {
-            channelCount: 1,
-            echoCancellation: true,
-            noiseSuppression: true,
-            autoGainControl: true,
+        if (!workspaceAIClient) return;
+        const controller = await workspaceAIClient.realtime({
+          mode: isTextMode ? "text" : "audio",
+          voiceName,
+          info: {
+            room: `${isTextMode ? "chat" : "voice"}:${orgId}`,
+            orgId,
+            orgOid,
+            orgName,
+            branchId,
+            branchBid,
+            branchName,
+            currency,
+            assistantName,
+            voiceName,
+            language,
+            tone,
+            mode: isTextMode ? "text" : "audio",
           },
-        });
-        if (cancelled) {
-          stream.getTracks().forEach((t) => t.stop());
-          return;
-        }
-        mediaStreamRef.current = stream;
-
-        const inputCtx = new AudioContext({ sampleRate: 16000 });
-        const outputCtx = new AudioContext({ sampleRate: 24000 });
-        inputCtxRef.current = inputCtx;
-        outputCtxRef.current = outputCtx;
-        nextPlayTimeRef.current = outputCtx.currentTime;
-
-        // 3. Open true bidirectional Gemini Live WebSocket session
-        const ai = new GoogleGenAI({
-          apiKey: tokenData.token,
-          httpOptions: { apiVersion: "v1alpha" },
-        });
-
-        const session = await ai.live.connect({
-          model: tokenData.model || "gemini-live-1",
-          config: {
-            responseModalities: [Modality.AUDIO],
+          onStatus: (next) => {
+            if (!cancelled) setStatus(next);
           },
-          callbacks: {
-            onopen: () => {
-              if (cancelled) return;
-              setStatus("listening");
-            },
-            onmessage: (msg: any) => {
-              if (cancelled) return;
-
-              // Barge-in / user interrupted AI speech
-              if (msg?.serverContent?.interrupted) {
-                stopPlayback();
-                setStatus("listening");
-                return;
-              }
-
-              // Stream natural native audio chunks
-              const parts: any[] = msg?.serverContent?.modelTurn?.parts ?? [];
-              for (const part of parts) {
-                const mime = String(part?.inlineData?.mimeType ?? "");
-                if (mime.startsWith("audio/") && part?.inlineData?.data) {
-                  schedulePcmPlayback(part.inlineData.data);
-                }
-              }
-
-              // Handle real-time tool / function calls from Gemini Live
-              const calls: any[] = msg?.toolCall?.functionCalls ?? [];
-              for (const fc of calls) {
-                const rawName = String(fc?.name ?? "");
-                const toolName = rawName.replace(/__/g, ".");
-                const args = (fc?.args ?? {}) as Record<string, any>;
-                const tool = findAiTool(
-                  toolName,
-                  "workspace",
-                  toolCtxRef.current.permissions,
-                );
-
-                if (!tool) {
-                  sendToolResponse(fc.id, rawName, {
-                    ok: false,
-                    error: `Tool "${toolName}" not found.`,
-                  });
-                  continue;
-                }
-
-                // Check confirmation both on the tool itself and on nested `action` targets
-                let needsConfirm = Boolean(tool.requiresConfirmation);
-                let confirmTitle =
-                  tool.confirmationTitle || `Confirm: ${tool.name}`;
-                let confirmDesc = tool.description;
-                if (!needsConfirm && toolName === "action") {
-                  const targetName = String(args.name ?? "").trim();
-                  const { actions } = collectAppAiCatalog(
-                    toolCtxRef.current.permissions,
-                  );
-                  const targetItem = actions.get(targetName)?.item;
-                  if (targetItem?.requiresConfirmation) {
-                    needsConfirm = true;
-                    confirmTitle = `Confirm: ${targetName.replace(/_/g, " ")}`;
-                    confirmDesc = targetItem.description;
-                  }
-                }
-
-                if (needsConfirm) {
-                  pendingCallIdRef.current = fc.id;
-                  setPending({
-                    toolName: tool.name,
-                    title: confirmTitle,
-                    description: confirmDesc,
-                    args,
-                  });
-                  continue;
-                }
-
-                void Promise.resolve(tool.execute(args, toolCtxRef.current)).then(
-                  (res) => {
-                    console.info("[ai-tool]", toolName, args, "→", res);
-                    if (res.action?.type === "navigate" && res.action.href) {
-                      navigate(res.action.href);
-                    } else if (
-                      res.action?.type === "open_drawer" &&
-                      res.action.drawerId
-                    ) {
-                      Drawer.open(res.action.drawerId, res.action.props);
-                    } else if (
-                      res.action?.type === "show_card" &&
-                      res.action.card
-                    ) {
-                      setUiCard(res.action.card);
-                    } else if (res.action?.type === "end_call") {
-                      // Send tool response first, then close after brief grace period so goodbye audio finishes
-                      sendToolResponse(fc.id, rawName, {
-                        ok: res.ok,
-                        message: res.message,
-                        data: res.data ?? null,
-                      });
-                      setTimeout(() => {
-                        if (mountedRef.current) onClose();
-                      }, 1500);
-                      return;
-                    }
-                    sendToolResponse(fc.id, rawName, {
-                      ok: res.ok,
-                      message: res.message,
-                      data: res.data ?? null,
-                    });
-                  },
-                );
-              }
-            },
-            onerror: (e: any) => {
-              if (cancelled) return;
-              setErrorMsg(e?.message || "Live connection error.");
-              setStatus("error");
-            },
-            onclose: () => {
-              if (cancelled) return;
-              setStatus("ended");
-            },
+          onLevel: (lv) => {
+            if (!cancelled) setLevel(lv);
           },
-        });
-
-        if (cancelled) {
-          session?.close?.();
-          return;
-        }
-        sessionRef.current = session;
-
-        // Trigger an instant warm greeting right when the call connects
-        try {
-          const greetingTrigger =
-            "Call connected. Say ONLY: আসসালামু আলাইকুম স্যার, কেমন আছেন? Nothing else. Do not repeat স্যার later.";
-          session.sendClientContent?.({
-            turns: [{ role: "user", parts: [{ text: greetingTrigger }] }],
-            turnComplete: true,
-          });
-        } catch {
-          // ignore if client content unsupported
-        }
-
-        // 4. Stream continuous 16kHz PCM microphone audio chunks
-        const source = inputCtx.createMediaStreamSource(stream);
-        const processor = inputCtx.createScriptProcessor(4096, 1, 1);
-        processorRef.current = processor;
-
-        processor.onaudioprocess = (e) => {
-          if (cancelled || mutedRef.current || !sessionRef.current) return;
-          const input = e.inputBuffer.getChannelData(0);
-
-          // Update mic bounce energy when user speaks
-          if (activeSourcesRef.current.size === 0) {
-            let sum = 0;
-            for (let i = 0; i < input.length; i += 8) {
-              const v = input[i] ?? 0;
-              sum += v * v;
+          onTextChunk: (chunk) => {
+            if (cancelled || !isTextMode) return;
+            setChatBusy(false);
+            textQueueRef.current += chunk;
+            drainTextQueue();
+          },
+          onTurnComplete: () => {
+            if (!cancelled && isTextMode) {
+              setChatBusy(false);
+              // Wait until the smooth queue finishes draining before starting a new bubble
+              const waitDrain = () => {
+                if (textQueueRef.current.length > 0) {
+                  requestAnimationFrame(waitDrain);
+                } else {
+                  streamingMsgActiveRef.current = false;
+                }
+              };
+              requestAnimationFrame(waitDrain);
             }
-            const rms = Math.sqrt(sum / Math.max(1, input.length / 8));
-            setLevel(Math.min(1, rms * 5));
-          }
+          },
+          onError: (err) => {
+            if (!cancelled) {
+              setErrorMsg(err.message);
+              setChatBusy(false);
+            }
+          },
+          onClose: () => {
+            if (!cancelled) {
+              callRef.current = null;
+              streamingMsgActiveRef.current = false;
+              setChatBusy(false);
+            }
+          },
+          onToolCall: ({ id: callId, name: toolName, rawName, args }) => {
+            const tool = findAiTool(
+              toolName,
+              "workspace",
+              toolCtxRef.current.permissions,
+            );
+            if (!tool) {
+              callRef.current?.sendToolResponse(callId, rawName, {
+                ok: false,
+                error: `Tool "${toolName}" not found.`,
+              });
+              return;
+            }
 
-          try {
-            sessionRef.current.sendRealtimeInput({
-              audio: {
-                data: floatToPcm16Base64(input),
-                mimeType: "audio/pcm;rate=16000",
+            // Check confirmation both on the tool and on nested `action` targets
+            let needsConfirm = Boolean(tool.requiresConfirmation);
+            let confirmTitle =
+              tool.confirmationTitle || `Confirm: ${tool.name}`;
+            let confirmDesc = tool.description;
+            if (!needsConfirm && toolName === "action") {
+              const targetName = String(args.name ?? "").trim();
+              const { actions } = collectAppAiCatalog(
+                toolCtxRef.current.permissions,
+              );
+              const targetItem = actions.get(targetName)?.item;
+              if (targetItem?.requiresConfirmation) {
+                needsConfirm = true;
+                confirmTitle = `Confirm: ${targetName.replace(/_/g, " ")}`;
+                confirmDesc = targetItem.description;
+              }
+            }
+
+            if (needsConfirm) {
+              pendingCallIdRef.current = callId;
+              setPending({
+                toolName: tool.name,
+                title: confirmTitle,
+                description: confirmDesc,
+                args,
+              });
+              return;
+            }
+
+            void Promise.resolve(tool.execute(args, toolCtxRef.current)).then(
+              (res) => {
+                if (res.action?.type === "navigate" && res.action.href) {
+                  navigate(res.action.href);
+                } else if (
+                  res.action?.type === "open_drawer" &&
+                  res.action.drawerId
+                ) {
+                  Drawer.open(res.action.drawerId, res.action.props);
+                } else if (
+                  res.action?.type === "show_card" &&
+                  res.action.card
+                ) {
+                  setUiCard(res.action.card);
+                } else if (res.action?.type === "end_call") {
+                  callRef.current?.sendToolResponse(callId, rawName, {
+                    ok: res.ok,
+                    message: res.message,
+                    data: res.data ?? null,
+                  });
+                  // Wait until the AI finishes speaking its full answer before closing
+                  callRef.current?.endAfterSpeaking();
+                  return;
+                }
+                callRef.current?.sendToolResponse(callId, rawName, {
+                  ok: res.ok,
+                  message: res.message,
+                  data: res.data ?? null,
+                });
               },
-            });
-          } catch {
-            // ignore transient send error during close
-          }
-        };
+            );
+          },
+        });
 
-        source.connect(processor);
-        processor.connect(inputCtx.destination);
+        if (cancelled) {
+          controller.end();
+          return;
+        }
+        callRef.current = controller;
+
+        // Flush queued chat message if user typed while connecting/reconnecting
+        if (isTextMode && pendingChatTextRef.current) {
+          const queued = pendingChatTextRef.current;
+          pendingChatTextRef.current = null;
+          streamingMsgActiveRef.current = false;
+          setChatBusy(true);
+          controller.sendText(queued);
+        }
+
+        // Instant short greeting right after connecting (voice call only)
+        if (!isTextMode) {
+          controller.sendText(
+            "Call connected. Say ONLY: আসসালামু আলাইকুম স্যার, কেমন আছেন? Nothing else. Do not repeat স্যার later.",
+          );
+        }
       } catch (err) {
-        if (cancelled) return;
-        setErrorMsg(
-          err instanceof Error ? err.message : "Could not connect live call.",
-        );
-        setStatus("error");
+        if (!cancelled) {
+          setErrorMsg(
+            err instanceof Error
+              ? err.message
+              : "Could not start realtime AI session.",
+          );
+          setStatus("error");
+        }
       }
     };
 
-    void startCall();
+    void startRealtime();
 
     return () => {
       cancelled = true;
-      cleanup();
+      callRef.current?.end();
+      callRef.current = null;
     };
   }, [
     open,
+    mode,
+    assistantName,
+    voiceName,
     orgId,
+    orgOid,
     orgName,
+    branchId,
+    branchBid,
     branchName,
-    cleanup,
-    stopPlayback,
-    schedulePcmPlayback,
-    sendToolResponse,
+    currency,
+    reconnectTick,
   ]);
+
+  const applyStreamActions = (actions?: Array<Record<string, any>>) => {
+    for (const action of actions ?? []) {
+      if (action?.type === "navigate" && action.href) {
+        navigate(String(action.href));
+      } else if (action?.type === "open_drawer" && action.drawerId) {
+        Drawer.open(String(action.drawerId), action.props);
+      } else if (action?.type === "show_card" && action.card) {
+        const card = action.card as AiUiCard;
+        if (mode === "chat") {
+          setChatMessages((prev) => {
+            const next = [...prev];
+            const last = next[next.length - 1];
+            if (last && last.role === "assistant") {
+              next[next.length - 1] = { ...last, card };
+              return next;
+            }
+            next.push({ role: "assistant", content: "", card });
+            return next;
+          });
+        } else {
+          setUiCard(card);
+        }
+      } else if (action?.type === "end_call") {
+        onCloseRef.current();
+      }
+    }
+  };
+
+  const handleSendChat = async (overrideText?: string) => {
+    const text = (overrideText ?? chatInput).trim();
+    if (!text || chatBusy || !workspaceAIClient) return;
+    if (!overrideText) setChatInput("");
+    setPending(null);
+    setChatMessages((prev) => [...prev, { role: "user", content: text }]);
+    persistChatMessage("user", text);
+    lastFailedChatRef.current = null;
+    setErrorMsg(null);
+    textQueueRef.current = "";
+    streamingMsgActiveRef.current = false;
+    streamDoneRef.current = false;
+    setChatBusy(true);
+
+    try {
+      const res = await workspaceAIClient.stream({
+        room: `chat:${orgId}`,
+        orgId,
+        orgOid,
+        orgName,
+        branchId,
+        branchBid,
+        branchName,
+        currency,
+        assistantName,
+        voiceName,
+        language,
+        tone,
+        message: text,
+        onChunk: (chunk) => {
+          setChatBusy(false);
+          textQueueRef.current += chunk;
+          drainTextQueue();
+        },
+      });
+
+      if (!res.ok) {
+        lastFailedChatRef.current = text;
+        setErrorMsg(res.error || "Could not send message.");
+      } else {
+        const cardAction = (res.actions ?? []).find(
+          (a) => a?.type === "show_card" && a.card,
+        );
+        const card = cardAction ? (cardAction.card as AiUiCard) : null;
+        if (res.reply?.trim() || card) {
+          persistChatMessage("assistant", res.reply || "", card);
+        }
+        applyStreamActions(res.actions);
+        if (res.pendingConfirmation) {
+          setPending(res.pendingConfirmation);
+        }
+      }
+    } catch (err) {
+      lastFailedChatRef.current = text;
+      setErrorMsg(
+        err instanceof Error ? err.message : "Could not send message.",
+      );
+    } finally {
+      setChatBusy(false);
+      if (textQueueRef.current.length === 0 && rafRef.current === null) {
+        streamingMsgActiveRef.current = false;
+        streamDoneRef.current = false;
+      } else {
+        streamDoneRef.current = true;
+      }
+    }
+  };
 
   const handleConfirm = async () => {
     if (!pending) return;
+    if (mode === "chat") {
+      if (!workspaceAIClient) return;
+      const confirmed = { name: pending.toolName, args: pending.args };
+      setPending(null);
+      setChatBusy(true);
+      try {
+        const res = await workspaceAIClient.chat({
+          room: `chat:${orgId}`,
+          orgId,
+          orgOid,
+          orgName,
+          branchId,
+          branchBid,
+          branchName,
+          currency,
+          assistantName,
+          voiceName,
+          message: "Confirmed.",
+          confirmedTool: confirmed,
+        });
+        applyStreamActions(res.actions);
+        if (res.reply) {
+          persistChatMessage("assistant", res.reply);
+          setChatMessages((prev) => [
+            ...prev,
+            { role: "assistant", content: res.reply },
+          ]);
+        }
+      } finally {
+        setChatBusy(false);
+      }
+      return;
+    }
+
     const tool = findAiTool(pending.toolName, "workspace");
     const callId = pendingCallIdRef.current;
     const rawName = pending.toolName.replace(/\./g, "__");
@@ -508,21 +1133,22 @@ export function AiOrbOverlay({
 
     if (!tool) {
       if (callId) {
-        sendToolResponse(callId, rawName, { ok: false, error: "Tool missing." });
+        callRef.current?.sendToolResponse(callId, rawName, {
+          ok: false,
+          error: "Tool missing.",
+        });
       }
       return;
     }
+
     const res = await tool.execute(args, toolCtxRef.current);
     if (res.action?.type === "navigate" && res.action.href) {
       navigate(res.action.href);
-    } else if (
-      res.action?.type === "open_drawer" &&
-      res.action.drawerId
-    ) {
+    } else if (res.action?.type === "open_drawer" && res.action.drawerId) {
       Drawer.open(res.action.drawerId, res.action.props);
     }
     if (callId) {
-      sendToolResponse(callId, rawName, {
+      callRef.current?.sendToolResponse(callId, rawName, {
         ok: res.ok,
         message: res.message,
         data: res.data ?? null,
@@ -536,7 +1162,7 @@ export function AiOrbOverlay({
     setPending(null);
     pendingCallIdRef.current = null;
     if (callId && rawName) {
-      sendToolResponse(callId, rawName, {
+      callRef.current?.sendToolResponse(callId, rawName, {
         ok: false,
         cancelled: true,
         message: "User cancelled the action.",
@@ -546,28 +1172,246 @@ export function AiOrbOverlay({
 
   const handlePickItem = (item: AiUiCardItem) => {
     setUiCard(null);
-    try {
-      sessionRef.current?.sendClientContent?.({
-        turns: [
-          {
-            role: "user",
-            parts: [
-              {
-                text: `I selected: ${item.title}${item.id ? ` (id: ${item.id})` : ""}${item.subtitle ? `, ${item.subtitle}` : ""}. Continue with the next step.`,
-              },
-            ],
-          },
-        ],
-        turnComplete: true,
-      });
-    } catch {
-      // ignore if socket closed
+    const msg = `I selected: ${item.title}${item.id ? ` (id: ${item.id})` : ""}${item.subtitle ? `, ${item.subtitle}` : ""}. Continue with the next step.`;
+    if (mode === "chat") {
+      void handleSendChat(msg);
+      return;
     }
+    callRef.current?.sendText(msg);
   };
 
   if (!open) return null;
 
   const scale = 1 + level * 0.28;
+
+  if (mode === "chat") {
+    return (
+      <aside className="fixed inset-y-0 right-0 z-50 flex w-96 max-w-[92vw] flex-col bg-card text-card-foreground shadow-2xl md:static md:z-auto md:h-full md:w-[360px] md:shrink-0 md:border-l md:shadow-none">
+        {/* Clean Header */}
+        <div className="flex items-center justify-between border-b border-border/50 px-4 py-3">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <div className="relative flex size-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-blue-500 via-indigo-500 to-violet-500 text-white shadow-sm">
+              <Sparkles className="size-4" />
+              <span
+                className={cn(
+                  "absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full ring-2 ring-card",
+                  chatBusy ? "animate-pulse bg-amber-400" : "bg-emerald-500",
+                )}
+              />
+            </div>
+            <div className="min-w-0">
+              <div className="truncate text-sm font-semibold leading-tight">
+                {assistantName || "AI Chat"}
+              </div>
+              <div className="truncate text-[11px] text-muted-foreground">
+                {chatBusy ? "Typing..." : orgName}
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1">
+            {onSwitchMode && (
+              <button
+                type="button"
+                onClick={() => onSwitchMode("call")}
+                className="flex size-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                aria-label="Switch to voice call"
+                title="Switch to Call"
+              >
+                <PhoneCall className="size-3.5" />
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              className="flex size-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              aria-label="Close AI chat"
+            >
+              <X className="size-4" />
+            </button>
+          </div>
+        </div>
+
+        {/* Scrollable Messages + Cards */}
+        <div
+          ref={scrollAreaRef}
+          className="flex min-h-0 flex-1 flex-col"
+          onScrollCapture={(e) => {
+            const target = e.target as HTMLElement | null;
+            if (
+              target &&
+              target.scrollTop <= 40 &&
+              hasMoreHistory &&
+              !loadingOlder
+            ) {
+              void loadOlderMessages();
+            }
+          }}
+        >
+        <ScrollArea className="min-h-0 flex-1">
+          <div className="flex flex-col gap-3 px-4 py-4">
+            {hasMoreHistory && (
+              <button
+                type="button"
+                onClick={() => void loadOlderMessages()}
+                disabled={loadingOlder}
+                className="self-center rounded-full bg-muted/60 px-3 py-1 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-60"
+              >
+                {loadingOlder ? "Loading..." : "Load older messages"}
+              </button>
+            )}
+            {chatMessages.length === 0 && (
+              <div className="flex flex-col gap-3 py-4">
+                <div className="flex flex-col items-center gap-2 text-center">
+                  <div className="flex size-11 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-500/15 via-indigo-500/15 to-violet-500/15 text-blue-500">
+                    <Sparkles className="size-5" />
+                  </div>
+                  <div className="text-sm font-semibold">
+                    {assistantName || "Xanifly AI"}
+                  </div>
+                  <p className="max-w-[260px] text-xs leading-relaxed text-muted-foreground">
+                    অর্ডার, স্টক, হিসাব বা ব্যবসার পরামর্শ — যেকোনো প্রশ্ন করুন।
+                  </p>
+                </div>
+                <div className="grid grid-cols-1 gap-1.5 pt-1">
+                  {QUICK_PROMPTS.map((q) => (
+                    <button
+                      key={q}
+                      type="button"
+                      onClick={() => void handleSendChat(q)}
+                      className="rounded-xl bg-muted/55 px-3.5 py-2.5 text-left text-sm text-foreground/90 transition-colors hover:bg-muted"
+                    >
+                      {q}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {chatMessages.map((m, idx) =>
+              m.role === "user" ? (
+                <div
+                  key={idx}
+                  className="max-w-[85%] self-end rounded-2xl rounded-br-sm bg-primary px-3.5 py-2.5 text-sm leading-relaxed text-primary-foreground shadow-sm"
+                >
+                  {m.content}
+                </div>
+              ) : (
+                <div
+                  key={idx}
+                  className="flex w-full max-w-[94%] flex-col gap-2 self-start"
+                >
+                  {m.content && (
+                    <div className="group relative rounded-2xl rounded-bl-sm bg-muted/70 px-3.5 py-2.5 text-sm leading-relaxed text-foreground">
+                      <RichMessage content={m.content} />
+                      <button
+                        type="button"
+                        onClick={() => handleCopyMessage(idx, m.content)}
+                        className="absolute right-1.5 bottom-1.5 hidden items-center gap-1 rounded-md bg-card/90 px-1.5 py-0.5 text-[10px] text-muted-foreground shadow-sm backdrop-blur transition-colors hover:text-foreground group-hover:inline-flex"
+                        aria-label="Copy reply"
+                      >
+                        {copiedIdx === idx ? (
+                          <>
+                            <Check className="size-3 text-emerald-500" />
+                            Copied
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="size-3" />
+                            Copy
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  )}
+                  {m.card && (
+                    <TemplateCard card={m.card} onPick={handlePickItem} />
+                  )}
+                </div>
+              ),
+            )}
+
+            {uiCard && (
+              <TemplateCard
+                card={uiCard}
+                onPick={handlePickItem}
+                onClose={() => setUiCard(null)}
+              />
+            )}
+
+          {pending && (
+            <ConfirmCard
+              pending={pending}
+              onConfirm={() => void handleConfirm()}
+              onCancel={handleCancelConfirm}
+              className="w-full max-w-[94%] self-start"
+            />
+          )}
+
+          {chatBusy && (
+            <div className="flex items-center gap-1 self-start rounded-2xl rounded-bl-sm bg-muted/70 px-3.5 py-3">
+              <span className="size-1.5 animate-bounce rounded-full bg-muted-foreground/70 [animation-delay:-0.2s]" />
+              <span className="size-1.5 animate-bounce rounded-full bg-muted-foreground/70 [animation-delay:-0.1s]" />
+              <span className="size-1.5 animate-bounce rounded-full bg-muted-foreground/70" />
+            </div>
+          )}
+
+          {errorMsg && (
+            <div className="flex items-start justify-between gap-2 rounded-xl bg-destructive/15 px-3 py-2 text-xs text-destructive">
+              <span className="min-w-0 flex-1 leading-snug">{errorMsg}</span>
+              {lastFailedChatRef.current && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const retryText = lastFailedChatRef.current;
+                    if (retryText) {
+                      lastFailedChatRef.current = null;
+                      void handleSendChat(retryText);
+                    }
+                  }}
+                  className="inline-flex shrink-0 items-center gap-1 rounded-md bg-destructive/20 px-2 py-0.5 text-[11px] font-medium hover:bg-destructive/30"
+                >
+                  <RotateCcw className="size-3" />
+                  Retry
+                </button>
+              )}
+            </div>
+          )}
+
+          <div ref={chatEndRef} />
+        </div>
+        </ScrollArea>
+        </div>
+
+        {/* Sticky Composer */}
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void handleSendChat();
+          }}
+          className="border-t border-border/50 bg-card p-3"
+        >
+          <div className="flex items-center gap-2 rounded-2xl bg-muted/65 p-1.5 pl-3.5 transition-colors focus-within:bg-muted">
+            <input
+              type="text"
+              value={chatInput}
+              onChange={(e) => setChatInput(e.target.value)}
+              placeholder="Ask anything..."
+              className="h-9 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
+            />
+            <button
+              type="submit"
+              disabled={chatBusy || !chatInput.trim()}
+              className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground transition-all hover:opacity-90 disabled:opacity-40"
+              aria-label="Send message"
+            >
+              <Send className="size-3.5" />
+            </button>
+          </div>
+        </form>
+      </aside>
+    );
+  }
 
   return (
     <div className="fixed right-5 bottom-5 z-50 flex flex-col items-end gap-3">
@@ -596,10 +1440,7 @@ export function AiOrbOverlay({
           {uiCard.type === "stat" && uiCard.stats && uiCard.stats.length > 0 && (
             <div className="grid grid-cols-2 gap-2 px-4 pb-4 pt-1">
               {uiCard.stats.map((st, idx) => (
-                <div
-                  key={idx}
-                  className="rounded-xl bg-muted/55 px-3 py-2.5"
-                >
+                <div key={idx} className="rounded-xl bg-muted/55 px-3 py-2.5">
                   <div className="text-[11px] text-muted-foreground">
                     {st.label}
                   </div>
@@ -687,54 +1528,41 @@ export function AiOrbOverlay({
         </div>
       )}
 
-      {/* Compact Confirm Card right above the corner bubble */}
+      {/* Confirm Card right above the corner bubble */}
       {pending && (
-        <div className="w-72 rounded-2xl bg-card p-3.5 text-card-foreground shadow-2xl">
-          <div className="flex items-start gap-2.5">
-            <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full bg-amber-500/15 text-amber-500">
-              <ShieldAlert className="size-4" />
-            </span>
-            <div className="min-w-0 flex-1 space-y-1">
-              <div className="text-xs font-semibold">{pending.title}</div>
-              <p className="text-[11px] leading-relaxed text-muted-foreground">
-                {pending.description}
-              </p>
-            </div>
-          </div>
-          <div className="mt-3 flex items-center justify-end gap-1.5">
-            <Button
+        <ConfirmCard
+          pending={pending}
+          onConfirm={() => void handleConfirm()}
+          onCancel={handleCancelConfirm}
+          className="w-80 shadow-2xl"
+        />
+      )}
+
+      {/* Error Badge with Retry */}
+      {errorMsg && (status === "error" || status === "ended") && (
+        <div className="flex max-w-xs items-start gap-2 rounded-2xl bg-card p-3 text-xs shadow-2xl">
+          <ShieldAlert className="mt-0.5 size-4 shrink-0 text-destructive" />
+          <div className="min-w-0 flex-1">
+            <div className="leading-snug text-destructive">{errorMsg}</div>
+            <button
               type="button"
-              size="sm"
-              variant="ghost"
-              className="h-7 px-2.5 text-xs"
-              onClick={handleCancelConfirm}
+              onClick={() => {
+                setErrorMsg(null);
+                setCallSeconds(0);
+                setReconnectTick((n) => n + 1);
+              }}
+              className="mt-2 inline-flex items-center gap-1 rounded-lg bg-muted px-2.5 py-1 text-[11px] font-medium text-foreground hover:bg-muted/80"
             >
-              Cancel
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              className="h-7 gap-1 px-2.5 text-xs"
-              onClick={() => void handleConfirm()}
-            >
-              <Check className="size-3" />
-              Confirm
-            </Button>
+              <RotateCcw className="size-3" />
+              Retry
+            </button>
           </div>
         </div>
       )}
 
-      {/* Error Pill (only if connection fails) */}
-      {status === "error" && errorMsg && (
-        <div className="max-w-xs rounded-xl bg-destructive px-3 py-2 text-xs text-destructive-foreground shadow-lg">
-          {errorMsg}
-        </div>
-      )}
-
-      {/* Floating Animated Real-Time Call Bubble (NO text box) */}
-      <div className="flex items-center gap-3 rounded-full bg-card/95 py-2 pr-2.5 pl-3 shadow-2xl backdrop-blur-xl dark:bg-[#1f2229]/95">
-        {/* Reactive Bouncing Voice Orb */}
-        <div className="relative flex size-11 shrink-0 items-center justify-center">
+      {/* Professional Live Voice Call Bar */}
+      <div className="flex items-center gap-3 rounded-2xl bg-card/95 px-3 py-2.5 shadow-2xl backdrop-blur-xl dark:bg-[#1a1d24]/95">
+        <div className="relative flex size-10 shrink-0 items-center justify-center">
           <div
             className={cn(
               "absolute inset-0 rounded-full blur-md transition-all duration-100",
@@ -745,7 +1573,7 @@ export function AiOrbOverlay({
               status === "connecting" &&
                 "animate-pulse bg-gradient-to-tr from-blue-500 to-indigo-500 opacity-60",
               (status === "error" || status === "ended") &&
-                "bg-destructive/50 opacity-60",
+                "bg-destructive/40 opacity-50",
             )}
             style={{ transform: `scale(${scale})` }}
           />
@@ -761,13 +1589,13 @@ export function AiOrbOverlay({
               (status === "error" || status === "ended") &&
                 "from-rose-500 to-red-600",
             )}
-            style={{ transform: `scale(${1 + level * 0.16})` }}
+            style={{ transform: `scale(${1 + level * 0.14})` }}
           >
-            <div className="flex items-end gap-[2px] h-3.5">
+            <div className="flex h-3.5 items-end gap-[2px]">
               {[0.55, 1, 0.7].map((weight, i) => (
                 <span
                   key={i}
-                  className="w-[3px] rounded-full bg-white transition-all duration-75"
+                  className="w-[2.5px] rounded-full bg-white transition-all duration-75"
                   style={{
                     height: `${Math.max(4, Math.min(14, 4 + level * 14 * weight))}px`,
                   }}
@@ -777,29 +1605,72 @@ export function AiOrbOverlay({
           </div>
         </div>
 
-        {/* Minimal Controls: Mute + End Call */}
-        <button
-          type="button"
-          onClick={() => setMuted((m) => !m)}
-          className={cn(
-            "flex size-9 items-center justify-center rounded-full transition-colors",
-            muted
-              ? "bg-amber-500/20 text-amber-500"
-              : "bg-muted text-foreground hover:bg-muted/80",
-          )}
-          aria-label={muted ? "Unmute" : "Mute"}
-        >
-          {muted ? <MicOff className="size-4" /> : <Mic className="size-4" />}
-        </button>
+        <div className="min-w-24 pr-1">
+          <div className="truncate text-xs font-semibold leading-tight">
+            {assistantName || "AI Call"}
+          </div>
+          <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-muted-foreground">
+            <span
+              className={cn(
+                "size-1.5 rounded-full",
+                status === "speaking" && "bg-emerald-500",
+                status === "listening" && "bg-blue-500",
+                status === "connecting" && "animate-pulse bg-amber-400",
+                (status === "error" || status === "ended") && "bg-destructive",
+              )}
+            />
+            <span>
+              {status === "connecting"
+                ? "Connecting…"
+                : status === "speaking"
+                  ? "Speaking"
+                  : status === "listening"
+                    ? "Listening"
+                    : "Disconnected"}
+            </span>
+            {(status === "listening" || status === "speaking") && (
+              <span className="font-mono text-[10px] opacity-80">
+                {formatDuration(callSeconds)}
+              </span>
+            )}
+          </div>
+        </div>
 
-        <button
-          type="button"
-          onClick={onClose}
-          className="flex size-9 items-center justify-center rounded-full bg-destructive text-destructive-foreground transition-opacity hover:opacity-90"
-          aria-label="End call"
-        >
-          <PhoneOff className="size-4" />
-        </button>
+        <div className="flex items-center gap-1.5">
+          {onSwitchMode && (
+            <button
+              type="button"
+              onClick={() => onSwitchMode("chat")}
+              className="flex size-9 items-center justify-center rounded-xl bg-muted text-foreground transition-colors hover:bg-muted/80"
+              aria-label="Switch to chat"
+              title="Switch to Chat"
+            >
+              <BotMessageSquare className="size-4" />
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setMuted((m) => !m)}
+            className={cn(
+              "flex size-9 items-center justify-center rounded-xl transition-colors",
+              muted
+                ? "bg-amber-500/20 text-amber-500"
+                : "bg-muted text-foreground hover:bg-muted/80",
+            )}
+            aria-label={muted ? "Unmute" : "Mute"}
+          >
+            {muted ? <MicOff className="size-4" /> : <Mic className="size-4" />}
+          </button>
+
+          <button
+            type="button"
+            onClick={onClose}
+            className="flex size-9 items-center justify-center rounded-xl bg-destructive text-destructive-foreground transition-opacity hover:opacity-90"
+            aria-label="End call"
+          >
+            <PhoneOff className="size-4" />
+          </button>
+        </div>
       </div>
     </div>
   );

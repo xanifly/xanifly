@@ -25,7 +25,6 @@ export {
   getAiToolsForRole,
   serializeAiToolSpecs,
 } from "./toolRegistry";
-export { DEFAULT_AI_MODELS, runAiAgent } from "./engine";
 export { XANSQL_AI_GUIDE } from "./xansqlGuide";
 export {
   buildAiDateContextPrompt,

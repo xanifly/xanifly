@@ -19,7 +19,8 @@
     "./mail": "./src/mail/index.ts",
     "./integrations": "./src/integrations.ts",
     "./apps": "./src/apps.ts",
-    "./ai": "./src/ai/index.ts",
+    "./ai": "./src/workspace-ai/index.ts",
+    "./workspace-ai": "./src/workspace-ai/index.ts",
     "./types": "./src/types/index.ts"
   },
   "dependencies": {

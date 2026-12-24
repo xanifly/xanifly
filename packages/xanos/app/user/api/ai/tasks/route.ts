@@ -1,6 +1,7 @@
 import { context } from "xanix";
 import { Auth } from "@/auth/session";
 import { AiTaskModel } from "xanos/db";
+import { canUserAccessOrg } from "@/workspace-ai/authGuard";
 
 /**
  * GET /api/ai/tasks?orgId=...&status=pending
@@ -22,6 +23,9 @@ export async function GET() {
         { ok: false, error: "orgId is required." },
         { status: 400 },
       );
+    }
+    if (!(await canUserAccessOrg(user.id, orgId))) {
+      return Response.json({ ok: false, error: "Forbidden" }, { status: 403 });
     }
 
     const where: Record<string, any> = { organization: orgId };
@@ -84,6 +88,9 @@ export async function POST() {
         { status: 400 },
       );
     }
+    if (!(await canUserAccessOrg(user.id, orgId))) {
+      return Response.json({ ok: false, error: "Forbidden" }, { status: 403 });
+    }
 
     const created = await AiTaskModel.create({
       data: {
@@ -138,6 +145,9 @@ export async function PATCH() {
         { ok: false, error: "orgId and taskId are required." },
         { status: 400 },
       );
+    }
+    if (!(await canUserAccessOrg(user.id, orgId))) {
+      return Response.json({ ok: false, error: "Forbidden" }, { status: 403 });
     }
 
     const rows = await AiTaskModel.find({

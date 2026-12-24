@@ -74,7 +74,7 @@ export function OwnerSettings({
   onSaved?: () => void | Promise<void>;
 }) {
   const [name, setName] = useState(org.name);
-  const [tagline, setTagline] = useState("");
+  const [tagline, setTagline] = useState(org.tagline ?? "");
   const [logoFile, setLogoFile] = useState<File | null>(null);
   const [logoPreview, setLogoPreview] = useState<string | undefined>(
     org.logo ?? undefined,
@@ -82,16 +82,16 @@ export function OwnerSettings({
   const [removeLogo, setRemoveLogo] = useState(false);
   const [email, setEmail] = useState(org.email ?? "");
   const [phone, setPhone] = useState(org.phone ?? "");
-  const [website, setWebsite] = useState("");
+  const [website, setWebsite] = useState(org.website ?? "");
   const [address, setAddress] = useState(org.address ?? "");
-  const [city, setCity] = useState("");
-  const [postalCode, setPostalCode] = useState("");
+  const [city, setCity] = useState(org.city ?? "");
+  const [postalCode, setPostalCode] = useState(org.postalCode ?? "");
   const [country, setCountry] = useState(org.country ?? "");
   const [currency, setCurrency] = useState(org.currency || "USD");
   const [timezone, setTimezone] = useState(org.timezone || "UTC");
-  const [dateFormat, setDateFormat] = useState("DD/MM/YYYY");
-  const [taxId, setTaxId] = useState("");
-  const [taxRate, setTaxRate] = useState("0");
+  const [dateFormat, setDateFormat] = useState(org.dateFormat || "DD/MM/YYYY");
+  const [taxId, setTaxId] = useState(org.taxId ?? "");
+  const [taxRate, setTaxRate] = useState(String(org.taxRate ?? 0));
 
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -105,20 +105,34 @@ export function OwnerSettings({
     }
     setEmail(org.email ?? "");
     setPhone(org.phone ?? "");
+    setTagline(org.tagline ?? "");
+    setWebsite(org.website ?? "");
     setAddress(org.address ?? "");
+    setCity(org.city ?? "");
+    setPostalCode(org.postalCode ?? "");
     setCountry(org.country ?? "");
     setCurrency(org.currency || "USD");
     setTimezone(org.timezone || "UTC");
+    setDateFormat(org.dateFormat || "DD/MM/YYYY");
+    setTaxId(org.taxId ?? "");
+    setTaxRate(String(org.taxRate ?? 0));
   }, [
     org.id,
     org.name,
+    org.tagline,
     org.logo,
     org.email,
     org.phone,
+    org.website,
     org.address,
+    org.city,
+    org.postalCode,
     org.country,
     org.currency,
     org.timezone,
+    org.dateFormat,
+    org.taxId,
+    org.taxRate,
   ]);
 
   const handleLogoFile = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -170,12 +184,19 @@ export function OwnerSettings({
         where: { id: org.id },
         data: {
           name: parsed.name,
+          tagline: tagline.trim() || null,
           email: parsed.email ?? null,
           phone: parsed.phone ?? null,
+          website: website.trim() || null,
           address: parsed.address ?? null,
+          city: city.trim() || null,
+          postalCode: postalCode.trim() || null,
           country: parsed.country ?? null,
           currency: parsed.currency,
           timezone: parsed.timezone,
+          dateFormat: dateFormat.trim() || "DD/MM/YYYY",
+          taxId: taxId.trim() || null,
+          taxRate: Number(taxRate) || 0,
           ...(logoFile
             ? { logo: logoFile }
             : removeLogo

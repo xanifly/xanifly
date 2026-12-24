@@ -1,6 +1,5 @@
 import { useEffect, type ReactNode } from "react";
 import {
-  Activity,
   Bot,
   Building2,
   GitBranch,
@@ -135,20 +134,6 @@ export default function OrganizationSettingsLayout({
           description: "Automation & assistant settings",
           href: `${baseHref}/ai-assistant`,
           icon: Bot,
-          exact: false,
-          ownerOnly: true,
-        },
-      ],
-    },
-    {
-      label: "Logs",
-      items: [
-        {
-          label: "Activity",
-          title: "Activity Logs",
-          description: "Audit trail of workspace events",
-          href: `${baseHref}/activity`,
-          icon: Activity,
           exact: false,
           ownerOnly: true,
         },

@@ -1,0 +1,148 @@
+export type XanosAIProvider = "gemini" | "openai" | "openrouter";
+
+export interface XanosAIToolParameterSchema {
+  type: "object";
+  properties: Record<
+    string,
+    {
+      type: "string" | "number" | "boolean" | "array";
+      description: string;
+      enum?: readonly string[];
+    }
+  >;
+  required?: readonly string[];
+}
+
+export interface XanosAIRoomInfo {
+  room: string;
+  orgId: number;
+  orgOid?: string;
+  orgName: string;
+  branchId?: number | null;
+  branchBid?: string | null;
+  branchName?: string | null;
+  userId?: number | null;
+  permissions?: readonly string[];
+  currency?: string;
+  callerPhone?: string;
+  assistantName?: string;
+  voiceName?: string;
+  language?: "auto" | "bn" | "en";
+  tone?: "professional" | "friendly" | "concise";
+  mode?: "audio" | "text";
+}
+
+export interface XanosAIHistoryMessage {
+  role: "user" | "assistant";
+  content: string;
+}
+
+export interface XanosAIToolResult {
+  ok: boolean;
+  message: string;
+  data?: unknown;
+  action?: Record<string, any>;
+}
+
+export interface XanosAITool {
+  name: string;
+  description: string;
+  requiresConfirmation?: boolean;
+  confirmationTitle?: string;
+  parameters?: XanosAIToolParameterSchema;
+  execute: (
+    args: Record<string, any>,
+    info: XanosAIRoomInfo,
+  ) => Promise<XanosAIToolResult> | XanosAIToolResult;
+}
+
+export interface XanosAIRuntimeConfig {
+  provider: XanosAIProvider;
+  apiKey: string;
+  model?: string;
+  liveModel?: string;
+  voiceName?: string;
+  /** Caller-supplied system prompt for this AI instance. */
+  systemInstructions?: string;
+  /** Dynamic tools returned per room/org/user. */
+  tools?: readonly XanosAITool[];
+}
+
+export interface XanosAIConfig {
+  /** Unique ID used by the built-in `/api/xanos-ai` router. */
+  id: string;
+  /** Allow unauthenticated requests (e.g. public customer live-chat widgets). */
+  allowPublic?: boolean;
+  getConfig: (
+    info: XanosAIRoomInfo,
+  ) => Promise<XanosAIRuntimeConfig> | XanosAIRuntimeConfig;
+  getHistory?: (
+    info: XanosAIRoomInfo,
+  ) => Promise<XanosAIHistoryMessage[]> | XanosAIHistoryMessage[];
+}
+
+export interface XanosAIResponse {
+  ok: boolean;
+  reply: string;
+  actions?: Array<Record<string, any>>;
+  usedTools?: string[];
+  pendingConfirmation?: {
+    toolName: string;
+    title: string;
+    description: string;
+    args: Record<string, any>;
+  } | null;
+  error?: string;
+}
+
+export type XanosAITokenResult =
+  | {
+      ok: true;
+      token: string;
+      model: string;
+    }
+  | { ok: false; error: string };
+
+export type XanosAIRealtimeStatus =
+  | "connecting"
+  | "listening"
+  | "speaking"
+  | "ended"
+  | "error";
+
+export interface XanosAIRealtimeController {
+  setMuted: (muted: boolean) => void;
+  sendText: (text: string) => void;
+  sendToolResponse: (
+    callId: string,
+    name: string,
+    response: Record<string, any>,
+  ) => void;
+  /** Ends the session cleanly AFTER the AI finishes speaking/responding. */
+  endAfterSpeaking: () => void;
+  end: () => void;
+}
+
+export interface XanosAIRealtimeOptions {
+  /** "audio" for voice call (default) or "text" for live WebSocket text chat. */
+  mode?: "audio" | "text";
+  /** Room info used to automatically request a token if `token` is omitted. */
+  info?: XanosAIRoomInfo;
+  /** Optional pre-fetched ephemeral token from `getToken()`. */
+  token?: string;
+  /** Optional Gemini Live model name (default: "gemini-live-1"). */
+  model?: string;
+  voiceName?: string;
+  onStatus?: (status: XanosAIRealtimeStatus) => void;
+  onLevel?: (level: number) => void;
+  onTextChunk?: (text: string) => void;
+  onTurnComplete?: () => void;
+  onToolCall?: (call: {
+    id: string;
+    name: string;
+    rawName: string;
+    args: Record<string, any>;
+  }) => void;
+  onError?: (error: Error) => void;
+  onClose?: () => void;
+}

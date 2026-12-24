@@ -15,16 +15,23 @@ export type WorkspaceBranch = {
 export type WorkspaceOrg = {
   id: number;
   name: string;
+  tagline?: string | null;
   oid: string;
   businessType: string;
   logo: string | null;
   brandColor: string;
   email: string | null;
   phone: string | null;
+  website?: string | null;
   address: string | null;
+  city?: string | null;
+  postalCode?: string | null;
   country: string | null;
   currency: string;
   timezone: string;
+  dateFormat?: string;
+  taxId?: string | null;
+  taxRate?: number;
   owner: number;
   isOwner: boolean;
   branchId: number;

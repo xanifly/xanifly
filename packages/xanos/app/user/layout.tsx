@@ -1,4 +1,4 @@
-import { Suspense, lazy, useState, type ReactNode } from "react";
+import { Suspense, lazy, useEffect, useState, type ReactNode } from "react";
 import { Wallet } from "lucide-react";
 import { cookies, navigate, pathname } from "xanix";
 import { useSync } from "xansync";
@@ -35,6 +35,7 @@ import { BranchSwitcher } from "@/partials/user/layout/BranchSwitcher";
 import { WalletModel } from "xanos/db";
 
 const BranchDock = lazy(() => import("@/partials/user/layout/BranchDock"));
+import { AiOrbOverlay } from "@/components/ai/AiOrbOverlay";
 
 if (typeof window !== "undefined") {
   // Preload encrypted bridge transport in parallel with React hydration on hard reload.
@@ -113,6 +114,116 @@ export default function UserLayout({
     );
   const isAccountActive = currentPath.is("/account", { exact: false });
   const isCreateOrgActive = currentPath.is("/create-org", { exact: false });
+  const [aiOpen, setAiOpen] = useState(false);
+  const [aiEnabled, setAiEnabled] = useState(true);
+  const [aiMode, setAiMode] = useState<"call" | "chat">("chat");
+  const [aiVoice, setAiVoice] = useState<string>("Aoede");
+  const [aiName, setAiName] = useState<string>("");
+  const [aiLanguage, setAiLanguage] = useState<"auto" | "bn" | "en">("auto");
+  const [aiTone, setAiTone] = useState<"professional" | "friendly" | "concise">(
+    "professional",
+  );
+
+  useEffect(() => {
+    if (IS_SSR || !branchWorkspace?.org?.id) return;
+    const orgId = branchWorkspace.org.id;
+    let cancelled = false;
+
+    const applyCfg = (parsed: {
+      enabled?: boolean;
+      dockMode?: string;
+      voice?: string;
+      name?: string;
+      language?: "auto" | "bn" | "en";
+      tone?: "professional" | "friendly" | "concise";
+    }) => {
+      setAiEnabled(parsed.enabled !== false);
+      setAiMode(parsed.dockMode === "call" ? "call" : "chat");
+      setAiVoice(parsed.voice || "Aoede");
+      setAiName(parsed.name || "");
+      setAiLanguage(parsed.language || "auto");
+      setAiTone(parsed.tone || "professional");
+    };
+
+    try {
+      const raw = window.localStorage.getItem(`xanifly_org_ai_${orgId}`);
+      if (raw) {
+        applyCfg(JSON.parse(raw));
+      } else {
+        applyCfg({});
+      }
+    } catch {
+      applyCfg({});
+    }
+
+    // Hydrate from DB so all devices & team members get the saved settings
+    void fetch(`/api/ai/config?orgId=${encodeURIComponent(String(orgId))}`)
+      .then((r) => r.json())
+      .then((data: { ok?: boolean; config?: Record<string, any> }) => {
+        if (!cancelled && data?.ok && data.config) {
+          applyCfg(data.config);
+          try {
+            window.localStorage.setItem(
+              `xanifly_org_ai_${orgId}`,
+              JSON.stringify(data.config),
+            );
+          } catch {
+            // ignore
+          }
+        }
+      })
+      .catch(() => {});
+
+    const onModeChange = (e: Event) => {
+      const detail = (
+        e as CustomEvent<{
+          orgId?: number;
+          enabled?: boolean;
+          dockMode?: string;
+          voice?: string;
+          name?: string;
+          language?: "auto" | "bn" | "en";
+          tone?: "professional" | "friendly" | "concise";
+        }>
+      ).detail;
+      if (detail?.orgId === orgId) {
+        if (typeof detail.enabled === "boolean") {
+          setAiEnabled(detail.enabled);
+          if (!detail.enabled) setAiOpen(false);
+        }
+        setAiMode(detail.dockMode === "call" ? "call" : "chat");
+        if (detail.voice) setAiVoice(detail.voice);
+        if (typeof detail.name === "string") setAiName(detail.name);
+        if (detail.language) setAiLanguage(detail.language);
+        if (detail.tone) setAiTone(detail.tone);
+      }
+    };
+    const onToggle = (e: Event) => {
+      const detail = (e as CustomEvent<{ open?: boolean }>).detail;
+      if (typeof detail?.open === "boolean") {
+        setAiOpen(detail.open);
+      } else {
+        setAiOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener("xanifly:ai-mode-changed", onModeChange);
+    window.addEventListener("xanifly:ai-toggle", onToggle);
+    return () => {
+      cancelled = true;
+      window.removeEventListener("xanifly:ai-mode-changed", onModeChange);
+      window.removeEventListener("xanifly:ai-toggle", onToggle);
+    };
+  }, [branchWorkspace?.org?.id]);
+
+  const closeAi = () => {
+    setAiOpen(false);
+    if (!IS_SSR) {
+      window.dispatchEvent(
+        new CustomEvent("xanifly:ai-toggle", { detail: { open: false } }),
+      );
+    }
+  };
+
   const hasFullBleedSubLayout =
     (isDashboardActive ||
       hasSidebarAppActive ||
@@ -304,6 +415,26 @@ export default function UserLayout({
               </ScrollArea>
             )}
           </main>
+
+          {showDock && branchWorkspace && aiEnabled && (
+            <AiOrbOverlay
+              open={aiOpen}
+              mode={aiMode}
+              assistantName={aiName || undefined}
+              voiceName={aiVoice}
+              language={aiLanguage}
+              tone={aiTone}
+              onSwitchMode={(next) => setAiMode(next)}
+              onClose={closeAi}
+              orgId={branchWorkspace.org.id}
+              orgOid={branchWorkspace.org.oid}
+              orgName={branchWorkspace.org.name}
+              branchId={branchWorkspace.branch.id}
+              branchBid={branchWorkspace.branch.bid}
+              branchName={branchWorkspace.branch.name}
+              currency={branchWorkspace.org.currency}
+            />
+          )}
         </div>
 
         {branchWorkspace && branchWorkspace.org.isOwner && (

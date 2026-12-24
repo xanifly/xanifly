@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
 import {
+  BotMessageSquare,
   Check,
   ChevronRight,
   ChevronsUpDown,
   LayoutDashboard,
   LayoutGrid,
+  PhoneCall,
   Settings,
-  Sparkles,
 } from "lucide-react";
 import {
   GridLayout,
@@ -40,7 +41,6 @@ import { getRegisteredApps, sortOrgApps } from "@/lib/appRegistry";
 import { createPermissionChecker } from "@/lib/permissions";
 import { UserOrgSwitcher } from "@/partials/user/layout/UserOrgSwitcher";
 import { subscribeDockAction } from "@/partials/user/layout/dockEvents";
-import { AiOrbOverlay } from "@/components/ai/AiOrbOverlay";
 
 type DockPreferences = {
   order: string[];
@@ -129,6 +129,89 @@ export default function BranchDock({
 
   const [appsDrawerOpen, setAppsDrawerOpen] = useState(false);
   const [aiOrbOpen, setAiOrbOpen] = useState(false);
+  const [aiEnabled, setAiEnabled] = useState(true);
+  const [aiDockMode, setAiDockMode] = useState<"call" | "chat">("chat");
+  const AiDockIcon = aiDockMode === "chat" ? BotMessageSquare : PhoneCall;
+  const aiDockLabel = aiDockMode === "chat" ? "AI Chat" : "AI Call";
+
+  const toggleAi = () => {
+    setAiOrbOpen((prev) => {
+      const next = !prev;
+      if (!IS_SSR) {
+        window.dispatchEvent(
+          new CustomEvent("xanifly:ai-toggle", { detail: { open: next } }),
+        );
+      }
+      return next;
+    });
+  };
+
+  useEffect(() => {
+    if (IS_SSR) return;
+    const onExternalClose = (e: Event) => {
+      const detail = (e as CustomEvent<{ open?: boolean }>).detail;
+      if (typeof detail?.open === "boolean") {
+        setAiOrbOpen(detail.open);
+      }
+    };
+    window.addEventListener("xanifly:ai-toggle", onExternalClose);
+    return () => window.removeEventListener("xanifly:ai-toggle", onExternalClose);
+  }, []);
+
+  useEffect(() => {
+    if (IS_SSR) return;
+    const orgId = branchWorkspace.org.id;
+    const loadMode = () => {
+      try {
+        const raw = window.localStorage.getItem(`xanifly_org_ai_${orgId}`);
+        if (raw) {
+          const parsed = JSON.parse(raw) as {
+            enabled?: boolean;
+            dockMode?: string;
+          };
+          setAiEnabled(parsed.enabled !== false);
+          setAiDockMode(parsed.dockMode === "call" ? "call" : "chat");
+          return;
+        }
+      } catch {
+        // ignore
+      }
+      setAiEnabled(true);
+      setAiDockMode("chat");
+    };
+    loadMode();
+    let cancelled = false;
+    void fetch(`/api/ai/config?orgId=${encodeURIComponent(String(orgId))}`)
+      .then((r) => r.json())
+      .then((data: { ok?: boolean; config?: { enabled?: boolean; dockMode?: string } }) => {
+        if (!cancelled && data?.ok && data.config) {
+          setAiEnabled(data.config.enabled !== false);
+          setAiDockMode(data.config.dockMode === "call" ? "call" : "chat");
+        }
+      })
+      .catch(() => {});
+    const onChange = (e: Event) => {
+      const detail = (
+        e as CustomEvent<{
+          orgId?: number;
+          enabled?: boolean;
+          dockMode?: string;
+        }>
+      ).detail;
+      if (detail?.orgId === orgId) {
+        if (typeof detail.enabled === "boolean") {
+          setAiEnabled(detail.enabled);
+          if (!detail.enabled) setAiOrbOpen(false);
+        }
+        setAiDockMode(detail.dockMode === "call" ? "call" : "chat");
+      }
+    };
+    window.addEventListener("xanifly:ai-mode-changed", onChange);
+    return () => {
+      cancelled = true;
+      window.removeEventListener("xanifly:ai-mode-changed", onChange);
+    };
+  }, [branchWorkspace.org.id]);
   const [editMode, setEditMode] = useState(false);
   const [localPrefs, setLocalPrefs] = useState<DockPreferences>(() =>
     readDockPrefs(branchWorkspace.preferences, orgId),
@@ -622,19 +705,27 @@ export default function BranchDock({
         >
           {isSidebar ? (
             <>
-              <button
-                type="button"
-                onClick={() => setAiOrbOpen(true)}
-                className={cn(
-                  "flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-sm font-medium transition-colors",
-                  aiOrbOpen
-                    ? "bg-blue-500/15 text-blue-600 dark:text-blue-400"
-                    : "text-foreground/75 hover:bg-muted hover:text-foreground",
-                )}
-              >
-                <Sparkles className={cn(iconSizeClass, "shrink-0 text-blue-500")} />
-                <span className="truncate">Ask AI</span>
-              </button>
+              {aiEnabled && (
+                <button
+                  type="button"
+                  onClick={toggleAi}
+                  className={cn(
+                    "flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-sm font-medium transition-colors",
+                    aiOrbOpen
+                      ? "bg-blue-500/15 text-blue-600 dark:text-blue-400"
+                      : "text-foreground/75 hover:bg-muted hover:text-foreground",
+                  )}
+                >
+                  <AiDockIcon
+                    className={cn(
+                      iconSizeClass,
+                      "shrink-0",
+                      aiOrbOpen && "text-blue-500",
+                    )}
+                  />
+                  <span className="truncate">Ask AI</span>
+                </button>
+              )}
 
               <button
                 type="button"
@@ -672,23 +763,25 @@ export default function BranchDock({
             </>
           ) : (
             <>
-              <Tooltip>
-                <TooltipTrigger
-                  render={
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon-lg"
-                      onClick={() => setAiOrbOpen(true)}
-                      className={dockButtonClass(aiOrbOpen)}
-                      aria-label="Ask AI"
-                    />
-                  }
-                >
-                  <Sparkles className="size-5 text-blue-500" />
-                </TooltipTrigger>
-                <TooltipContent side="right">Ask AI</TooltipContent>
-              </Tooltip>
+              {aiEnabled && (
+                <Tooltip>
+                  <TooltipTrigger
+                    render={
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-lg"
+                        onClick={toggleAi}
+                        className={dockButtonClass(aiOrbOpen)}
+                        aria-label={aiDockLabel}
+                      />
+                    }
+                  >
+                    <AiDockIcon className={cn("size-5", aiOrbOpen && "text-blue-500")} />
+                  </TooltipTrigger>
+                  <TooltipContent side="right">{aiDockLabel}</TooltipContent>
+                </Tooltip>
+              )}
 
               <Tooltip>
                 <TooltipTrigger
@@ -787,19 +880,21 @@ export default function BranchDock({
           <LayoutGrid className="size-5" />
         </Button>
 
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-lg"
-          onClick={() => setAiOrbOpen(true)}
-          className={dockButtonClass(
-            aiOrbOpen,
-            "size-11 shrink-0 rounded-xl",
-          )}
-          aria-label="Ask AI"
-        >
-          <Sparkles className="size-5 text-blue-500" />
-        </Button>
+        {aiEnabled && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-lg"
+            onClick={toggleAi}
+            className={dockButtonClass(
+              aiOrbOpen,
+              "size-11 shrink-0 rounded-xl",
+            )}
+            aria-label={aiDockLabel}
+          >
+            <AiDockIcon className={cn("size-5", aiOrbOpen && "text-blue-500")} />
+          </Button>
+        )}
 
         <Button
           type="button"
@@ -934,18 +1029,6 @@ export default function BranchDock({
           </div>
         </SheetContent>
       </Sheet>
-
-      <AiOrbOverlay
-        open={aiOrbOpen}
-        onClose={() => setAiOrbOpen(false)}
-        orgId={branchWorkspace.org.id}
-        orgOid={branchWorkspace.org.oid}
-        orgName={branchWorkspace.org.name}
-        branchId={branchWorkspace.branch.id}
-        branchBid={branchWorkspace.branch.bid}
-        branchName={branchWorkspace.branch.name}
-        currency={branchWorkspace.org.currency}
-      />
     </TooltipProvider>
   );
 }

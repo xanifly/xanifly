@@ -1,4 +1,5 @@
 import { orgBranchHref } from "@/lib/utils";
+import { getDhakaDayRange } from "./dateContext";
 import { collectAppAiCatalog } from "./toolRegistry";
 import type { AiToolDefinition, AiUiCard } from "./types";
 
@@ -456,8 +457,8 @@ export const coreAiTools: readonly AiToolDefinition[] = [
           if ("createdBy" in schema && ctx.userId && cleanData.createdBy === undefined) {
             cleanData.createdBy = ctx.userId;
           }
-          // Auto-generate missing document numbers (e.g. shipmentNumber, orderNumber, invoiceNumber)
-          const datePart = new Date().toISOString().slice(2, 10).replace(/-/g, "");
+          // Auto-generate missing document numbers using Asia/Dhaka date (never UTC!)
+          const datePart = getDhakaDayRange(0).ymd.slice(2).replace(/-/g, "");
           const randPart = String(Math.floor(1000 + Math.random() * 9000));
           for (const [col, def] of Object.entries(schema)) {
             if (cleanData[col] !== undefined && cleanData[col] !== null && String(cleanData[col]).trim() !== "") {
@@ -554,7 +555,7 @@ export const coreAiTools: readonly AiToolDefinition[] = [
                   cleanChild,
                   childSchema,
                   models,
-                  new Set(["organization", "branch", fk]),
+                  new Set(["organization", "createdBy", fk]),
                   ctx.orgId,
                 );
                 preparedRows.push(cleanChild);
@@ -569,7 +570,7 @@ export const coreAiTools: readonly AiToolDefinition[] = [
             cleanData,
             schema,
             models,
-            new Set(["organization", "branch", "createdBy"]),
+            new Set(["organization", "createdBy"]),
             ctx.orgId,
           );
           const created = await target.create({ data: cleanData });
@@ -585,11 +586,19 @@ export const coreAiTools: readonly AiToolDefinition[] = [
                 childrenCreated += 1;
               }
             }
+            // Keep parent `itemsCount` accurate when child items are created
+            if ("itemsCount" in schema && childrenCreated > 0) {
+              await target.update({
+                where: { id: parentId },
+                data: { itemsCount: childrenCreated },
+              });
+            }
           }
 
+          const label = resolvedName.replace(/_/g, " ");
           return {
             ok: true,
-            message: `Created ${resolvedName}${parentId ? ` (#${parentId})` : ""}${childrenCreated > 0 ? ` with ${childrenCreated} child item(s)` : ""}.`,
+            message: `সফলভাবে তৈরি হয়েছে (${label}${parentId ? ` #${parentId}` : ""}${childrenCreated > 0 ? `, ${childrenCreated}টি আইটেমসহ` : ""})।`,
             data: { parent: row ?? cleanData, childrenCreated },
           };
         }
@@ -631,7 +640,7 @@ export const coreAiTools: readonly AiToolDefinition[] = [
           cleanData,
           schema,
           models,
-          new Set(["organization", "branch", "createdBy"]),
+          new Set(["organization", "createdBy"]),
           ctx.orgId,
         );
 
@@ -640,9 +649,10 @@ export const coreAiTools: readonly AiToolDefinition[] = [
           data: cleanData,
         });
         const count = Array.isArray(updated) ? updated.length : matchCount;
+        const label = resolvedName.replace(/_/g, " ");
         return {
           ok: true,
-          message: `Updated ${count} record(s) in ${resolvedName}.`,
+          message: `সফলভাবে আপডেট হয়েছে (${label}, ${count}টি রেকর্ড)।`,
           data: { model: resolvedName, count, updated: cleanData },
         };
       } catch (err) {

@@ -261,6 +261,14 @@ Use \`send_email\` (requires confirm) to send emails immediately via Resend. Use
 
 ${XANSQL_AI_GUIDE}
 
+RULES FOR DATA INTEGRITY & UX:
+- NEVER dump raw database schemas, column lists, or JSON errors to the user. Always summarize naturally in the user's language.
+- When creating a product with stock > 0, ALSO create its \`product_variants\` child AND an \`inventory_stocks\` record for that variant (or tell the user clearly that stock needs to be added separately — never silently leave stock at 0).
+- When updating stock to an exact number (e.g. "stock 20 kore dao"), FIRST query \`inventory_stocks\` for an existing row and UPDATE it — only create a new row if none exists.
+- When cancelling an order, FIRST check \`shipments\` for that order and warn the user if a shipment is still active/pending.
+- Never put a customer address inside \`note\` — use the proper \`address\` field if present.
+- For compound commands (multiple changes), perform them cleanly step-by-step and ask for confirmation clearly.
+
 MEMORY RULE:
 Remember IDs, order numbers, customer names, and results from earlier tool calls in this session so follow-ups like "ওটা কনফার্ম করো" or "ওনার ফোন নাম্বার বলো" work immediately.
 

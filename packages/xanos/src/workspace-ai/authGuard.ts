@@ -26,3 +26,22 @@ export async function canUserAccessOrg(
     return false;
   }
 }
+
+/**
+ * Verifies that `userId` is the owner of `orgId`.
+ */
+export async function isUserOrgOwner(
+  userId: number,
+  orgId: number,
+): Promise<boolean> {
+  if (!userId || !orgId || userId <= 0 || orgId <= 0) return false;
+  try {
+    const owned = await OrganizationModel.count({
+      id: orgId,
+      owner: userId,
+    });
+    return Number(owned ?? 0) > 0;
+  } catch {
+    return false;
+  }
+}

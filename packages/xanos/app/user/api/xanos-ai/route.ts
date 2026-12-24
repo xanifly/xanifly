@@ -20,7 +20,14 @@ export async function POST() {
         string,
         any
       >;
+      const id = String(cloned?.id ?? "").trim();
       const orgId = Number(cloned?.info?.orgId ?? cloned?.orgId ?? 0);
+      if (id === "workspace" && orgId <= 0) {
+        return Response.json(
+          { ok: false, error: "orgId is required." },
+          { status: 400 },
+        );
+      }
       if (orgId > 0) {
         const allowed = await canUserAccessOrg(user.id, orgId);
         if (!allowed) {

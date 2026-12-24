@@ -348,22 +348,31 @@ export async function runXanosAIStream(
           continue;
         }
         if (tool.requiresConfirmation) {
-          // Guard against empty/incomplete `mutate` calls showing a broken Confirm Card
+          // Guard against empty/malformed `mutate` calls showing a broken Confirm Card
           if (call.name === "mutate") {
             const m = String(call.args?.model ?? "").trim();
             const d = call.args?.data;
-            const hasData =
-              typeof d === "string"
-                ? d.trim().length > 2
-                : Boolean(d && typeof d === "object" && Object.keys(d).length > 0);
-            if (!m || !hasData) {
+            let parsedData: Record<string, any> | null = null;
+            if (d && typeof d === "object" && !Array.isArray(d)) {
+              parsedData = d as Record<string, any>;
+            } else if (typeof d === "string") {
+              try {
+                const tmp = JSON.parse(d);
+                if (tmp && typeof tmp === "object" && !Array.isArray(tmp)) {
+                  parsedData = tmp as Record<string, any>;
+                }
+              } catch {
+                parsedData = null;
+              }
+            }
+            if (!m || !parsedData || Object.keys(parsedData).length === 0) {
               responseParts.push({
                 functionResponse: {
                   name: call.rawName,
                   response: {
                     ok: false,
                     error:
-                      "mutate requires a valid `model` name and non-empty `data` JSON object. Call get_schema(model) first and fill all requiredFields.",
+                      "mutate requires a valid `model` name and a valid non-empty JSON object for `data`. Retry with properly escaped JSON.",
                   },
                 },
               });
@@ -419,7 +428,10 @@ export async function runXanosAIStream(
     }
 
     const finalReply =
-      full.trim() || (pendingConfirmation ? "" : toolNotes.join(" "));
+      full.trim() ||
+      (pendingConfirmation
+        ? ""
+        : "অনুরোধটি প্রসেস করা গেছে — অনুগ্রহ করে একটু বিস্তারিত বা নির্দিষ্ট করে বলুন।");
     if (!full.trim() && finalReply) {
       input.onChunk(finalReply);
     }

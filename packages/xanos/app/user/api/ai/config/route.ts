@@ -1,7 +1,7 @@
 import { context } from "xanix";
 import { Auth } from "@/auth/session";
 import { OrganizationIntegrationModel } from "xanos/db";
-import { canUserAccessOrg } from "@/workspace-ai/authGuard";
+import { canUserAccessOrg, isUserOrgOwner } from "@/workspace-ai/authGuard";
 
 const INTEGRATION_KEY = "xanifly_ai";
 const IDENTIFIER_KEY = "default";
@@ -127,8 +127,11 @@ export async function POST() {
         { status: 400 },
       );
     }
-    if (!(await canUserAccessOrg(user.id, orgId))) {
-      return Response.json({ ok: false, error: "Forbidden" }, { status: 403 });
+    if (!(await isUserOrgOwner(user.id, orgId))) {
+      return Response.json(
+        { ok: false, error: "Forbidden: only the organization owner can update AI settings." },
+        { status: 403 },
+      );
     }
 
     const normalized = normalizeConfig(body.config);

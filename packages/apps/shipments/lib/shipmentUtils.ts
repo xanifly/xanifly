@@ -87,6 +87,12 @@ export const SHIPMENT_STATUS_META: Record<
     dot: "bg-rose-500",
     bar: "bg-rose-500",
   },
+  cancelled: {
+    label: "Cancelled",
+    tone: "bg-zinc-500/10 text-zinc-700 dark:text-zinc-400",
+    dot: "bg-zinc-500",
+    bar: "bg-zinc-500",
+  },
 };
 
 export function unwrapMutationRow(result: any): any {

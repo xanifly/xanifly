@@ -3,7 +3,13 @@ import { BranchSchema, OrganizationSchema, UserSchema } from "xanos/db";
 import { OrderSchema } from "@xanos/orders/db";
 
 export type ShipmentStatus =
-  "pending" | "packed" | "dispatched" | "in_transit" | "delivered" | "returned";
+  | "pending"
+  | "packed"
+  | "dispatched"
+  | "in_transit"
+  | "delivered"
+  | "returned"
+  | "cancelled";
 
 class ShipmentSchema extends Model {
   table = "shipments";
@@ -29,6 +35,7 @@ class ShipmentSchema extends Model {
       "in_transit",
       "delivered",
       "returned",
+      "cancelled",
     ] as const)
       .default("pending")
       .index(),

@@ -1,3 +1,5 @@
+import type { XanosAIConfirmPreview } from "@/lib/xanos-ai";
+
 export type AiRole = "workspace" | "customer";
 
 export type AiToolScope = "workspace" | "customer" | "both";
@@ -91,6 +93,11 @@ export interface AiToolDefinition {
   requiresConfirmation?: boolean;
   /** Optional confirmation title for the popup. */
   confirmationTitle?: string;
+  /** Optional server-side preview builder for full before/after confirmation cards. */
+  buildConfirmationPreview?: (
+    args: Record<string, any>,
+    ctx: AiToolContext,
+  ) => Promise<XanosAIConfirmPreview | null> | XanosAIConfirmPreview | null;
   parameters?: AiToolParameterSchema;
   /** Client or server execution handler. */
   execute: (
@@ -163,6 +170,7 @@ export interface AiPendingConfirmation {
   title: string;
   description: string;
   args: Record<string, any>;
+  preview?: XanosAIConfirmPreview | null;
 }
 
 export interface AiRunResponse {

@@ -253,6 +253,16 @@ export default function CustomersPage() {
     void reloadCustomers();
   };
 
+  useEffect(() => {
+    const onDataChanged = () => {
+      reloadAll();
+    };
+    window.addEventListener("xanifly:data-changed", onDataChanged);
+    return () => {
+      window.removeEventListener("xanifly:data-changed", onDataChanged);
+    };
+  }, [reloadMeta, reloadCustomers]);
+
   const handleExport = async (format: CustomerExportFormat) => {
     if (!workspace) return;
     setExporting(true);

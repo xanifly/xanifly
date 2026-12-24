@@ -20,6 +20,7 @@ import AuditLogSchema from "./schemas/system/AuditLogSchema";
 import NotificationSchema from "./schemas/system/NotificationSchema";
 import AiTaskSchema from "./schemas/system/AiTaskSchema";
 import AiMessageSchema from "./schemas/system/AiMessageSchema";
+import AiMemorySchema from "./schemas/system/AiMemorySchema";
 
 const GLOBAL_DB_KEY = "__XANOS_DB__";
 type GlobalWithDb = typeof globalThis & {
@@ -52,5 +53,6 @@ export const AuditLogModel = db.model(AuditLogSchema);
 export const NotificationModel = db.model(NotificationSchema);
 export const AiTaskModel = db.model(AiTaskSchema);
 export const AiMessageModel = db.model(AiMessageSchema);
+export const AiMemoryModel = db.model(AiMemorySchema);
 
 export default db;

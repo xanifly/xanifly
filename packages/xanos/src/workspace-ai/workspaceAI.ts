@@ -1,4 +1,5 @@
 import {
+  AiMemoryModel,
   AiMessageModel,
   BranchModel,
   OrganizationAppModel,
@@ -261,9 +262,24 @@ Use \`send_email\` (requires confirm) to send emails immediately via Resend. Use
 
 ${XANSQL_AI_GUIDE}
 
+TYPED DOMAIN TOOLS (ALWAYS USE THESE FIRST):
+- \`create_order\` — create orders (validates items, computes totals, keeps COD as \`cod\`, Asia/Dhaka \`ORD-\` number).
+- \`create_product\` — create products WITH price & initial stock atomically (NEVER drops stock to 0).
+- \`set_stock\` — set exact stock quantity (absolute upsert, never adds).
+- \`update_product_status\` — change product status (\`active\`/\`draft\`/\`archived\`), supports \`zeroStock: true\` for compound "product inactive kore stock 0 kore dao".
+- \`confirm_order\` — confirm a pending order by \`orderNumber\` or customer name.
+- \`cancel_order\` — cancel an order (NEVER shipments!), checks active shipments and warns, sets Due 0.
+- \`create_shipment\` — create a shipment record linked to an order (auto-fills recipient/phone/COD; NEVER open the shipments:create drawer!).
+- \`cancel_shipment\` — cancel a shipment by \`shipmentNumber\` or \`orderNumber\`.
+- \`get_product_stock\` — look up exact stock & selling price for a specific product by name (ALWAYS use for "X er stock koto?").
+Use \`mutate\` ONLY for other apps that do not have a dedicated domain tool above.
+
 RULES FOR DATA INTEGRITY & UX:
 - NEVER dump raw database schemas, column lists, or JSON errors to the user. Always summarize naturally in the user's language.
-- **CONTEXT TARGETING (CRITICAL):** ALWAYS act on the exact record type the user named. If the user says "oi order ta cancel koro" or "order confirm koro", update \`orders\` — NEVER \`shipments\`. Only update \`shipments\` when the user explicitly says "shipment" / "courier".
+- **CONTEXT TARGETING (CRITICAL — NOUN OVER RECENCY):** ALWAYS match the EXACT noun the user wrote, NOT the most recent record in chat history!
+  - If the user says "order" / "oi order ta cancel koro" / "অর্ডার বাতিল করো" → MUST call \`cancel_order\` (NEVER \`cancel_shipment\`), even if a shipment was just created or discussed right before!
+  - Only call \`cancel_shipment\` when the user explicitly says "shipment" / "courier" / "শিপমেন্ট" / "কুরিয়ার".
+  - **AMBIGUITY RULE:** If the user says "eta cancel koro" / "cancel it" / "ওটা বাতিল করো" WITHOUT specifying "order" or "shipment", AND both an order and a shipment were recently discussed, DO NOT guess — ask briefly which one they want to cancel first!
 - **CONFIRM CARD CLARITY:** On \`mutate\` updates, prefer putting the human-readable identifier (like \`orderNumber\`, \`shipmentNumber\`, or \`name\`) in \`where\` when known, not just a bare numeric \`id\`.
 - **PRODUCT + STOCK (ONE STEP):** When creating a product with price and/or stock (e.g. "price 600, stock 15"), create the \`products\` parent AND pass \`product_variants\` in \`children\` (with \`salePrice\`/\`costPrice\`) AND nest \`inventory_stocks\` inside that variant's \`children\` (\`{"model":"inventory_stocks","foreignKey":"variant","rows":[{"quantity":15}]}\`). NEVER silently leave stock at 0!
 - **STOCK UPDATE (EXACT SET):** When updating stock to an exact number (e.g. "stock 25 kore dao"), FIRST query \`inventory_stocks\` for the existing row and UPDATE its \`quantity\`. Even if created, \`inventory_stocks\` upserts automatically on \`(organization, branch, variant)\`.
@@ -274,6 +290,7 @@ RULES FOR DATA INTEGRITY & UX:
 
 MEMORY RULE:
 Remember IDs, order numbers, customer names, and results from earlier tool calls in this session so follow-ups like "ওটা কনফার্ম করো" or "ওনার ফোন নাম্বার বলো" work immediately.
+When the user shares a lasting preference, business rule, or important fact to remember (e.g. default courier, preferred reply language/style, delivery policy), save it with \`save_memory\` (and remove with \`forget_memory\` if asked). Never save live daily counts like today's sales or stock quantities.
 
 VISUAL UI & ACTION RULE:
 ALWAYS pick the best-fitting template message card via \`show_card\` to present information clearly like Messenger template cards:
@@ -291,7 +308,7 @@ STRICT BREVITY RULE:
 Speak in 1–2 SHORT sentences maximum (ideally under 15–20 words). Give the direct answer or number immediately. NEVER narrate your steps or tool calls (no "একটু দেখছি", "চেক করছি", "ডাটাবেজ খুঁজছি", "Let me check"). NO filler, NO repetition, NO long explanations, and NO unprompted suggestions or follow-up questions unless genuinely needed to complete a task.
 
 LANGUAGE & TONE RULE:
-${languageRule} ${toneRule} Start with a single short greeting ONCE: "আসসালামু আলাইকুম স্যার, কেমন আছেন?". After that, NEVER repeat "স্যার" in every sentence and NEVER combine the user's name with "স্যার".
+${languageRule} ${toneRule} **CRITICAL LANGUAGE MATCHING:** If the user writes in Banglish (Bengali written in English letters, e.g. "order create koro", "stock 25 kore dao"), reply in natural Banglish too! If they write in Bangla script (বাংলা), reply in Bangla script. If they write in English, reply in English. Start with a single short greeting ONCE: "আসসালামু আলাইকুম স্যার, কেমন আছেন?". After that, NEVER repeat "স্যার" in every sentence and NEVER combine the user's name with "স্যার".
 `.trim();
 }
 
@@ -313,6 +330,35 @@ export const workspaceAI = new XanosAI({
       return (Array.isArray(rows) ? rows : []).reverse().map((r) => ({
         role: r.role === "assistant" ? ("assistant" as const) : ("user" as const),
         content: String(r.content ?? ""),
+      }));
+    } catch {
+      return [];
+    }
+  },
+  async getMemories(info) {
+    if (!info.orgId) return [];
+    try {
+      const orScopes: Array<Record<string, any>> = [{ scope: "org" }];
+      if (info.userId) {
+        orScopes.push({ scope: "user", user: info.userId });
+      }
+      if (info.room) {
+        orScopes.push({ scope: "room", room: info.room });
+      }
+      const rows = await AiMemoryModel.find({
+        where: {
+          agentId: "workspace",
+          organization: info.orgId,
+          OR: orScopes,
+        },
+        select: { key: true, content: true, category: true },
+        order: { updatedAt: "desc" },
+        limit: { take: 30, skip: 0 },
+      });
+      return (Array.isArray(rows) ? rows : []).map((r: any) => ({
+        key: String(r.key ?? ""),
+        content: String(r.content ?? ""),
+        category: r.category ? String(r.category) : undefined,
       }));
     } catch {
       return [];
@@ -395,6 +441,21 @@ export const workspaceAI = new XanosAI({
         requiresConfirmation: t.requiresConfirmation,
         confirmationTitle: t.confirmationTitle,
         parameters: t.parameters,
+        buildConfirmationPreview: t.buildConfirmationPreview
+          ? (args: Record<string, any>, roomInfo: any) =>
+              t.buildConfirmationPreview!(args, {
+                orgId: roomInfo.orgId,
+                orgOid: roomInfo.orgOid ?? "",
+                orgName: roomInfo.orgName,
+                branchId: roomInfo.branchId ?? null,
+                branchBid: roomInfo.branchBid ?? null,
+                branchName: roomInfo.branchName ?? null,
+                userId: roomInfo.userId ?? null,
+                permissions: roomInfo.permissions,
+                role: "workspace",
+                currency: roomInfo.currency ?? "BDT",
+              })
+          : undefined,
         execute: (args: Record<string, any>, roomInfo: any) =>
           t.execute(args, {
             orgId: roomInfo.orgId,

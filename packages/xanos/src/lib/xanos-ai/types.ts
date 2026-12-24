@@ -37,11 +37,42 @@ export interface XanosAIHistoryMessage {
   content: string;
 }
 
+export interface XanosAIMemory {
+  key: string;
+  content: string;
+  category?: string;
+}
+
 export interface XanosAIToolResult {
   ok: boolean;
   message: string;
   data?: unknown;
   action?: Record<string, any>;
+}
+
+export interface XanosAIConfirmPreviewField {
+  label: string;
+  before?: string;
+  after: string;
+}
+
+export interface XanosAIConfirmPreviewItem {
+  name: string;
+  qty?: number;
+  price?: number;
+  total?: number;
+}
+
+export interface XanosAIConfirmPreview {
+  title: string;
+  recordLabel?: string;
+  destructive?: boolean;
+  warnings?: string[];
+  fields?: XanosAIConfirmPreviewField[];
+  items?: XanosAIConfirmPreviewItem[];
+  amountImpact?: string;
+  confirmLabel?: string;
+  error?: string;
 }
 
 export interface XanosAITool {
@@ -50,6 +81,11 @@ export interface XanosAITool {
   requiresConfirmation?: boolean;
   confirmationTitle?: string;
   parameters?: XanosAIToolParameterSchema;
+  /** Optional server-side preview builder for rich before/after confirmation cards. */
+  buildConfirmationPreview?: (
+    args: Record<string, any>,
+    info: XanosAIRoomInfo,
+  ) => Promise<XanosAIConfirmPreview | null> | XanosAIConfirmPreview | null;
   execute: (
     args: Record<string, any>,
     info: XanosAIRoomInfo,
@@ -79,6 +115,9 @@ export interface XanosAIConfig {
   getHistory?: (
     info: XanosAIRoomInfo,
   ) => Promise<XanosAIHistoryMessage[]> | XanosAIHistoryMessage[];
+  getMemories?: (
+    info: XanosAIRoomInfo,
+  ) => Promise<XanosAIMemory[]> | XanosAIMemory[];
 }
 
 export interface XanosAIResponse {
@@ -91,6 +130,7 @@ export interface XanosAIResponse {
     title: string;
     description: string;
     args: Record<string, any>;
+    preview?: XanosAIConfirmPreview | null;
   } | null;
   error?: string;
 }

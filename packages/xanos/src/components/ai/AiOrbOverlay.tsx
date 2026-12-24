@@ -288,6 +288,159 @@ function ConfirmCard({
   onCancel: () => void;
   className?: string;
 }) {
+  const preview = pending.preview;
+  if (preview) {
+    const isDestructive = Boolean(preview.destructive);
+    return (
+      <div
+        className={cn(
+          "overflow-hidden rounded-2xl bg-card text-card-foreground shadow-lg ring-1",
+          isDestructive ? "ring-destructive/50" : "ring-border/70",
+          className,
+        )}
+      >
+        <div
+          className={cn(
+            "flex items-start gap-3 px-4 pt-4 pb-3",
+            isDestructive && "bg-destructive/5",
+          )}
+        >
+          <span
+            className={cn(
+              "flex size-9 shrink-0 items-center justify-center rounded-xl",
+              isDestructive
+                ? "bg-destructive/15 text-destructive"
+                : "bg-amber-500/12 text-amber-500",
+            )}
+          >
+            <ShieldAlert className="size-4.5" />
+          </span>
+          <div className="min-w-0 flex-1">
+            {preview.recordLabel && (
+              <span
+                className={cn(
+                  "inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold tracking-wide",
+                  isDestructive
+                    ? "bg-destructive/12 text-destructive"
+                    : "bg-primary/10 text-primary",
+                )}
+              >
+                {preview.recordLabel}
+              </span>
+            )}
+            <div className="mt-1 text-sm font-semibold leading-tight">
+              {preview.title}
+            </div>
+            {preview.amountImpact && (
+              <div className="mt-0.5 text-xs font-medium text-muted-foreground">
+                {preview.amountImpact}
+              </div>
+            )}
+          </div>
+        </div>
+
+        <div className="flex flex-col gap-2 px-4 pb-3 pt-2">
+          {Array.isArray(preview.warnings) && preview.warnings.length > 0 && (
+            <div className="rounded-xl bg-destructive/10 px-3 py-2 text-xs font-medium text-destructive">
+              {preview.warnings.map((w, wi) => (
+                <div key={wi}>{w}</div>
+              ))}
+            </div>
+          )}
+
+          {Array.isArray(preview.fields) && preview.fields.length > 0 && (
+            <div className="rounded-xl bg-muted/45 px-3 py-2.5">
+              <div className="flex flex-col gap-1.5">
+                {preview.fields.map((f, fi) => (
+                  <div
+                    key={fi}
+                    className="flex items-start justify-between gap-3 text-xs"
+                  >
+                    <span className="shrink-0 text-muted-foreground">
+                      {f.label}
+                    </span>
+                    <span className="min-w-0 break-words text-right font-medium">
+                      {f.before !== undefined ? (
+                        <span className="inline-flex flex-wrap items-center justify-end gap-1">
+                          <span className="text-muted-foreground line-through">
+                            {f.before}
+                          </span>
+                          <span className="text-muted-foreground">→</span>
+                          <span
+                            className={cn(
+                              "font-semibold",
+                              isDestructive && "text-destructive",
+                            )}
+                          >
+                            {f.after}
+                          </span>
+                        </span>
+                      ) : (
+                        f.after
+                      )}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {Array.isArray(preview.items) && preview.items.length > 0 && (
+            <div className="rounded-xl bg-muted/45 px-3 py-2.5">
+              <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                Items
+              </div>
+              <div className="flex flex-col gap-1.5">
+                {preview.items.map((it, ii) => (
+                  <div
+                    key={ii}
+                    className="flex items-center justify-between gap-2 text-xs"
+                  >
+                    <span className="min-w-0 truncate font-medium">
+                      {it.name}
+                      {it.qty !== undefined && (
+                        <span className="ml-1 text-muted-foreground">
+                          × {it.qty}
+                        </span>
+                      )}
+                    </span>
+                    {it.total !== undefined && (
+                      <span className="shrink-0 font-semibold">
+                        ৳{Number(it.total).toFixed(2)}
+                      </span>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+
+        <div className="grid grid-cols-2 gap-2 px-4 pb-4 pt-1">
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            className="h-9 rounded-xl text-xs font-medium"
+            onClick={onCancel}
+          >
+            Cancel
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant={isDestructive ? "destructive" : "default"}
+            className="h-9 gap-1.5 rounded-xl text-xs font-semibold"
+            onClick={onConfirm}
+          >
+            <Check className="size-3.5" />
+            {preview.confirmLabel || "Confirm"}
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
   const args = pending.args ?? {};
   const actionType =
     typeof args.action === "string"
@@ -692,7 +845,7 @@ export function AiOrbOverlay({
       return;
     }
     chatEndRef.current?.scrollIntoView({ behavior: "auto" });
-  }, [chatMessages, chatBusy]);
+  }, [chatMessages, chatBusy, pending]);
 
   useEffect(() => {
     return () => {
@@ -1138,13 +1291,25 @@ export function AiOrbOverlay({
           );
         }
         applyStreamActions(res.actions);
-        if (res.reply) {
-          persistChatMessage("assistant", res.reply);
-          setChatMessages((prev) => [
-            ...prev,
-            { role: "assistant", content: res.reply },
-          ]);
-        }
+        const replyText =
+          res.reply?.trim() ||
+          res.error?.trim() ||
+          (res.ok ? "Done." : "Could not complete this action.");
+        persistChatMessage("assistant", replyText);
+        setChatMessages((prev) => [
+          ...prev,
+          { role: "assistant", content: replyText },
+        ]);
+      } catch (err) {
+        const msg =
+          err instanceof Error && err.message.trim()
+            ? err.message
+            : "Something went wrong. Please try again.";
+        setChatMessages((prev) => [
+          ...prev,
+          { role: "assistant", content: msg },
+        ]);
+        setErrorMsg(msg);
       } finally {
         setChatBusy(false);
       }

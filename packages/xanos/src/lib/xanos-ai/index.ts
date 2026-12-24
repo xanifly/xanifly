@@ -1,7 +1,11 @@
 export { XanosAI, getXanosAIRegistry } from "./XanosAI";
 export type {
   XanosAIConfig,
+  XanosAIConfirmPreview,
+  XanosAIConfirmPreviewField,
+  XanosAIConfirmPreviewItem,
   XanosAIHistoryMessage,
+  XanosAIMemory,
   XanosAIProvider,
   XanosAIRealtimeController,
   XanosAIRealtimeOptions,

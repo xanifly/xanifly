@@ -19,10 +19,10 @@ const DEFAULT_MODELS: Record<XanosAIProvider, string> = {
 function formatFriendlyAiError(err: unknown): string {
   const raw = err instanceof Error ? err.message : String(err ?? "");
   if (/503|UNAVAILABLE|high demand|overloaded/i.test(raw)) {
-    return "সার্ভারে এখন সাময়িক চাপ বেশি আছে। কয়েক সেকেন্ড পর আবার চেষ্টা করুন।";
+    return "The AI service is temporarily busy. Please try again in a few seconds.";
   }
   if (/429|RESOURCE_EXHAUSTED|quota|rate limit/i.test(raw)) {
-    return "AI কোটা বা রেট লিমিট শেষ হয়েছে। কিছুক্ষণ পর আবার চেষ্টা করুন।";
+    return "AI quota or rate limit exceeded. Please try again later.";
   }
   try {
     const outer = JSON.parse(raw);
@@ -40,7 +40,7 @@ function formatFriendlyAiError(err: unknown): string {
   } catch {
     // not JSON
   }
-  return raw || "কিছু একটা সমস্যা হয়েছে। আবার চেষ্টা করুন।";
+  return raw || "Something went wrong. Please try again.";
 }
 
 function mapGeminiType(t: string): Type {
@@ -96,6 +96,27 @@ async function resolveHistory(
   return Array.isArray(rows) ? rows : [];
 }
 
+async function resolveSystemInstructionWithMemories(
+  instance: XanosAI,
+  baseInstruction: string | undefined,
+  info: XanosAIRoomInfo,
+): Promise<string> {
+  const base = baseInstruction?.trim() || "";
+  if (!instance.getMemories) return base;
+  try {
+    const memories = await instance.getMemories(info);
+    if (!Array.isArray(memories) || memories.length === 0) return base;
+    const lines = memories
+      .filter((m) => m && m.key && m.content)
+      .map((m) => `- [${m.category || "fact"}] ${m.key}: ${m.content}`);
+    if (lines.length === 0) return base;
+    const memBlock = `SAVED MEMORIES (persistent facts & preferences):\n${lines.join("\n")}`;
+    return base ? `${base}\n\n${memBlock}` : memBlock;
+  } catch {
+    return base;
+  }
+}
+
 /** Run a single tool on the server. */
 export async function runXanosAITool(
   instance: XanosAI,
@@ -124,7 +145,11 @@ export async function runXanosAIChat(
   const tools = cfg.tools ?? [];
   const history = await resolveHistory(instance, input);
   const model = cfg.model || DEFAULT_MODELS[cfg.provider];
-  const systemInstruction = cfg.systemInstructions?.trim() || "";
+  const systemInstruction = await resolveSystemInstructionWithMemories(
+    instance,
+    cfg.systemInstructions,
+    input,
+  );
 
   if (input.confirmedTool?.name) {
     const target = tools.find(
@@ -133,18 +158,63 @@ export async function runXanosAIChat(
     if (!target) {
       return {
         ok: false,
-        reply: "",
+        reply: `Action "${input.confirmedTool.name}" is unavailable.`,
         error: `Tool "${input.confirmedTool.name}" not found.`,
       };
     }
-    const res = await target.execute(input.confirmedTool.args ?? {}, input);
-    return {
-      ok: res.ok,
-      reply: res.message,
-      actions: res.action ? [res.action] : [],
-      usedTools: [target.name],
-      pendingConfirmation: null,
-    };
+    try {
+      const res = await target.execute(input.confirmedTool.args ?? {}, input);
+      let aiReply = "";
+
+      // Let the AI itself phrase the final answer in the user's exact language.
+      if (cfg.provider === "gemini" && cfg.apiKey) {
+        try {
+          const ai = new GoogleGenAI({ apiKey: cfg.apiKey });
+          const prompt = [
+            formatHistoryPrompt(history, input.message || "Confirmed."),
+            `[Tool "${target.name}" executed after user confirmation. Result JSON: ${JSON.stringify({ ok: res.ok, message: res.message, data: res.data ?? null })}]`,
+            "Reply directly to the user in ONE short, natural sentence in the EXACT same language/script they used (e.g. Banglish -> Banglish, Bangla -> Bangla, English -> English, etc.). Do not mention tool names, table names, or raw JSON.",
+          ].join("\n\n");
+          const resp = await ai.models.generateContent({
+            model,
+            contents: prompt,
+            config: {
+              ...(systemInstruction ? { systemInstruction } : {}),
+            },
+          });
+          const candParts: any[] =
+            (resp as any)?.candidates?.[0]?.content?.parts ?? [];
+          aiReply = candParts
+            .filter((p) => typeof p?.text === "string" && p.text)
+            .map((p) => p.text)
+            .join("")
+            .trim();
+        } catch {
+          // Fallback to tool status message if follow-up phrasing fails
+          aiReply = "";
+        }
+      }
+
+      return {
+        ok: res.ok,
+        reply:
+          aiReply ||
+          res.message ||
+          (res.ok ? "Done." : "Could not complete this action."),
+        actions: res.action ? [res.action] : [],
+        usedTools: [target.name],
+        pendingConfirmation: null,
+        ...(!res.ok ? { error: res.message || "Action failed." } : {}),
+      };
+    } catch (err) {
+      const msg = formatFriendlyAiError(err);
+      return {
+        ok: false,
+        reply: msg || "Could not complete this action.",
+        error: msg || "Tool execution failed.",
+        pendingConfirmation: null,
+      };
+    }
   }
 
   if (!cfg.apiKey) {
@@ -275,7 +345,11 @@ export async function runXanosAIStream(
     const model = cfg.model || DEFAULT_MODELS.gemini;
     const tools = cfg.tools ?? [];
     const functionDeclarations = toGeminiFunctionDeclarations(tools);
-    const systemInstruction = cfg.systemInstructions?.trim() || "";
+    const systemInstruction = await resolveSystemInstructionWithMemories(
+    instance,
+    cfg.systemInstructions,
+    input,
+  );
 
     const actions: Array<Record<string, any>> = [];
     const usedTools: string[] = [];
@@ -348,6 +422,35 @@ export async function runXanosAIStream(
           continue;
         }
         if (tool.requiresConfirmation) {
+          let preview = null;
+          if (tool.buildConfirmationPreview) {
+            try {
+              preview = await tool.buildConfirmationPreview(call.args, input);
+            } catch (err) {
+              responseParts.push({
+                functionResponse: {
+                  name: call.rawName,
+                  response: {
+                    ok: false,
+                    error: formatFriendlyAiError(err),
+                  },
+                },
+              });
+              continue;
+            }
+            if (preview?.error) {
+              responseParts.push({
+                functionResponse: {
+                  name: call.rawName,
+                  response: {
+                    ok: false,
+                    error: preview.error,
+                  },
+                },
+              });
+              continue;
+            }
+          }
           // Guard against empty/malformed `mutate` calls showing a broken Confirm Card
           if (call.name === "mutate") {
             const m = String(call.args?.model ?? "").trim();
@@ -381,9 +484,10 @@ export async function runXanosAIStream(
           }
           pendingConfirmation = {
             toolName: tool.name,
-            title: tool.confirmationTitle || `Confirm: ${tool.name}`,
+            title: preview?.title || tool.confirmationTitle || `Confirm: ${tool.name}`,
             description: tool.description,
             args: call.args,
+            preview,
           };
           pausedForConfirm = true;
           break;
@@ -427,13 +531,23 @@ export async function runXanosAIStream(
       }
     }
 
+    const confirmPrompt =
+      pendingConfirmation && !full.trim()
+        ? [
+            pendingConfirmation.preview?.warnings?.length
+              ? pendingConfirmation.preview.warnings.join(" ")
+              : "",
+          ]
+            .filter(Boolean)
+            .join(" ")
+        : "";
     const finalReply =
       full.trim() ||
       (pendingConfirmation
-        ? ""
+        ? confirmPrompt
         : usedTools.length > 0
-          ? "কাজটি প্রসেস করা হয়েছে। কিছু বাকি থাকলে বলুন, সাথে সাথে করে দিচ্ছি।"
-          : "অনুরোধটি বুঝতে একটু অসুবিধা হয়েছে — অনুগ্রহ করে একটু নির্দিষ্ট করে বলুন।");
+          ? "Done."
+          : "Could you please share a bit more detail?");
     if (!full.trim() && finalReply) {
       input.onChunk(finalReply);
     }
@@ -471,7 +585,11 @@ export async function createXanosAIToken(
   const isTextMode = input.mode === "text";
   const voiceName = input.voiceName || cfg.voiceName || "Aoede";
   const functionDeclarations = toGeminiFunctionDeclarations(cfg.tools ?? []);
-  const systemInstruction = cfg.systemInstructions?.trim() || "";
+  const systemInstruction = await resolveSystemInstructionWithMemories(
+    instance,
+    cfg.systemInstructions,
+    input,
+  );
 
   try {
     const ai = new GoogleGenAI({

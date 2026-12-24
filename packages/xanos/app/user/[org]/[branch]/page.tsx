@@ -507,6 +507,17 @@ export default function BranchDashboardPage() {
   }, [containerNode]);
 
   const [editMode, setEditMode] = useState(false);
+  const [dataRefreshTick, setDataRefreshTick] = useState(0);
+
+  useEffect(() => {
+    const onDataChanged = () => {
+      setDataRefreshTick((n) => n + 1);
+    };
+    window.addEventListener("xanifly:data-changed", onDataChanged);
+    return () => {
+      window.removeEventListener("xanifly:data-changed", onDataChanged);
+    };
+  }, []);
   const [widgetsOpen, setWidgetsOpen] = useState(false);
   const [layoutsOpen, setLayoutsOpen] = useState(false);
   const [saveDialogOpen, setSaveDialogOpen] = useState(false);
@@ -988,12 +999,13 @@ export default function BranchDashboardPage() {
   };
 
   return (
-    <div
-      className={`h-full min-h-0 w-full overflow-y-auto px-4 py-4 md:px-6 md:py-5 ${
-        editMode ? "pb-32 md:pb-24" : "pb-24 md:pb-8"
-      }`}
-      onContextMenu={handleContextMenu}
-    >
+    <ScrollArea className="h-full min-h-0 w-full">
+      <div
+        className={`w-full px-4 py-4 md:px-6 md:py-5 ${
+          editMode ? "pb-32 md:pb-24" : "pb-24 md:pb-8"
+        }`}
+        onContextMenu={handleContextMenu}
+      >
       {/* Theme-matched overrides for react-grid-layout placeholder & resize handle */}
       <style>{`
         .xanos-rgl .react-grid-item.react-grid-placeholder {
@@ -1113,7 +1125,7 @@ export default function BranchDashboardPage() {
                         editMode ? "pointer-events-none select-none" : ""
                       }`}
                     >
-                      <WidgetComponent context={widgetContext} />
+                      <WidgetComponent key={dataRefreshTick} context={widgetContext} />
                     </div>
                   </div>
                 );
@@ -1658,6 +1670,7 @@ export default function BranchDashboardPage() {
           </form>
         </DialogContent>
       </Dialog>
-    </div>
+      </div>
+    </ScrollArea>
   );
 }

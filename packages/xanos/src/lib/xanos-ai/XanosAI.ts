@@ -72,12 +72,15 @@ export class XanosAI {
   public readonly getConfig: XanosAIConfig["getConfig"];
   /** Read by `./serve.ts` on the server. */
   public readonly getHistory?: XanosAIConfig["getHistory"];
+  /** Read by `./serve.ts` on the server. */
+  public readonly getMemories?: XanosAIConfig["getMemories"];
 
   constructor(config: XanosAIConfig) {
     this.id = config.id;
     this.allowPublic = Boolean(config.allowPublic);
     this.getConfig = config.getConfig;
     this.getHistory = config.getHistory;
+    this.getMemories = config.getMemories;
 
     getXanosAIRegistry().set(this.id, this);
   }

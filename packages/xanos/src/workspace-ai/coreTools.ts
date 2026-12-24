@@ -1,5 +1,6 @@
 import { orgBranchHref } from "@/lib/utils";
 import { getDhakaDayRange } from "./dateContext";
+import { AiMemoryModel } from "xanos/db";
 import { collectAppAiCatalog } from "./toolRegistry";
 import type { AiToolDefinition, AiUiCard } from "./types";
 
@@ -635,7 +636,7 @@ export const coreAiTools: readonly AiToolDefinition[] = [
               });
               return {
                 ok: true,
-                message: "স্টক সফলভাবে আপডেট হয়েছে।",
+                message: "Stock updated.",
                 data: { parent: { ...existingStock, ...cleanData }, upserted: true },
               };
             }
@@ -725,8 +726,8 @@ export const coreAiTools: readonly AiToolDefinition[] = [
             ok: true,
             message:
               childrenCreated > 0
-                ? `সফলভাবে তৈরি হয়েছে (${childrenCreated}টি আইটেমসহ)।`
-                : "সফলভাবে তৈরি হয়েছে।",
+                ? `Created with ${childrenCreated} child item(s).`
+                : "Created.",
             data: { parent: row ?? cleanData, childrenCreated },
           };
         }
@@ -780,9 +781,7 @@ export const coreAiTools: readonly AiToolDefinition[] = [
         return {
           ok: true,
           message:
-            count > 1
-              ? `সফলভাবে আপডেট হয়েছে (${count}টি রেকর্ড)।`
-              : "সফলভাবে আপডেট হয়েছে।",
+            count > 1 ? `Updated ${count} records.` : "Updated.",
           data: { model: resolvedName, count, updated: cleanData },
         };
       } catch (err) {
@@ -884,6 +883,22 @@ export const coreAiTools: readonly AiToolDefinition[] = [
     async execute(args, ctx) {
       const { actions } = collectAppAiCatalog(ctx.permissions);
       const name = String(args.name ?? "").trim();
+      const BLOCKED_DIRECT_ACTIONS = new Set([
+        "create_order",
+        "create_product",
+        "create_shipment",
+        "set_stock",
+        "update_product_status",
+        "confirm_order",
+        "cancel_order",
+        "cancel_shipment",
+      ]);
+      if (BLOCKED_DIRECT_ACTIONS.has(name)) {
+        return {
+          ok: false,
+          message: `Action "${name}" MUST be called via its dedicated confirmed tool "${name}" (never via action()).`,
+        };
+      }
       const hit = actions.get(name);
       if (!hit) {
         return {
@@ -895,7 +910,14 @@ export const coreAiTools: readonly AiToolDefinition[] = [
       const item = hit.item;
       const parsedArgs = parseJsonObject(args.argsJson ?? args.args) ?? {};
 
+      // Security gate: NEVER silently execute write handlers without a Confirm Card!
       if (item.execute) {
+        if (item.requiresConfirmation) {
+          return {
+            ok: false,
+            message: `Action "${name}" requires user confirmation. Call the tool "${name}" directly so the Confirm Card is shown.`,
+          };
+        }
         return item.execute(parsedArgs, ctx);
       }
 
@@ -1239,6 +1261,157 @@ export const coreAiTools: readonly AiToolDefinition[] = [
         return {
           ok: false,
           message: err instanceof Error ? err.message : "Could not cancel task.",
+        };
+      }
+    },
+  },
+  {
+    name: "save_memory",
+    description:
+      "Save a short, persistent fact, business rule, preference, or goal to long-term memory so it is remembered across future sessions (even after chat history is pruned). Never store live daily counts like today's sales or stock quantities. Upserts by key.",
+    scope: "workspace",
+    parameters: {
+      type: "object",
+      properties: {
+        key: {
+          type: "string",
+          description:
+            'Short snake_case key (e.g. "default_courier", "reply_style", "delivery_policy").',
+        },
+        content: {
+          type: "string",
+          description: "Short fact, rule, or preference (1-2 sentences max).",
+        },
+        scope: {
+          type: "string",
+          enum: ["org", "user"],
+          description:
+            'Use "org" for business-wide rules/facts, "user" for this user\'s personal preference.',
+        },
+        category: {
+          type: "string",
+          enum: ["preference", "rule", "fact", "goal"],
+          description: "Type of memory (default: fact).",
+        },
+      },
+      required: ["key", "content"],
+    },
+    async execute(args, ctx) {
+      const key = String(args.key ?? "")
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9_.-]+/g, "_")
+        .slice(0, 100);
+      const content = String(args.content ?? "").trim().slice(0, 1000);
+      if (!key || !content) {
+        return { ok: false, message: "Memory key and content are required." };
+      }
+      const scope = args.scope === "user" && ctx.userId ? "user" : "org";
+      const category = (
+        ["preference", "rule", "fact", "goal"].includes(String(args.category))
+          ? String(args.category)
+          : "fact"
+      ) as "preference" | "rule" | "fact" | "goal";
+
+      const matchWhere: Record<string, any> = {
+        agentId: "workspace",
+        organization: ctx.orgId,
+        scope,
+        key,
+      };
+      if (scope === "user") {
+        matchWhere.user = ctx.userId;
+      }
+
+      try {
+        const existing = await AiMemoryModel.findOne({ where: matchWhere });
+        if (existing?.id) {
+          await AiMemoryModel.update({
+            where: { id: existing.id },
+            data: { content, category },
+          });
+        } else {
+          await AiMemoryModel.create({
+            data: {
+              agentId: "workspace",
+              organization: ctx.orgId,
+              user: scope === "user" ? ctx.userId : null,
+              scope,
+              category,
+              key,
+              content,
+            },
+          });
+        }
+        return {
+          ok: true,
+          message: `Saved memory "${key}" (${scope}).`,
+          data: { key, content, scope, category },
+        };
+      } catch (err) {
+        return {
+          ok: false,
+          message: err instanceof Error ? err.message : "Could not save memory.",
+        };
+      }
+    },
+  },
+  {
+    name: "forget_memory",
+    description:
+      "Remove a previously saved persistent memory by key when the user asks to forget or delete it.",
+    scope: "workspace",
+    parameters: {
+      type: "object",
+      properties: {
+        key: {
+          type: "string",
+          description: "Exact memory key to delete.",
+        },
+        scope: {
+          type: "string",
+          enum: ["org", "user"],
+          description: "Optional scope filter (org or user).",
+        },
+      },
+      required: ["key"],
+    },
+    async execute(args, ctx) {
+      const key = String(args.key ?? "")
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9_.-]+/g, "_")
+        .slice(0, 100);
+      if (!key) {
+        return { ok: false, message: "Memory key is required." };
+      }
+      const where: Record<string, any> = {
+        agentId: "workspace",
+        organization: ctx.orgId,
+        key,
+      };
+      if (args.scope === "user" && ctx.userId) {
+        where.scope = "user";
+        where.user = ctx.userId;
+      } else if (args.scope === "org") {
+        where.scope = "org";
+      }
+
+      try {
+        const existing = await AiMemoryModel.findOne({ where });
+        if (!existing?.id) {
+          return { ok: false, message: `Memory "${key}" not found.` };
+        }
+        await AiMemoryModel.delete({ where: { id: existing.id } });
+        return {
+          ok: true,
+          message: `Forgot memory "${key}".`,
+          data: { key },
+        };
+      } catch (err) {
+        return {
+          ok: false,
+          message: err instanceof Error ? err.message : "Could not delete memory.",
         };
       }
     },

@@ -1,6 +1,7 @@
 import xanosConfigs from "virtual:xanos-configs";
 import type { AppConfig } from "@/types/app";
 import { coreAiTools } from "./coreTools";
+import { domainAiTools } from "./domainTools";
 import type {
   AiRole,
   AiToolDefinition,
@@ -119,7 +120,7 @@ export function getAiToolsForRole(
   permissions?: readonly string[] | null,
 ): AiToolDefinition[] {
   const { customTools } = collectAppAiCatalog(permissions);
-  const all = [...coreAiTools, ...customTools.map((c) => c.tool)];
+  const all = [...domainAiTools, ...coreAiTools, ...customTools.map((c) => c.tool)];
   return all.filter((tool) => {
     const scope = tool.scope ?? "workspace";
     if (role === "workspace") {

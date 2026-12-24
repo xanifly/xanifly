@@ -1,4 +1,5 @@
 import type { ComponentType } from "react";
+import type { AppAiConfig, AiToolDefinition } from "@/ai/types";
 import type { Permission } from "@/lib/permissions";
 export type AppAudience = "organization" | "admin" | "both";
 
@@ -112,4 +113,8 @@ export interface AppConfig {
   widgets?: readonly AppWidgetConfig[];
   drawers?: Record<string, AppDrawerConfig<any, any>>;
   contextMenu?: readonly AppContextMenuItem[];
+  /** Declarative AI integration for this app (models, navigate, actions, tools). */
+  ai?: AppAiConfig;
+  /** @deprecated Prefer `ai.tools`. Kept for backward compatibility. */
+  aiTools?: readonly AiToolDefinition[];
 }

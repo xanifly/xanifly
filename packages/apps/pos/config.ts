@@ -2,6 +2,7 @@ import { ScanBarcode } from "lucide-react";
 import type { AppConfig } from "xanos";
 import { PosDocs } from "./docs";
 import { posPermission } from "./permission";
+import { PosShiftModel } from "./db";
 
 const config: AppConfig = {
   type: "app",
@@ -28,6 +29,17 @@ const config: AppConfig = {
     callback() {},
   },
   permissions: posPermission,
+  ai: {
+    models: {
+      PosShiftModel,
+    },
+    navigate: [
+      { name: "pos_register", url: "/pos", description: "Point of Sale counter checkout register" },
+      { name: "pos_sales", url: "/pos/sales", description: "POS counter sales receipts" },
+      { name: "pos_shifts", url: "/pos/shifts", description: "Cash register shifts" },
+      { name: "pos_reports", url: "/pos/reports", description: "POS sales reports" },
+    ],
+  },
 };
 
 export default config;

@@ -3,6 +3,7 @@ import type { AppConfig } from "xanos";
 import { SuppliersDocs } from "./docs";
 import { supplierDrawers } from "./drawers";
 import { suppliersPermission } from "./permission";
+import { SupplierLedgerModel, SupplierModel } from "./db";
 import { supplierWidgets } from "./widgets";
 
 const config: AppConfig = {
@@ -36,6 +37,35 @@ const config: AppConfig = {
   permissions: suppliersPermission,
   widgets: supplierWidgets,
   drawers: supplierDrawers,
+  ai: {
+    models: {
+      SupplierModel,
+      SupplierLedgerModel,
+    },
+    navigate: [
+      { name: "suppliers_overview", url: "/suppliers", description: "Suppliers overview" },
+      { name: "suppliers_list", url: "/suppliers/list", description: "All suppliers directory" },
+      { name: "suppliers_ledger", url: "/suppliers/ledger", description: "Supplier payables and ledger" },
+      { name: "suppliers_reports", url: "/suppliers/reports", description: "Supplier analytics and reports" },
+    ],
+    actions: [
+      {
+        name: "create_supplier",
+        description: "Open the Add Supplier creation drawer.",
+        drawer: "suppliers:create",
+        parameters: {
+          type: "object",
+          properties: {
+            name: { type: "string", description: "Supplier name" },
+            phone: { type: "string", description: "Phone number" },
+          },
+        },
+      },
+      { name: "view_supplier", description: "Open supplier details drawer.", drawer: "suppliers:view" },
+      { name: "edit_supplier", description: "Open edit supplier drawer.", drawer: "suppliers:edit" },
+      { name: "adjust_supplier_payable", description: "Open supplier payable / payment drawer.", drawer: "suppliers:payable" },
+    ],
+  },
 };
 
 export default config;

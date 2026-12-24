@@ -4,6 +4,7 @@ import { PurchasesDocs } from "./docs";
 import { purchaseDrawers } from "./drawers";
 import { purchasesPermission } from "./permission";
 import { purchaseWidgets } from "./widgets";
+import { PurchaseItemModel, PurchaseModel } from "./db";
 
 const config: AppConfig = {
   type: "app",
@@ -37,6 +38,21 @@ const config: AppConfig = {
   permissions: purchasesPermission,
   widgets: purchaseWidgets,
   drawers: purchaseDrawers,
+  ai: {
+    models: {
+      PurchaseModel,
+      PurchaseItemModel,
+    },
+    navigate: [
+      { name: "purchases_overview", url: "/purchases", description: "Purchases overview" },
+      { name: "purchases_list", url: "/purchases/list", description: "All supplier purchase orders" },
+      { name: "purchases_reports", url: "/purchases/reports", description: "Purchase analytics and reports" },
+    ],
+    actions: [
+      { name: "create_purchase", description: "Open the New Purchase Order creation drawer.", drawer: "purchases:create" },
+      { name: "view_purchase", description: "Open the Purchase Order details drawer.", drawer: "purchases:view" },
+    ],
+  },
 };
 
 export default config;

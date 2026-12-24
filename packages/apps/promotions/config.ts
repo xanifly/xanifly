@@ -3,6 +3,7 @@ import type { AppConfig } from "xanos";
 import { PromotionsDocs } from "./docs";
 import { promotionDrawers } from "./drawers";
 import { promotionsPermission } from "./permission";
+import { CouponModel } from "./db";
 
 const config: AppConfig = {
   type: "app",
@@ -33,6 +34,17 @@ const config: AppConfig = {
   },
   permissions: promotionsPermission,
   drawers: promotionDrawers,
+  ai: {
+    models: {
+      CouponModel,
+    },
+    navigate: [
+      { name: "promotions_overview", url: "/promotions", description: "Promotions and discount coupons page" },
+    ],
+    actions: [
+      { name: "create_coupon", description: "Open the Promo Coupon creation drawer.", drawer: "promotions:coupon" },
+    ],
+  },
 };
 
 export default config;

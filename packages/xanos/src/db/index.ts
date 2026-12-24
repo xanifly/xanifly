@@ -18,6 +18,7 @@ import UserUsageSchema from "./schemas/billing/UserUsageSchema";
 import UserRateSchema from "./schemas/billing/UserRateSchema";
 import AuditLogSchema from "./schemas/system/AuditLogSchema";
 import NotificationSchema from "./schemas/system/NotificationSchema";
+import AiTaskSchema from "./schemas/system/AiTaskSchema";
 
 const GLOBAL_DB_KEY = "__XANOS_DB__";
 type GlobalWithDb = typeof globalThis & {
@@ -48,5 +49,6 @@ export const UserUsageModel = db.model(UserUsageSchema);
 export const UserRateModel = db.model(UserRateSchema);
 export const AuditLogModel = db.model(AuditLogSchema);
 export const NotificationModel = db.model(NotificationSchema);
+export const AiTaskModel = db.model(AiTaskSchema);
 
 export default db;

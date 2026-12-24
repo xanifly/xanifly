@@ -19,6 +19,7 @@
     "./mail": "./src/mail/index.ts",
     "./integrations": "./src/integrations.ts",
     "./apps": "./src/apps.ts",
+    "./ai": "./src/ai/index.ts",
     "./types": "./src/types/index.ts"
   },
   "dependencies": {

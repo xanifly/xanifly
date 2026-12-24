@@ -6,6 +6,7 @@ import {
   LayoutDashboard,
   LayoutGrid,
   Settings,
+  Sparkles,
 } from "lucide-react";
 import {
   GridLayout,
@@ -39,6 +40,7 @@ import { getRegisteredApps, sortOrgApps } from "@/lib/appRegistry";
 import { createPermissionChecker } from "@/lib/permissions";
 import { UserOrgSwitcher } from "@/partials/user/layout/UserOrgSwitcher";
 import { subscribeDockAction } from "@/partials/user/layout/dockEvents";
+import { AiOrbOverlay } from "@/components/ai/AiOrbOverlay";
 
 type DockPreferences = {
   order: string[];
@@ -126,6 +128,7 @@ export default function BranchDock({
   const orgId = branchWorkspace.org.id;
 
   const [appsDrawerOpen, setAppsDrawerOpen] = useState(false);
+  const [aiOrbOpen, setAiOrbOpen] = useState(false);
   const [editMode, setEditMode] = useState(false);
   const [localPrefs, setLocalPrefs] = useState<DockPreferences>(() =>
     readDockPrefs(branchWorkspace.preferences, orgId),
@@ -621,6 +624,20 @@ export default function BranchDock({
             <>
               <button
                 type="button"
+                onClick={() => setAiOrbOpen(true)}
+                className={cn(
+                  "flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-sm font-medium transition-colors",
+                  aiOrbOpen
+                    ? "bg-blue-500/15 text-blue-600 dark:text-blue-400"
+                    : "text-foreground/75 hover:bg-muted hover:text-foreground",
+                )}
+              >
+                <Sparkles className={cn(iconSizeClass, "shrink-0 text-blue-500")} />
+                <span className="truncate">Ask AI</span>
+              </button>
+
+              <button
+                type="button"
                 onClick={() => navigate(`${branchBaseHref}/settings`)}
                 className={cn(
                   "flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-sm font-medium transition-colors",
@@ -655,6 +672,24 @@ export default function BranchDock({
             </>
           ) : (
             <>
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-lg"
+                      onClick={() => setAiOrbOpen(true)}
+                      className={dockButtonClass(aiOrbOpen)}
+                      aria-label="Ask AI"
+                    />
+                  }
+                >
+                  <Sparkles className="size-5 text-blue-500" />
+                </TooltipTrigger>
+                <TooltipContent side="right">Ask AI</TooltipContent>
+              </Tooltip>
+
               <Tooltip>
                 <TooltipTrigger
                   render={
@@ -750,6 +785,20 @@ export default function BranchDock({
           aria-label="All Apps"
         >
           <LayoutGrid className="size-5" />
+        </Button>
+
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-lg"
+          onClick={() => setAiOrbOpen(true)}
+          className={dockButtonClass(
+            aiOrbOpen,
+            "size-11 shrink-0 rounded-xl",
+          )}
+          aria-label="Ask AI"
+        >
+          <Sparkles className="size-5 text-blue-500" />
         </Button>
 
         <Button
@@ -885,6 +934,18 @@ export default function BranchDock({
           </div>
         </SheetContent>
       </Sheet>
+
+      <AiOrbOverlay
+        open={aiOrbOpen}
+        onClose={() => setAiOrbOpen(false)}
+        orgId={branchWorkspace.org.id}
+        orgOid={branchWorkspace.org.oid}
+        orgName={branchWorkspace.org.name}
+        branchId={branchWorkspace.branch.id}
+        branchBid={branchWorkspace.branch.bid}
+        branchName={branchWorkspace.branch.name}
+        currency={branchWorkspace.org.currency}
+      />
     </TooltipProvider>
   );
 }

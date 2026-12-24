@@ -3,6 +3,12 @@ import type { AppConfig } from "xanos";
 import { ChatDocs } from "./docs";
 import { chatDrawers } from "./drawers";
 import { chatPermission } from "./permission";
+import {
+  ChatCannedReplyModel,
+  ChatChannelModel,
+  ChatConversationModel,
+  ChatMessageModel,
+} from "./db";
 
 const config: AppConfig = {
   type: "app",
@@ -54,6 +60,25 @@ const config: AppConfig = {
       permission: "manage",
     },
   ],
+  ai: {
+    models: {
+      ChatChannelModel,
+      ChatConversationModel,
+      ChatMessageModel,
+      ChatCannedReplyModel,
+    },
+    navigate: [
+      { name: "chat_inbox", url: "/chat", description: "Unified omnichannel chat inbox" },
+      { name: "chat_channels", url: "/chat/channels", description: "Chat channels and AI auto-reply settings" },
+      { name: "chat_canned_replies", url: "/chat/canned-replies", description: "Saved canned replies" },
+      { name: "chat_calls", url: "/chat/calls", description: "SIP and customer call logs" },
+    ],
+    actions: [
+      { name: "new_chat_conversation", description: "Open the New / Simulate Chat conversation drawer.", drawer: "chat:new_conversation" },
+      { name: "create_canned_reply", description: "Open the Canned Reply creation drawer.", drawer: "chat:canned_reply" },
+      { name: "log_chat_call", description: "Open the Log Call drawer.", drawer: "chat:log_call" },
+    ],
+  },
 };
 
 export default config;

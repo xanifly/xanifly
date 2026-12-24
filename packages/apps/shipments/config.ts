@@ -4,6 +4,7 @@ import { ShipmentsDocs } from "./docs";
 import { shipmentDrawers } from "./drawers";
 import { shipmentsPermission } from "./permission";
 import { shipmentWidgets } from "./widgets";
+import { ShipmentModel } from "./db";
 
 const config: AppConfig = {
   type: "app",
@@ -35,6 +36,20 @@ const config: AppConfig = {
   permissions: shipmentsPermission,
   widgets: shipmentWidgets,
   drawers: shipmentDrawers,
+  ai: {
+    models: {
+      ShipmentModel,
+    },
+    navigate: [
+      { name: "shipments_overview", url: "/shipments", description: "Shipments overview" },
+      { name: "shipments_list", url: "/shipments/list", description: "All courier dispatches and tracking" },
+      { name: "shipments_reports", url: "/shipments/reports", description: "Shipment and COD reports" },
+    ],
+    actions: [
+      { name: "create_shipment", description: "Open the New Shipment dispatch drawer.", drawer: "shipments:create" },
+      { name: "view_shipment", description: "Open the Shipment tracking drawer.", drawer: "shipments:view" },
+    ],
+  },
 };
 
 export default config;

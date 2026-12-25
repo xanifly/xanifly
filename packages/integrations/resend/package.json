@@ -11,9 +11,5 @@
   },
   "peerDependencies": {
     "xanos": "*"
-  },
-  "xanos": {
-    "kind": "integration",
-    "slug": "resend"
   }
 }

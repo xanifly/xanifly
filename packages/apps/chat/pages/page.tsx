@@ -141,6 +141,7 @@ type OptimisticMessage = {
   body: string;
   createdAt: Date;
   _status: "sending" | "failed";
+  _realId?: number;
 };
 
 function countOnlyEmojis(text: string): number {
@@ -339,6 +340,7 @@ export default function ChatInboxPage() {
   const [optimisticMessages, setOptimisticMessages] = useState<
     OptimisticMessage[]
   >([]);
+  const realToClientKeyRef = useRef<Map<number, string>>(new Map());
   const [chatSettings, setChatSettings] = useState<ChatUserSettings>(() => {
     const saved = (workspace?.preferences as any)?.chat;
     return saved && typeof saved === "object"
@@ -567,8 +569,13 @@ export default function ChatInboxPage() {
 
   const serverMessages = msgState.data ?? [];
   const messages = useMemo(() => {
+    const serverIds = new Set<number>(
+      serverMessages.map((m: any) => Number(m?.id)).filter((n: number) => n > 0),
+    );
     const pending = optimisticMessages.filter(
-      (m) => m.conversationId === selectedId,
+      (m) =>
+        m.conversationId === selectedId &&
+        !(m._realId && serverIds.has(m._realId)),
     );
     return pending.length > 0
       ? [...serverMessages, ...pending]
@@ -647,7 +654,7 @@ export default function ChatInboxPage() {
     if (!vp) return;
     const onScroll = () => {
       const distance = vp.scrollHeight - vp.scrollTop - vp.clientHeight;
-      const near = distance < 140;
+      const near = distance < 360;
       isNearBottomRef.current = near;
       setShowScrollDown(!near);
 
@@ -710,9 +717,13 @@ export default function ChatInboxPage() {
     const timer = setTimeout(() => {
       if (isNearBottomRef.current) scrollTimelineToBottom("auto");
     }, 60);
+    const timer2 = setTimeout(() => {
+      if (isNearBottomRef.current) scrollTimelineToBottom("auto");
+    }, 220);
     return () => {
       cancelAnimationFrame(raf1);
       clearTimeout(timer);
+      clearTimeout(timer2);
     };
   }, [lastMessageId, messages.length, typingLabel, selectedId]);
 
@@ -910,7 +921,7 @@ export default function ChatInboxPage() {
     requestAnimationFrame(() => scrollTimelineToBottom("smooth"));
 
     try {
-      await ChatMessageModel.create({
+      const created: any = await ChatMessageModel.create({
         data: {
           organization: orgId,
           conversation: convId,
@@ -921,6 +932,14 @@ export default function ChatInboxPage() {
           body,
         },
       });
+      const createdRow = Array.isArray(created) ? created[0] : created;
+      const createdId = Number(createdRow?.id ?? 0);
+      if (createdId > 0) {
+        realToClientKeyRef.current.set(createdId, tempId);
+        setOptimisticMessages((prev) =>
+          prev.map((m) => (m.id === tempId ? { ...m, _realId: createdId } : m)),
+        );
+      }
       await ChatConversationModel.update({
         where: { id: convId },
         data: {
@@ -1144,10 +1163,10 @@ export default function ChatInboxPage() {
   const ActiveChannelIcon = activeMeta?.icon;
 
   return (
-    <div className="flex h-full min-h-0 w-full overflow-hidden bg-background">
+    <div className="flex h-full min-h-0 w-full overflow-hidden bg-muted/30 dark:bg-background">
       {/* COLUMN 1: Messenger-style Inbox List */}
       <div
-        className={`flex h-full min-h-0 w-full shrink-0 flex-col border-r bg-background lg:w-[340px] xl:w-[360px] ${
+        className={`flex h-full min-h-0 w-full shrink-0 flex-col border-r border-border/70 bg-card lg:w-[340px] xl:w-[360px] ${
           selectedId ? "hidden lg:flex" : "flex"
         }`}
       >
@@ -1469,7 +1488,7 @@ export default function ChatInboxPage() {
         ) : (
           <>
             {/* Top Header */}
-            <div className="flex h-16 shrink-0 items-center justify-between gap-2 border-b bg-background px-3 sm:px-5">
+            <div className="flex h-16 shrink-0 items-center justify-between gap-2 border-b border-border/70 bg-card px-3 sm:px-5">
               <div className="flex min-w-0 items-center gap-3">
                 <Button
                   type="button"
@@ -1743,7 +1762,7 @@ export default function ChatInboxPage() {
             {/* Messages Timeline — clean bottom-pinned scroll with shadcn ScrollArea */}
             <div
               ref={timelineWrapRef}
-              className="relative min-h-0 flex-1 bg-background"
+              className="relative min-h-0 flex-1 bg-white dark:bg-background"
             >
               <ScrollArea className="h-full w-full">
                 <div className="flex w-full flex-col gap-1 px-4 py-4 sm:px-6">
@@ -1948,7 +1967,10 @@ export default function ChatInboxPage() {
 
                       return (
                         <div
-                          key={msgId}
+                          key={
+                            realToClientKeyRef.current.get(Number(msg.id)) ??
+                            msgId
+                          }
                           className={`min-w-0 shrink-0 ${sameAsPrev ? "mt-0" : "mt-2.5"}`}
                         >
                           {showDateDivider && (
@@ -2180,29 +2202,208 @@ export default function ChatInboxPage() {
                                   );
                                 }
 
+                                const parsedMeta = parseJsonSafe<{
+                                  cards?: Array<{
+                                    title?: string;
+                                    subtitle?: string;
+                                    imageUrl?: string;
+                                    buttons?: Array<{ title?: string }>;
+                                  }>;
+                                  receipt?: {
+                                    orderNumber?: string;
+                                    recipientName?: string;
+                                    currency?: string;
+                                    paymentMethod?: string;
+                                    address?: { street1?: string };
+                                    elements?: Array<{
+                                      title?: string;
+                                      quantity?: number;
+                                      price?: number;
+                                    }>;
+                                    summary?: { totalCost?: number };
+                                  };
+                                  buttons?: Array<{ title?: string }>;
+                                  quickReplies?: Array<{ title?: string }>;
+                                }>(msg.metaJson, {});
+                                const richCards = Array.isArray(parsedMeta.cards)
+                                  ? parsedMeta.cards
+                                  : [];
+                                const richReceipt = parsedMeta.receipt;
+                                const richChips = [
+                                  ...(Array.isArray(parsedMeta.buttons)
+                                    ? parsedMeta.buttons
+                                    : []),
+                                  ...(Array.isArray(parsedMeta.quickReplies)
+                                    ? parsedMeta.quickReplies
+                                    : []),
+                                ].filter((b) => b?.title);
+
+                                const renderBoldText = (raw: string) =>
+                                  raw.split(/(\*\*[^*]+\*\*)/g).map((part, pi) =>
+                                    part.startsWith("**") &&
+                                    part.endsWith("**") &&
+                                    part.length > 4 ? (
+                                      <strong key={pi} className="font-semibold">
+                                        {part.slice(2, -2)}
+                                      </strong>
+                                    ) : (
+                                      <span key={pi}>{part}</span>
+                                    ),
+                                  );
+
                                 return (
-                                  <Bubble
-                                    align={isInbound ? "start" : "end"}
-                                    variant={
-                                      msg._status === "failed"
-                                        ? "destructive"
-                                        : isInbound
-                                          ? "muted"
-                                          : isAi
-                                            ? "tinted"
-                                            : "default"
-                                    }
+                                  <div
+                                    className={`flex max-w-[85%] flex-col gap-2 ${
+                                      isInbound ? "items-start" : "items-end"
+                                    }`}
                                   >
-                                    <BubbleContent
-                                      className={`rounded-[18px] px-3.5 py-2 text-[13.5px] leading-[1.4] whitespace-pre-wrap ${
-                                        msg._status === "sending"
-                                          ? "opacity-80"
-                                          : ""
-                                      }`}
-                                    >
-                                      {msg.body}
-                                    </BubbleContent>
-                                  </Bubble>
+                                    {richReceipt && (
+                                      <div className="w-[260px] max-w-full overflow-hidden rounded-2xl border border-border/70 bg-card text-card-foreground shadow-sm">
+                                        <div className="flex items-center justify-between border-b border-border/60 bg-muted/40 px-3.5 py-2">
+                                          <span className="flex items-center gap-1.5 text-xs font-semibold">
+                                            <Check className="size-3.5 text-emerald-500" />
+                                            Order Confirmation
+                                          </span>
+                                          {richReceipt.orderNumber && (
+                                            <button
+                                              type="button"
+                                              onClick={() =>
+                                                navigate(
+                                                  `${orgBranchHref(workspace.org.oid, workspace.branch.bid)}/orders/list?search=${encodeURIComponent(richReceipt.orderNumber!)}`,
+                                                )
+                                              }
+                                              className="font-mono text-[10.5px] font-semibold text-primary hover:underline"
+                                            >
+                                              {richReceipt.orderNumber}
+                                            </button>
+                                          )}
+                                        </div>
+                                        <div className="flex flex-col gap-1.5 px-3.5 py-2.5 text-xs">
+                                          {(richReceipt.elements ?? []).map(
+                                            (el, ei) => (
+                                              <div
+                                                key={ei}
+                                                className="flex items-center justify-between gap-2"
+                                              >
+                                                <span className="truncate font-medium">
+                                                  {el.title}
+                                                  {el.quantity
+                                                    ? ` × ${el.quantity}`
+                                                    : ""}
+                                                </span>
+                                                <span className="shrink-0 text-muted-foreground">
+                                                  {richReceipt.currency || "BDT"}{" "}
+                                                  {Number(el.price ?? 0).toFixed(2)}
+                                                </span>
+                                              </div>
+                                            ),
+                                          )}
+                                          <div className="mt-1 flex items-center justify-between border-t border-border/50 pt-1.5 font-semibold">
+                                            <span>
+                                              {richReceipt.paymentMethod || "COD"}
+                                            </span>
+                                            <span>
+                                              {richReceipt.currency || "BDT"}{" "}
+                                              {Number(
+                                                richReceipt.summary?.totalCost ?? 0,
+                                              ).toFixed(2)}
+                                            </span>
+                                          </div>
+                                          {richReceipt.address?.street1 && (
+                                            <div className="truncate text-[11px] text-muted-foreground">
+                                              {richReceipt.address.street1}
+                                            </div>
+                                          )}
+                                        </div>
+                                      </div>
+                                    )}
+
+                                    {richCards.length > 0 && (
+                                      <div className="flex max-w-full gap-2 overflow-x-auto pb-1">
+                                        {richCards.slice(0, 6).map((c, ci) => (
+                                          <div
+                                            key={ci}
+                                            className="w-[180px] shrink-0 overflow-hidden rounded-2xl border border-border/70 bg-card text-card-foreground shadow-sm"
+                                          >
+                                            {c.imageUrl && (
+                                              <img
+                                                src={c.imageUrl}
+                                                alt={c.title || "Item"}
+                                                onLoad={() => {
+                                                  if (isNearBottomRef.current) {
+                                                    scrollTimelineToBottom("auto");
+                                                  }
+                                                }}
+                                                className="h-24 w-full object-cover"
+                                              />
+                                            )}
+                                            <div className="flex flex-col gap-1 p-2.5">
+                                              <div className="line-clamp-2 text-xs font-semibold leading-snug">
+                                                {c.title}
+                                              </div>
+                                              {c.subtitle && (
+                                                <div className="line-clamp-1 text-[10.5px] text-muted-foreground">
+                                                  {c.subtitle}
+                                                </div>
+                                              )}
+                                              {Array.isArray(c.buttons) &&
+                                                c.buttons.length > 0 && (
+                                                  <div className="mt-1 flex flex-wrap gap-1">
+                                                    {c.buttons.map((b, bi) => (
+                                                      <span
+                                                        key={bi}
+                                                        className="rounded-md bg-muted px-1.5 py-0.5 text-[10px] font-medium text-foreground/80"
+                                                      >
+                                                        {b.title}
+                                                      </span>
+                                                    ))}
+                                                  </div>
+                                                )}
+                                            </div>
+                                          </div>
+                                        ))}
+                                      </div>
+                                    )}
+
+                                    {msg.body && (
+                                      <Bubble
+                                        align={isInbound ? "start" : "end"}
+                                        variant={
+                                          msg._status === "failed"
+                                            ? "destructive"
+                                            : isInbound
+                                              ? "muted"
+                                              : isAi
+                                                ? "tinted"
+                                                : "default"
+                                        }
+                                        className="max-w-full"
+                                      >
+                                        <BubbleContent
+                                          className={`rounded-[18px] px-3.5 py-2 text-[13.5px] leading-[1.4] whitespace-pre-wrap ${
+                                            msg._status === "sending"
+                                              ? "opacity-80"
+                                              : ""
+                                          }`}
+                                        >
+                                          {renderBoldText(String(msg.body))}
+                                        </BubbleContent>
+                                      </Bubble>
+                                    )}
+
+                                    {richChips.length > 0 && (
+                                      <div className="flex flex-wrap gap-1">
+                                        {richChips.map((chip, chi) => (
+                                          <span
+                                            key={chi}
+                                            className="rounded-full border border-border/70 bg-card px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground"
+                                          >
+                                            {chip.title}
+                                          </span>
+                                        ))}
+                                      </div>
+                                    )}
+                                  </div>
                                 );
                               })()}
                                 {msg.createdAt && (
@@ -2315,7 +2516,7 @@ export default function ChatInboxPage() {
                 </div>
               </div>
             ) : canReply ? (
-              <div className="shrink-0 bg-background px-4 pb-4 pt-2 sm:px-6">
+              <div className="shrink-0 border-t border-border/60 bg-card px-4 pb-4 pt-2 sm:px-6">
                 <div className="w-full">
                   <InputGroup className="rounded-3xl border border-border/60 bg-muted/50 shadow-none focus-within:border-[#0084FF]/50 focus-within:bg-background">
                     <InputGroupTextarea
@@ -2476,7 +2677,7 @@ export default function ChatInboxPage() {
 
       {/* COLUMN 3: Clean Messenger-style Contact Info Sidebar */}
       {activeConv && showInfo && (
-        <div className="hidden h-full min-h-0 w-[320px] shrink-0 flex-col border-l bg-background xl:flex xl:w-[340px]">
+        <div className="hidden h-full min-h-0 w-[320px] shrink-0 flex-col border-l border-border/70 bg-card xl:flex xl:w-[340px]">
           <div className="flex h-16 shrink-0 items-center justify-between px-4">
             <span className="text-[14px] font-semibold">Contact Info</span>
             <Button

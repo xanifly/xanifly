@@ -78,6 +78,52 @@ const config: AppConfig = {
       { name: "create_canned_reply", description: "Open the Canned Reply creation drawer.", drawer: "chat:canned_reply" },
       { name: "log_chat_call", description: "Open the Log Call drawer.", drawer: "chat:log_call" },
     ],
+    tools: [
+      {
+        name: "chat.unreplied_summary",
+        description:
+          "Get summary of open and unread customer conversations waiting for a reply across all social channels.",
+        scope: "workspace",
+        parameters: { type: "object", properties: {} },
+        async execute(_args, ctx) {
+          const [openCount, unreadCount, pausedAiCount, recent] = await Promise.all([
+            ChatConversationModel.count({ organization: ctx.orgId, status: "open" }),
+            ChatConversationModel.count({
+              organization: ctx.orgId,
+              unreadCount: { gt: 0 },
+            }),
+            ChatConversationModel.count({
+              organization: ctx.orgId,
+              status: "open",
+              aiEnabled: false,
+            }),
+            ChatConversationModel.find({
+              where: { organization: ctx.orgId, status: "open" },
+              select: {
+                contactName: true,
+                channel: true,
+                lastMessagePreview: true,
+                unreadCount: true,
+                aiEnabled: true,
+              },
+              order: { lastMessageAt: "desc" },
+              limit: { take: 5, skip: 0 },
+            }),
+          ]);
+          const data = {
+            open: Number(openCount ?? 0),
+            unread: Number(unreadCount ?? 0),
+            waitingForHuman: Number(pausedAiCount ?? 0),
+            recent: Array.isArray(recent) ? recent : [],
+          };
+          return {
+            ok: true,
+            message: `Open chats: ${data.open}, Unread: ${data.unread}, Waiting for human: ${data.waitingForHuman}.`,
+            data,
+          };
+        },
+      },
+    ],
   },
 };
 

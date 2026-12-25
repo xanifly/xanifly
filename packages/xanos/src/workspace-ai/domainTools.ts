@@ -1025,6 +1025,12 @@ export const domainAiTools: AiToolDefinition[] = [
       const hit = await resolveOrder(ctx, String(args.order ?? ""));
       if (hit.error) return { title: "Cancel Order", error: hit.error };
       const o = hit.order;
+      if (String(o.status) === "cancelled") {
+        return {
+          title: "Cancel Order",
+          error: `Order ${o.orderNumber} is already cancelled.`,
+        };
+      }
 
       const ShipmentModel = getModel(ctx, "shipments");
       const warnings: string[] = [];
@@ -1123,6 +1129,12 @@ export const domainAiTools: AiToolDefinition[] = [
       const hit = await resolveShipment(ctx, String(args.shipment ?? ""));
       if (hit.error) return { title: "Cancel Shipment", error: hit.error };
       const s = hit.shipment;
+      if (String(s.status) === "cancelled") {
+        return {
+          title: "Cancel Shipment",
+          error: `Shipment ${s.shipmentNumber} is already cancelled.`,
+        };
+      }
       return {
         title: "Cancel Shipment",
         recordLabel: s.shipmentNumber,

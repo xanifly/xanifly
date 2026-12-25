@@ -32,6 +32,12 @@
       "xanos": [
         "./packages/xanos/src/index.ts"
       ],
+      "xanos/xanos-ai": [
+        "./packages/xanos/src/lib/xanos-ai/index.ts"
+      ],
+      "xanos/xanos-ai/*": [
+        "./packages/xanos/src/lib/xanos-ai/*"
+      ],
       "xanos/*": [
         "./packages/xanos/src/*"
       ],

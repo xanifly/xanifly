@@ -24,9 +24,9 @@ const bubbleVariants = cva(
         secondary:
           "*:data-[slot=bubble-content]:bg-secondary *:data-[slot=bubble-content]:text-secondary-foreground [&>[data-slot=bubble-content]:is(button,a):hover]:bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_5%)]",
         muted:
-          "*:data-[slot=bubble-content]:bg-muted [&>[data-slot=bubble-content]:is(button,a):hover]:bg-[color-mix(in_oklch,var(--muted),var(--foreground)_5%)]",
+          "*:data-[slot=bubble-content]:bg-[#f0f0f0] *:data-[slot=bubble-content]:text-[#050505] dark:*:data-[slot=bubble-content]:bg-[#303030] dark:*:data-[slot=bubble-content]:text-[#e4e6eb] [&>[data-slot=bubble-content]:is(button,a):hover]:bg-[#e4e4e4] dark:[&>[data-slot=bubble-content]:is(button,a):hover]:bg-[#3a3a3a]",
         tinted:
-          "*:data-[slot=bubble-content]:bg-[oklch(from_var(--primary)_0.93_calc(c*0.4)_h)] *:data-[slot=bubble-content]:text-foreground dark:*:data-[slot=bubble-content]:bg-[oklch(from_var(--primary)_0.3_calc(c*0.4)_h)] [&>[data-slot=bubble-content]:is(button,a):hover]:bg-[oklch(from_var(--primary)_0.88_calc(c*0.5)_h)] dark:[&>[data-slot=bubble-content]:is(button,a):hover]:bg-[oklch(from_var(--primary)_0.35_calc(c*0.5)_h)]",
+          "*:data-[slot=bubble-content]:bg-primary/12 *:data-[slot=bubble-content]:text-foreground *:data-[slot=bubble-content]:border-primary/15 dark:*:data-[slot=bubble-content]:bg-primary/20 dark:*:data-[slot=bubble-content]:border-primary/25 [&>[data-slot=bubble-content]:is(button,a):hover]:bg-primary/18 dark:[&>[data-slot=bubble-content]:is(button,a):hover]:bg-primary/28",
         outline:
           "*:data-[slot=bubble-content]:border-border *:data-[slot=bubble-content]:bg-background [&>[data-slot=bubble-content]:is(button,a):hover]:bg-muted [&>[data-slot=bubble-content]:is(button,a):hover]:text-foreground dark:[&>[data-slot=bubble-content]:is(button,a):hover]:bg-input/30",
         ghost:

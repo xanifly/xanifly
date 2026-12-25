@@ -421,15 +421,176 @@ export async function downloadFacebookPageLogoFile(
   }
 }
 
+export type FacebookQuickReplyButton = {
+  title: string;
+  payload: string;
+};
+
+export type FacebookTemplateCardButton = {
+  title: string;
+  payload?: string;
+  url?: string;
+};
+
+export type FacebookTemplateCard = {
+  title: string;
+  subtitle?: string;
+  imageUrl?: string;
+  buttons?: FacebookTemplateCardButton[];
+};
+
+export type FacebookReceiptElement = {
+  title: string;
+  subtitle?: string;
+  quantity?: number;
+  price: number;
+  currency?: string;
+  imageUrl?: string;
+};
+
+export type FacebookReceiptTemplate = {
+  recipientName: string;
+  orderNumber: string;
+  currency: string;
+  paymentMethod: string;
+  orderUrl?: string;
+  timestamp?: string;
+  elements: FacebookReceiptElement[];
+  address?: {
+    street1: string;
+    city?: string;
+    postalCode?: string;
+    state?: string;
+    country?: string;
+  };
+  summary: {
+    subtotal?: number;
+    shippingCost?: number;
+    totalTax?: number;
+    totalCost: number;
+  };
+};
+
 export async function sendFacebookGraphMessage(params: {
   pageId: string;
   accessToken: string;
   recipientId: string;
   text: string;
+  quickReplies?: FacebookQuickReplyButton[];
+  cards?: FacebookTemplateCard[];
+  buttons?: FacebookTemplateCardButton[];
+  receipt?: FacebookReceiptTemplate;
 }): Promise<{ ok: true; messageId?: string } | { ok: false; error: string }> {
-  const { pageId, accessToken, recipientId, text } = params;
-  if (!accessToken || !recipientId || !text.trim()) {
-    return { ok: false, error: "Missing accessToken, recipientId, or text." };
+  const { pageId, accessToken, recipientId, text, quickReplies, cards, buttons, receipt } = params;
+  const hasCards = Array.isArray(cards) && cards.length > 0;
+  const hasButtons = Array.isArray(buttons) && buttons.length > 0;
+  const hasReceipt = Boolean(receipt && Array.isArray(receipt.elements) && receipt.elements.length > 0);
+  const hasQuickReplies = Array.isArray(quickReplies) && quickReplies.length > 0;
+  if (!accessToken || !recipientId || (!text.trim() && !hasCards && !hasReceipt)) {
+    return { ok: false, error: "Missing accessToken, recipientId, or message content." };
+  }
+
+  const mapButton = (b: FacebookTemplateCardButton) =>
+    b.url && /^https?:\/\//i.test(b.url)
+      ? {
+          type: "web_url",
+          title: String(b.title).slice(0, 20),
+          url: b.url,
+        }
+      : {
+          type: "postback",
+          title: String(b.title).slice(0, 20),
+          payload: String(b.payload || b.title).slice(0, 1000),
+        };
+
+  const messagePayload: Record<string, any> = hasReceipt
+    ? {
+        attachment: {
+          type: "template",
+          payload: {
+            template_type: "receipt",
+            recipient_name: String(receipt!.recipientName || "Customer").slice(0, 80),
+            order_number: String(receipt!.orderNumber).slice(0, 60),
+            currency: String(receipt!.currency || "BDT").toUpperCase(),
+            payment_method: String(receipt!.paymentMethod || "COD").slice(0, 40),
+            ...(receipt!.orderUrl && /^https?:\/\//i.test(receipt!.orderUrl)
+              ? { order_url: receipt!.orderUrl }
+              : {}),
+            timestamp: receipt!.timestamp || String(Math.floor(Date.now() / 1000)),
+            elements: receipt!.elements.slice(0, 20).map((el) => ({
+              title: String(el.title).slice(0, 80),
+              ...(el.subtitle ? { subtitle: String(el.subtitle).slice(0, 80) } : {}),
+              quantity: Math.max(1, Number(el.quantity ?? 1) || 1),
+              price: Number(el.price ?? 0),
+              currency: String(el.currency || receipt!.currency || "BDT").toUpperCase(),
+              ...(el.imageUrl && /^https?:\/\//i.test(el.imageUrl)
+                ? { image_url: el.imageUrl }
+                : {}),
+            })),
+            ...(receipt!.address?.street1
+              ? {
+                  address: {
+                    street_1: String(receipt!.address.street1).slice(0, 120),
+                    city: String(receipt!.address.city || "Dhaka").slice(0, 60),
+                    postal_code: String(receipt!.address.postalCode || "1000").slice(0, 20),
+                    state: String(receipt!.address.state || "Dhaka").slice(0, 60),
+                    country: String(receipt!.address.country || "BD").slice(0, 2).toUpperCase(),
+                  },
+                }
+              : {}),
+            summary: {
+              ...(receipt!.summary.subtotal !== undefined
+                ? { subtotal: Number(receipt!.summary.subtotal) }
+                : {}),
+              ...(receipt!.summary.shippingCost !== undefined
+                ? { shipping_cost: Number(receipt!.summary.shippingCost) }
+                : {}),
+              ...(receipt!.summary.totalTax !== undefined
+                ? { total_tax: Number(receipt!.summary.totalTax) }
+                : {}),
+              total_cost: Number(receipt!.summary.totalCost ?? 0),
+            },
+          },
+        },
+      }
+    : hasCards
+      ? {
+          attachment: {
+            type: "template",
+            payload: {
+              template_type: "generic",
+              elements: cards!.slice(0, 10).map((c) => ({
+                title: String(c.title).slice(0, 80),
+                ...(c.subtitle ? { subtitle: String(c.subtitle).slice(0, 80) } : {}),
+                ...(c.imageUrl && /^https?:\/\//i.test(c.imageUrl)
+                  ? { image_url: c.imageUrl }
+                  : {}),
+                ...(Array.isArray(c.buttons) && c.buttons.length > 0
+                  ? { buttons: c.buttons.slice(0, 3).map(mapButton) }
+                  : {}),
+              })),
+            },
+          },
+        }
+      : hasButtons
+        ? {
+            attachment: {
+              type: "template",
+              payload: {
+                template_type: "button",
+                text: text.trim().slice(0, 640),
+                buttons: buttons!.slice(0, 3).map(mapButton),
+              },
+            },
+          }
+        : { text: text.trim() };
+
+  if (hasQuickReplies) {
+    messagePayload.quick_replies = quickReplies!.slice(0, 13).map((qr) => ({
+      content_type: "text",
+      title: String(qr.title).slice(0, 20),
+      payload: String(qr.payload || qr.title).slice(0, 1000),
+    }));
   }
 
   try {
@@ -443,7 +604,7 @@ export async function sendFacebookGraphMessage(params: {
       body: JSON.stringify({
         messaging_type: "RESPONSE",
         recipient: { id: recipientId },
-        message: { text: text.trim() },
+        message: messagePayload,
       }),
       signal: AbortSignal.timeout(10_000),
     });

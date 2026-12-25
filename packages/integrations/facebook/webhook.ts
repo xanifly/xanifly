@@ -153,7 +153,22 @@ export async function handleMetaWebhookRequest(
           }
           const senderId = m?.sender?.id ? String(m.sender.id) : "";
           const recipientId = m?.recipient?.id ? String(m.recipient.id) : pageId;
-          const text = typeof m?.message?.text === "string" ? m.message.text : "";
+          const postbackPayload =
+            typeof m?.postback?.payload === "string"
+              ? m.postback.payload.trim()
+              : null;
+          const postbackTitle =
+            typeof m?.postback?.title === "string"
+              ? m.postback.title.trim()
+              : "";
+          const quickReplyPayload =
+            typeof m?.message?.quick_reply?.payload === "string"
+              ? m.message.quick_reply.payload.trim()
+              : null;
+          const text =
+            typeof m?.message?.text === "string"
+              ? m.message.text
+              : postbackTitle;
           const rawAttachments = Array.isArray(m?.message?.attachments)
             ? (m.message.attachments as Array<Record<string, any>>)
             : [];
@@ -185,7 +200,12 @@ export async function handleMetaWebhookRequest(
               return true;
             });
 
-          if (!senderId || (!text && attachments.length === 0)) continue;
+          if (
+            !senderId ||
+            (!text && attachments.length === 0 && !postbackPayload && !quickReplyPayload)
+          ) {
+            continue;
+          }
 
           await Facebook.emit("message", {
             orgId,
@@ -198,6 +218,8 @@ export async function handleMetaWebhookRequest(
             recipientId,
             text,
             attachments,
+            quickReplyPayload,
+            postbackPayload,
             timestamp: Number(m?.timestamp ?? entry.time ?? Date.now()),
             raw: m,
           });

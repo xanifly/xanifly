@@ -28,7 +28,10 @@ function ShipmentsTransitWidget({ context }: { context: AppWidgetContext }) {
   const summary = useMemo(() => {
     const rows = state.data ?? [];
     const active = rows.filter(
-      (s) => s.status !== "delivered" && s.status !== "returned",
+      (s) =>
+        s.status !== "delivered" &&
+        s.status !== "returned" &&
+        s.status !== "cancelled",
     );
     return {
       inTransit: active.filter(

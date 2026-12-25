@@ -49,6 +49,56 @@ const config: AppConfig = {
       { name: "create_shipment", description: "Open the New Shipment dispatch drawer.", drawer: "shipments:create" },
       { name: "view_shipment", description: "Open the Shipment tracking drawer.", drawer: "shipments:view" },
     ],
+    tools: [
+      {
+        name: "shipments.track_order",
+        description:
+          "Track a parcel/shipment status by order number (ORD-...), shipment number (SHP-...), or courier tracking code.",
+        scope: "both",
+        parameters: {
+          type: "object",
+          properties: {
+            query: {
+              type: "string",
+              description: "Order number, shipment number, or tracking code.",
+            },
+          },
+          required: ["query"],
+        },
+        async execute(args, ctx) {
+          const q = String(args.query ?? "").trim();
+          if (!q) return { ok: false, message: "Tracking or order number is required." };
+          const row: any = await ShipmentModel.findOne({
+            where: {
+              organization: ctx.orgId,
+              OR: [
+                { shipmentNumber: { contains: q, mode: "insensitive" } },
+                { orderNumber: { contains: q, mode: "insensitive" } },
+                { trackingCode: { contains: q, mode: "insensitive" } },
+              ],
+            },
+            order: { id: "desc" },
+          });
+          if (!row) {
+            return { ok: false, message: `No shipment found matching "${q}".` };
+          }
+          return {
+            ok: true,
+            message: `Shipment ${row.shipmentNumber} is currently ${row.status}.`,
+            data: {
+              shipmentNumber: row.shipmentNumber,
+              orderNumber: row.orderNumber,
+              status: row.status,
+              courierName: row.courierName,
+              trackingCode: row.trackingCode,
+              codAmount: Number(row.codAmount ?? 0),
+              shippedAt: row.shippedAt,
+              deliveredAt: row.deliveredAt,
+            },
+          };
+        },
+      },
+    ],
   },
 };
 

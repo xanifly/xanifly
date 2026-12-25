@@ -51,6 +51,7 @@ function buildPackageAppRoots(pkg: DiscoveredXanosPackage): AppRootEntry[] {
   }
 
   if (pkg.publicDir) {
+    const hasNestedApiDir = fs.existsSync(path.join(pkg.publicDir, "api"));
     roots.push({
       name: "public",
       dir: pkg.publicDir,
@@ -58,7 +59,9 @@ function buildPackageAppRoots(pkg: DiscoveredXanosPackage): AppRootEntry[] {
         pkg.meta.publicBasePath ??
         (pkg.kind === "app"
           ? `/${pkg.slug}`
-          : `/api/webhooks/${pkg.slug}`),
+          : hasNestedApiDir
+            ? ""
+            : `/api/webhooks/${pkg.slug}`),
     });
   }
 

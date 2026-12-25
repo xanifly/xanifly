@@ -10,6 +10,8 @@ export type CustomerDrawerActionProps = {
   customer?: CustomerRow | null;
   readOnly?: boolean;
   defaultBranchId?: number;
+  initialName?: string;
+  initialPhone?: string;
 };
 
 export type CustomerBalanceDrawerActionProps = {
@@ -46,6 +48,8 @@ function GlobalCustomerDrawer({
       currency={workspace.org.currency ?? "BDT"}
       branches={branchOptions}
       customer={props.customer ?? null}
+      initialName={props.initialName}
+      initialPhone={props.initialPhone}
       readOnly={Boolean(props.readOnly)}
       onOpenChange={(nextOpen) => {
         if (!nextOpen) close();

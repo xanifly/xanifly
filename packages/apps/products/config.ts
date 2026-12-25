@@ -94,6 +94,102 @@ const config: AppConfig = {
       { name: "create_attribute", description: "Open the Add Attribute drawer.", drawer: "products:attribute" },
       { name: "create_unit", description: "Open the Add Unit drawer.", drawer: "products:unit" },
     ],
+    tools: [
+      {
+        name: "products.search_catalog",
+        description:
+          "Search active products (and services/digital items) by keyword, returning price, thumbnail, description, and available variants/options (e.g. sizes M/L/XL or colors) so the AI can send cards and quick-reply buttons.",
+        scope: "customer",
+        parameters: {
+          type: "object",
+          properties: {
+            query: {
+              type: "string",
+              description: "Product name or keyword. Leave empty to list top active items.",
+            },
+          },
+        },
+        async execute(args, ctx) {
+          const q = String(args.query ?? "").trim();
+          const where: Record<string, any> = {
+            organization: ctx.orgId,
+            status: "active",
+            ...(q ? { name: { contains: q, mode: "insensitive" } } : {}),
+          };
+          const rows = await ProductModel.find({
+            where,
+            select: {
+              id: true,
+              name: true,
+              productType: true,
+              shortDescription: true,
+              thumbnail: true,
+              hasVariants: true,
+              options: true,
+            },
+            order: { id: "desc" },
+            limit: { take: 6, skip: 0 },
+          });
+          const list = Array.isArray(rows) ? rows : [];
+          const results = [];
+          for (const p of list) {
+            const vRows = await ProductVariantModel.find({
+              where: { organization: ctx.orgId, product: p.id, status: "active" },
+              select: { id: true, title: true, sellingPrice: true, optionValues: true },
+              order: { isDefault: "desc", id: "asc" },
+              limit: { take: 10, skip: 0 },
+            });
+            const variants = Array.isArray(vRows) ? vRows : [];
+            results.push({
+              id: p.id,
+              name: p.name,
+              type: p.productType,
+              description: p.shortDescription || undefined,
+              imageUrl: p.thumbnail || undefined,
+              price: variants[0] ? Number(variants[0].sellingPrice ?? 0) : null,
+              hasVariants: Boolean(p.hasVariants) && variants.length > 1,
+              options: Array.isArray(p.options) ? p.options : [],
+              variants: variants.map((v: any) => ({
+                id: v.id,
+                title: v.title,
+                price: Number(v.sellingPrice ?? 0),
+              })),
+            });
+          }
+          const cards = results.slice(0, 10).map((item) => ({
+            title:
+              item.price !== null
+                ? `${item.name} — ${ctx.currency || "BDT"} ${item.price}`
+                : item.name,
+            subtitle:
+              item.description ||
+              (item.hasVariants
+                ? `${item.variants.length} variant(s) available`
+                : "Available now"),
+            ...(item.imageUrl && /^https?:\/\//i.test(String(item.imageUrl))
+              ? { imageUrl: String(item.imageUrl) }
+              : {}),
+            buttons: [
+              {
+                title: "Order Now",
+                payload: `ORDER_ID_${item.id}_${item.name}`,
+              },
+              {
+                title: "View Details",
+                payload: `VIEW_ID_${item.id}_${item.name}`,
+              },
+            ],
+          }));
+
+          return {
+            ok: true,
+            message: `Found ${results.length} catalog item(s). Product cards have been attached automatically — write a short 1-sentence reply introducing them (do NOT call send_cards again).`,
+            data: results,
+            ...(cards.length > 0 ? { action: { type: "cards", cards } } : {}),
+          };
+        },
+      },
+    ],
   },
 };
 

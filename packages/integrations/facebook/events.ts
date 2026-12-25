@@ -4,7 +4,18 @@ import {
   fetchFacebookUserProfile,
   sendFacebookGraphMessage,
   sendFacebookSenderAction,
+  type FacebookQuickReplyButton,
+  type FacebookReceiptTemplate,
+  type FacebookTemplateCard,
+  type FacebookTemplateCardButton,
 } from "./meta";
+
+export type {
+  FacebookQuickReplyButton,
+  FacebookReceiptTemplate,
+  FacebookTemplateCard,
+  FacebookTemplateCardButton,
+};
 
 export interface FacebookMessageAttachment {
   type: string;
@@ -24,6 +35,8 @@ export interface FacebookMessageEvent {
   recipientId: string;
   text: string;
   attachments?: FacebookMessageAttachment[];
+  quickReplyPayload?: string | null;
+  postbackPayload?: string | null;
   timestamp: number;
   raw: Record<string, any>;
 }
@@ -109,6 +122,10 @@ export async function sendFacebookMessage(params: {
   pageId?: string | null;
   recipientId: string;
   text: string;
+  quickReplies?: FacebookQuickReplyButton[];
+  cards?: FacebookTemplateCard[];
+  buttons?: FacebookTemplateCardButton[];
+  receipt?: FacebookReceiptTemplate;
 }): Promise<{ ok: true; messageId?: string } | { ok: false; error: string }> {
   const creds = await resolveFacebookPageCredentials(params.orgId, params.pageId);
   if (!creds.ok) return creds;
@@ -118,6 +135,10 @@ export async function sendFacebookMessage(params: {
     accessToken: creds.accessToken,
     recipientId: params.recipientId,
     text: params.text,
+    quickReplies: params.quickReplies,
+    cards: params.cards,
+    buttons: params.buttons,
+    receipt: params.receipt,
   });
 }
 

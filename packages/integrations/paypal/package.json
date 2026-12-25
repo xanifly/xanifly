@@ -12,9 +12,5 @@
   },
   "peerDependencies": {
     "xanos": "*"
-  },
-  "xanos": {
-    "kind": "integration",
-    "slug": "paypal"
   }
 }

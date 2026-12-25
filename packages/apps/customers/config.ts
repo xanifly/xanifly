@@ -87,6 +87,99 @@ const config: AppConfig = {
         drawer: "customers:overview",
       },
     ],
+    tools: [
+      {
+        name: "customers.create",
+        description:
+          "Create a new customer profile directly in the database (shows Confirm Card first).",
+        scope: "workspace",
+        requiresConfirmation: true,
+        confirmationTitle: "Create Customer",
+        buildConfirmationPreview(args) {
+          const name = String(args.name ?? "").trim();
+          if (!name) return { title: "Create Customer", error: "Customer name is required." };
+          const fields = [{ label: "Name", after: name }];
+          if (args.phone) fields.push({ label: "Phone", after: String(args.phone) });
+          if (args.email) fields.push({ label: "Email", after: String(args.email) });
+          if (args.address) fields.push({ label: "Address", after: String(args.address) });
+          return {
+            title: "Create Customer",
+            recordLabel: name,
+            fields,
+            confirmLabel: "Create Customer",
+          };
+        },
+        parameters: {
+          type: "object",
+          properties: {
+            name: { type: "string", description: "Customer full name." },
+            phone: { type: "string", description: "Phone number." },
+            email: { type: "string", description: "Optional email address." },
+            address: { type: "string", description: "Optional street address." },
+            city: { type: "string", description: "Optional city." },
+          },
+          required: ["name"],
+        },
+        async execute(args, ctx) {
+          const name = String(args.name ?? "").trim();
+          if (!name) return { ok: false, message: "Customer name is required." };
+          const created: any = await CustomerModel.create({
+            data: {
+              organization: ctx.orgId,
+              branch: ctx.branchId,
+              name,
+              phone: String(args.phone ?? "").trim() || null,
+              email: String(args.email ?? "").trim() || null,
+              address: String(args.address ?? "").trim() || null,
+              city: String(args.city ?? "").trim() || null,
+              status: "active",
+              createdBy: ctx.userId ?? null,
+            },
+          });
+          const row = Array.isArray(created) ? created[0] : created;
+          return {
+            ok: true,
+            message: `Customer "${name}" created.`,
+            data: { id: row?.id, name, phone: row?.phone },
+          };
+        },
+      },
+      {
+        name: "customers.due_summary",
+        description:
+          "Get total customer due balance and top customers who owe money.",
+        scope: "workspace",
+        parameters: { type: "object", properties: {} },
+        async execute(_args, ctx) {
+          const [totalDue, countDue, topRows] = await Promise.all([
+            CustomerModel.sum("dueBalance", {
+              organization: ctx.orgId,
+              dueBalance: { gt: 0 },
+            }),
+            CustomerModel.count({
+              organization: ctx.orgId,
+              dueBalance: { gt: 0 },
+            }),
+            CustomerModel.find({
+              where: { organization: ctx.orgId, dueBalance: { gt: 0 } },
+              select: { name: true, phone: true, dueBalance: true },
+              order: { dueBalance: "desc" },
+              limit: { take: 5, skip: 0 },
+            }),
+          ]);
+          const data = {
+            customersWithDue: Number(countDue ?? 0),
+            totalDue: Number(totalDue ?? 0),
+            top: Array.isArray(topRows) ? topRows : [],
+          };
+          return {
+            ok: true,
+            message: `${data.customersWithDue} customer(s) owe a total of ${data.totalDue}.`,
+            data,
+          };
+        },
+      },
+    ],
   },
 };
 

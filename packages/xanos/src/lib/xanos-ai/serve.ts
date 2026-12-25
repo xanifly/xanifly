@@ -228,29 +228,142 @@ export async function runXanosAIChat(
     if (cfg.provider === "gemini") {
       const ai = new GoogleGenAI({ apiKey: cfg.apiKey });
       const functionDeclarations = toGeminiFunctionDeclarations(tools);
-      const response = await ai.models.generateContent({
-        model,
-        contents: formatHistoryPrompt(history, input.message),
-        config: {
-          ...(systemInstruction ? { systemInstruction } : {}),
-          ...(functionDeclarations.length > 0
-            ? { tools: [{ functionDeclarations }] }
-            : {}),
+      const actions: Array<Record<string, any>> = [];
+      const usedTools: string[] = [];
+      let pendingConfirmation: XanosAIResponse["pendingConfirmation"] = null;
+      let full = "";
+
+      const contents: any[] = [
+        {
+          role: "user",
+          parts: [{ text: formatHistoryPrompt(history, input.message) }],
         },
-      });
-      const candParts: any[] =
-        (response as any)?.candidates?.[0]?.content?.parts ?? [];
-      text = candParts
-        .filter((p) => typeof p?.text === "string" && p.text)
-        .map((p) => String(p.text))
-        .join("")
-        .trim();
-      toolCalls = candParts
-        .filter((p) => Boolean(p?.functionCall?.name))
-        .map((p) => ({
-          name: String(p.functionCall.name).replace(/__/g, "."),
-          args: (p.functionCall.args ?? {}) as Record<string, any>,
-        }));
+      ];
+
+      const maxRounds = 6;
+      for (let round = 0; round < maxRounds; round += 1) {
+        const response = await ai.models.generateContent({
+          model,
+          contents,
+          config: {
+            ...(systemInstruction ? { systemInstruction } : {}),
+            ...(functionDeclarations.length > 0
+              ? { tools: [{ functionDeclarations }] }
+              : {}),
+          },
+        });
+        const candParts: any[] =
+          (response as any)?.candidates?.[0]?.content?.parts ?? [];
+        const roundText = candParts
+          .filter((p) => typeof p?.text === "string" && p.text)
+          .map((p) => String(p.text))
+          .join("");
+        if (roundText.trim()) {
+          full += (full ? " " : "") + roundText.trim();
+        }
+        const modelParts = candParts.filter((p) => Boolean(p?.functionCall?.name));
+        if (modelParts.length === 0) break;
+
+        const responseParts: any[] = [];
+        let pausedForConfirm = false;
+
+        for (const p of modelParts) {
+          const rawName = String(p.functionCall.name);
+          const name = rawName.replace(/__/g, ".");
+          const callArgs = (p.functionCall.args ?? {}) as Record<string, any>;
+          const tool = tools.find((t) => t.name === name);
+          if (!tool) {
+            responseParts.push({
+              functionResponse: {
+                name: rawName,
+                response: { ok: false, error: `Tool "${name}" not found.` },
+              },
+            });
+            continue;
+          }
+          if (tool.requiresConfirmation) {
+            let preview = null;
+            if (tool.buildConfirmationPreview) {
+              try {
+                preview = await tool.buildConfirmationPreview(callArgs, input);
+              } catch (err) {
+                responseParts.push({
+                  functionResponse: {
+                    name: rawName,
+                    response: { ok: false, error: formatFriendlyAiError(err) },
+                  },
+                });
+                continue;
+              }
+              if (preview?.error) {
+                responseParts.push({
+                  functionResponse: {
+                    name: rawName,
+                    response: { ok: false, error: preview.error },
+                  },
+                });
+                continue;
+              }
+            }
+            pendingConfirmation = {
+              toolName: tool.name,
+              title: preview?.title || tool.confirmationTitle || `Confirm: ${tool.name}`,
+              description: tool.description,
+              args: callArgs,
+              preview,
+            };
+            pausedForConfirm = true;
+            break;
+          }
+
+          const res = await tool.execute(callArgs, input);
+          usedTools.push(tool.name);
+          if (res.action) actions.push(res.action);
+          responseParts.push({
+            functionResponse: {
+              name: rawName,
+              response: {
+                ok: res.ok,
+                message: res.message,
+                data: res.data ?? null,
+              },
+            },
+          });
+        }
+
+        if (pausedForConfirm || responseParts.length === 0) break;
+
+        // Fast-exit: if this round only executed terminal outbound presentation tools
+        // (cards/quick_replies) and we already have reply text, skip an extra LLM round-trip.
+        const ONLY_TERMINAL_UI_TOOLS = new Set([
+          "send_cards",
+          "send_quick_replies",
+          "send_buttons",
+          "send_receipt",
+          "handoff_to_human",
+        ]);
+        const roundToolNames = modelParts.map((p) =>
+          String(p.functionCall.name).replace(/__/g, "."),
+        );
+        if (
+          full.trim() &&
+          roundToolNames.length > 0 &&
+          roundToolNames.every((n) => ONLY_TERMINAL_UI_TOOLS.has(n))
+        ) {
+          break;
+        }
+
+        contents.push({ role: "model", parts: modelParts });
+        contents.push({ role: "user", parts: responseParts });
+      }
+
+      return {
+        ok: true,
+        reply: full.trim(),
+        actions,
+        usedTools,
+        pendingConfirmation,
+      };
     } else {
       const endpoint =
         cfg.provider === "openrouter"

@@ -35,7 +35,11 @@ import { BranchSwitcher } from "@/partials/user/layout/BranchSwitcher";
 import { WalletModel } from "xanos/db";
 
 const BranchDock = lazy(() => import("@/partials/user/layout/BranchDock"));
-import { AiOrbOverlay } from "@/components/ai/AiOrbOverlay";
+const AiOrbOverlay = lazy(() =>
+  import("@/components/ai/AiOrbOverlay").then((m) => ({
+    default: m.AiOrbOverlay,
+  })),
+);
 
 if (typeof window !== "undefined") {
   // Preload encrypted bridge transport in parallel with React hydration on hard reload.
@@ -416,24 +420,26 @@ export default function UserLayout({
             )}
           </main>
 
-          {showDock && branchWorkspace && aiEnabled && (
-            <AiOrbOverlay
-              open={aiOpen}
-              mode={aiMode}
-              assistantName={aiName || undefined}
-              voiceName={aiVoice}
-              language={aiLanguage}
-              tone={aiTone}
-              onSwitchMode={(next) => setAiMode(next)}
-              onClose={closeAi}
-              orgId={branchWorkspace.org.id}
-              orgOid={branchWorkspace.org.oid}
-              orgName={branchWorkspace.org.name}
-              branchId={branchWorkspace.branch.id}
-              branchBid={branchWorkspace.branch.bid}
-              branchName={branchWorkspace.branch.name}
-              currency={branchWorkspace.org.currency}
-            />
+          {showDock && branchWorkspace && aiEnabled && aiOpen && (
+            <Suspense fallback={null}>
+              <AiOrbOverlay
+                open={aiOpen}
+                mode={aiMode}
+                assistantName={aiName || undefined}
+                voiceName={aiVoice}
+                language={aiLanguage}
+                tone={aiTone}
+                onSwitchMode={(next) => setAiMode(next)}
+                onClose={closeAi}
+                orgId={branchWorkspace.org.id}
+                orgOid={branchWorkspace.org.oid}
+                orgName={branchWorkspace.org.name}
+                branchId={branchWorkspace.branch.id}
+                branchBid={branchWorkspace.branch.bid}
+                branchName={branchWorkspace.branch.name}
+                currency={branchWorkspace.org.currency}
+              />
+            </Suspense>
           )}
         </div>
 

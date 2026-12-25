@@ -165,6 +165,304 @@ const config: AppConfig = {
           };
         },
       },
+      {
+        name: "orders.check_status",
+        description:
+          "Look up a customer's order status and total by order number (e.g. ORD-261225-1234).",
+        scope: "customer",
+        parameters: {
+          type: "object",
+          properties: {
+            orderNumber: {
+              type: "string",
+              description: "Order number (e.g. ORD-...).",
+            },
+          },
+          required: ["orderNumber"],
+        },
+        async execute(args, ctx) {
+          const orderNumber = String(args.orderNumber ?? "").trim();
+          if (!orderNumber) {
+            return { ok: false, message: "Order number is required." };
+          }
+          const order = await OrderModel.findOne({
+            where: { organization: ctx.orgId, orderNumber },
+            select: {
+              orderNumber: true,
+              status: true,
+              paymentStatus: true,
+              paymentMethod: true,
+              grandTotal: true,
+              itemsCount: true,
+            },
+          });
+          if (!order) {
+            return { ok: false, message: `Order "${orderNumber}" not found.` };
+          }
+          return {
+            ok: true,
+            message: `Order ${order.orderNumber} is currently ${order.status}.`,
+            data: order,
+          };
+        },
+      },
+      {
+        name: "orders.my_orders",
+        description:
+          "Look up a customer's recent orders by their phone number or name (use when they ask 'my orders', 'baki order gula', or don't remember their exact ORD- number).",
+        scope: "customer",
+        parameters: {
+          type: "object",
+          properties: {
+            phone: {
+              type: "string",
+              description: "Customer phone number.",
+            },
+            name: {
+              type: "string",
+              description: "Customer name fallback.",
+            },
+          },
+        },
+        async execute(args, ctx) {
+          const phone = String(args.phone ?? "").trim();
+          const name = String(args.name ?? "").trim();
+          if (!phone && !name) {
+            return { ok: false, message: "Customer phone or name is required." };
+          }
+          const orFilters: Array<Record<string, any>> = [];
+          if (phone) orFilters.push({ customerPhone: { contains: phone } });
+          if (name && name.toLowerCase() !== "unknown") {
+            orFilters.push({ customerName: { contains: name, mode: "insensitive" } });
+          }
+          const rows = await OrderModel.find({
+            where: {
+              organization: ctx.orgId,
+              OR: orFilters,
+            },
+            select: {
+              orderNumber: true,
+              customerName: true,
+              customerPhone: true,
+              status: true,
+              paymentMethod: true,
+              paymentStatus: true,
+              grandTotal: true,
+              itemsCount: true,
+              createdAt: true,
+            },
+            order: { id: "desc" },
+            limit: { take: 10, skip: 0 },
+          });
+          const list = Array.isArray(rows) ? rows : [];
+          if (list.length === 0) {
+            return { ok: true, message: "No orders found for this customer.", data: [] };
+          }
+          return {
+            ok: true,
+            message: `Found ${list.length} order(s).`,
+            data: list,
+          };
+        },
+      },
+      {
+        name: "orders.create_order",
+        description:
+          "Create a real PENDING order in the database after the customer has confirmed the item(s), phone number, delivery address, and payment method (e.g. COD). Returns the real orderNumber (ORD-...) to share with the customer.",
+        scope: "customer",
+        parameters: {
+          type: "object",
+          properties: {
+            customerName: {
+              type: "string",
+              description: "Customer name (use their chat name if not given).",
+            },
+            customerPhone: {
+              type: "string",
+              description: "Customer phone number.",
+            },
+            address: {
+              type: "string",
+              description: "Full delivery address.",
+            },
+            productName: {
+              type: "string",
+              description: "Exact product name ordered.",
+            },
+            variantTitle: {
+              type: "string",
+              description: "Selected variant/size (e.g. M, L, XL, Default).",
+            },
+            quantity: {
+              type: "number",
+              description: "Quantity ordered (default 1, must be > 0).",
+            },
+            unitPrice: {
+              type: "number",
+              description: "Unit selling price of the product.",
+            },
+            paymentMethod: {
+              type: "string",
+              description: 'Payment method: "cod", "cash", "mobile_banking", "card", or "bank".',
+            },
+            source: {
+              type: "string",
+              description: 'Channel source (e.g. "facebook", "instagram", "whatsapp", "online").',
+            },
+          },
+          required: ["customerPhone", "address", "productName", "unitPrice"],
+        },
+        async execute(args, ctx) {
+          const customerName = String(args.customerName ?? "Social Customer").trim() || "Social Customer";
+          const customerPhone = String(args.customerPhone ?? "").trim();
+          const address = String(args.address ?? "").trim();
+          const productName = String(args.productName ?? "").trim();
+          const variantTitle = String(args.variantTitle ?? "Default").trim() || "Default";
+          const quantity = Math.max(1, Number(args.quantity ?? 1) || 1);
+          const unitPrice = Math.max(0, Number(args.unitPrice ?? 0) || 0);
+          const rawMethod = String(args.paymentMethod ?? "cod").trim().toLowerCase();
+          const paymentMethod = (
+            ["cod", "cash", "card", "bank", "mobile_banking", "due"].includes(rawMethod)
+              ? rawMethod
+              : "cod"
+          ) as "cod" | "cash" | "card" | "bank" | "mobile_banking" | "due";
+          const source = String(args.source ?? "facebook").trim().toLowerCase() || "facebook";
+
+          if (!customerPhone || !address || !productName) {
+            return {
+              ok: false,
+              message: "customerPhone, address, and productName are required.",
+            };
+          }
+          if (/^(01[3-9]0{7,}|0{6,}|1{6,}|123456)/.test(customerPhone.replace(/\D/g, ""))) {
+            return {
+              ok: false,
+              message: "Invalid/placeholder phone number. Ask the customer for their real phone number before creating the order.",
+            };
+          }
+
+          const lineTotal = Number((unitPrice * quantity).toFixed(2));
+          const datePart = getDhakaDayRange(0).ymd.slice(2).replace(/-/g, "");
+          const randPart = String(Math.floor(1000 + Math.random() * 9000));
+          const orderNumber = `ORD-${datePart}-${randPart}`;
+
+          let branchId = Number(ctx.branchId ?? 0);
+          if (!branchId) {
+            const { BranchModel } = await import("xanos/db");
+            const mainBranch = await BranchModel.findOne({
+              where: { organization: ctx.orgId, status: "active" },
+              order: { isMain: "desc", id: "asc" },
+            });
+            branchId = Number(mainBranch?.id ?? 0);
+          }
+          if (!branchId) {
+            return { ok: false, message: "No active branch found for this organization." };
+          }
+
+          let customerId: number | null = null;
+          let resolvedName = customerName;
+          let resolvedPhone = customerPhone;
+          let resolvedAddress = address;
+          try {
+            const { CustomerModel } = await import("@xanos/customers/db");
+            let existingCustomer: any = await CustomerModel.findOne({
+              where: { organization: ctx.orgId, phone: customerPhone },
+            }).catch(() => null);
+            if (!existingCustomer && customerName !== "Social Customer") {
+              existingCustomer = await CustomerModel.findOne({
+                where: {
+                  organization: ctx.orgId,
+                  name: { contains: customerName, mode: "insensitive" },
+                },
+              }).catch(() => null);
+            }
+            if (existingCustomer?.id) {
+              customerId = Number(existingCustomer.id);
+              resolvedName = String(existingCustomer.name ?? customerName).trim() || customerName;
+              resolvedPhone = String(existingCustomer.phone ?? customerPhone).trim() || customerPhone;
+              if (address && !existingCustomer.address) {
+                await CustomerModel.update({
+                  where: { id: customerId },
+                  data: { address },
+                }).catch(() => {});
+              } else if (!address && existingCustomer.address) {
+                resolvedAddress = String(existingCustomer.address);
+              }
+            } else {
+              const createdCustomer: any = await CustomerModel.create({
+                data: {
+                  organization: ctx.orgId,
+                  branch: branchId,
+                  name: customerName,
+                  phone: customerPhone,
+                  address: address || null,
+                  status: "active",
+                },
+              });
+              const cRow = Array.isArray(createdCustomer)
+                ? createdCustomer[0]
+                : createdCustomer;
+              customerId = Number(cRow?.id ?? 0) || null;
+            }
+          } catch {
+            // customers app may not be installed for this org — safe to continue with order only
+          }
+
+          const created: any = await OrderModel.create({
+            data: {
+              organization: ctx.orgId,
+              branch: branchId,
+              customer: customerId,
+              orderNumber,
+              source,
+              customerName: resolvedName,
+              customerPhone: resolvedPhone,
+              subtotal: lineTotal,
+              shippingFee: 0,
+              grandTotal: lineTotal,
+              paidAmount: 0,
+              dueAmount: lineTotal,
+              paymentStatus: "unpaid",
+              paymentMethod,
+              status: "pending",
+              itemsCount: 1,
+              note: `Delivery Address: ${resolvedAddress}`,
+            },
+          });
+          const orderRow = Array.isArray(created) ? created[0] : created;
+
+          await OrderItemModel.create({
+            data: {
+              organization: ctx.orgId,
+              order: orderRow.id,
+              productName,
+              variantTitle,
+              quantity,
+              unitPrice,
+              lineTotal,
+            },
+          });
+
+          return {
+            ok: true,
+            message: `Order ${orderNumber} created (pending, total ${lineTotal}, ${paymentMethod.toUpperCase()}).`,
+            data: {
+              id: orderRow.id,
+              orderNumber,
+              customerId,
+              status: "pending",
+              customerName: resolvedName,
+              customerPhone: resolvedPhone,
+              address: resolvedAddress,
+              productName,
+              variantTitle,
+              quantity,
+              grandTotal: lineTotal,
+              paymentMethod,
+            },
+          };
+        },
+      },
     ],
   },
 };

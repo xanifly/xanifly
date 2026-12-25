@@ -15,9 +15,5 @@
   },
   "peerDependencies": {
     "xanos": "*"
-  },
-  "xanos": {
-    "kind": "app",
-    "slug": "inventory"
   }
 }

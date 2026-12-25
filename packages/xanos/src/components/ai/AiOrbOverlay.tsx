@@ -1501,7 +1501,7 @@ export function AiOrbOverlay({
                   className="flex w-full max-w-[94%] flex-col gap-2 self-start"
                 >
                   {m.content && (
-                    <div className="group relative rounded-2xl rounded-bl-sm bg-muted/70 px-3.5 py-2.5 text-sm leading-relaxed text-foreground">
+                    <div className="group relative rounded-2xl rounded-bl-sm bg-[#f0f2f5] px-3.5 py-2.5 text-sm leading-relaxed text-foreground dark:bg-muted/70">
                       <RichMessage content={m.content} />
                       <button
                         type="button"
@@ -1548,7 +1548,7 @@ export function AiOrbOverlay({
           )}
 
           {chatBusy && (
-            <div className="flex items-center gap-1 self-start rounded-2xl rounded-bl-sm bg-muted/70 px-3.5 py-3">
+            <div className="flex items-center gap-1 self-start rounded-2xl rounded-bl-sm bg-[#f0f2f5] px-3.5 py-3 dark:bg-muted/70">
               <span className="size-1.5 animate-bounce rounded-full bg-muted-foreground/70 [animation-delay:-0.2s]" />
               <span className="size-1.5 animate-bounce rounded-full bg-muted-foreground/70 [animation-delay:-0.1s]" />
               <span className="size-1.5 animate-bounce rounded-full bg-muted-foreground/70" />

@@ -180,16 +180,6 @@ export default function BranchDock({
       setAiDockMode("chat");
     };
     loadMode();
-    let cancelled = false;
-    void fetch(`/api/ai/config?orgId=${encodeURIComponent(String(orgId))}`)
-      .then((r) => r.json())
-      .then((data: { ok?: boolean; config?: { enabled?: boolean; dockMode?: string } }) => {
-        if (!cancelled && data?.ok && data.config) {
-          setAiEnabled(data.config.enabled !== false);
-          setAiDockMode(data.config.dockMode === "call" ? "call" : "chat");
-        }
-      })
-      .catch(() => {});
     const onChange = (e: Event) => {
       const detail = (
         e as CustomEvent<{
@@ -208,7 +198,6 @@ export default function BranchDock({
     };
     window.addEventListener("xanifly:ai-mode-changed", onChange);
     return () => {
-      cancelled = true;
       window.removeEventListener("xanifly:ai-mode-changed", onChange);
     };
   }, [branchWorkspace.org.id]);

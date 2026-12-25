@@ -16,9 +16,5 @@
   },
   "peerDependencies": {
     "xanos": "*"
-  },
-  "xanos": {
-    "kind": "app",
-    "slug": "purchases"
   }
 }

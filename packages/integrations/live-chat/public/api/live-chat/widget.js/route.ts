@@ -1,5 +1,5 @@
 import { context } from "xanix";
-import { corsHeaders } from "../../events";
+import { corsHeaders } from "../../../../events";
 
 function buildWidgetScript(baseOrigin: string): string {
   return `(function(){

@@ -17,9 +17,5 @@
   },
   "peerDependencies": {
     "xanos": "*"
-  },
-  "xanos": {
-    "kind": "app",
-    "slug": "pos"
   }
 }

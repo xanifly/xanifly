@@ -42,6 +42,8 @@ export function CustomerDrawer({
   currency,
   branches,
   customer,
+  initialName,
+  initialPhone,
   readOnly = false,
   onOpenChange,
   onSaved,
@@ -53,6 +55,8 @@ export function CustomerDrawer({
   currency: string;
   branches: readonly BranchOption[];
   customer: CustomerRow | null;
+  initialName?: string;
+  initialPhone?: string;
   readOnly?: boolean;
   onOpenChange: (open: boolean) => void;
   onSaved: (saved: CustomerRow, isNew: boolean) => void;
@@ -98,8 +102,8 @@ export function CustomerDrawer({
       setTagsText(customer.tags.join(", "));
       setNote(customer.note ?? "");
     } else {
-      setName("");
-      setPhone("");
+      setName(initialName?.trim() ?? "");
+      setPhone(initialPhone?.trim() ?? "");
       setEmail("");
       setCode(generateCustomerCode());
       setCustomerType("retail");
@@ -113,7 +117,7 @@ export function CustomerDrawer({
       setTagsText("");
       setNote("");
     }
-  }, [open, customer, defaultBranchId]);
+  }, [open, customer, defaultBranchId, initialName, initialPhone]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

@@ -44,6 +44,83 @@ const config: AppConfig = {
     actions: [
       { name: "create_coupon", description: "Open the Promo Coupon creation drawer.", drawer: "promotions:coupon" },
     ],
+    tools: [
+      {
+        name: "promotions.check_coupon",
+        description:
+          "Validate a discount/promo coupon code and calculate eligibility (status, date window, usage limit, minimum order amount).",
+        scope: "both",
+        parameters: {
+          type: "object",
+          properties: {
+            code: { type: "string", description: "Coupon code (case-insensitive)." },
+            orderAmount: {
+              type: "number",
+              description: "Optional order subtotal to check minOrderAmount and calculate exact discount.",
+            },
+          },
+          required: ["code"],
+        },
+        async execute(args, ctx) {
+          const code = String(args.code ?? "").trim().toUpperCase();
+          if (!code) return { ok: false, message: "Coupon code is required." };
+          const coupon: any = await CouponModel.findOne({
+            where: {
+              organization: ctx.orgId,
+              code: { contains: code, mode: "insensitive" },
+            },
+          });
+          if (!coupon) {
+            return { ok: false, message: `Coupon "${code}" not found.` };
+          }
+          const now = Date.now();
+          if (coupon.status !== "active") {
+            return { ok: false, message: `Coupon "${coupon.code}" is inactive.` };
+          }
+          if (coupon.startsAt && new Date(coupon.startsAt).getTime() > now) {
+            return { ok: false, message: `Coupon "${coupon.code}" is not active yet.` };
+          }
+          if (coupon.expiresAt && new Date(coupon.expiresAt).getTime() < now) {
+            return { ok: false, message: `Coupon "${coupon.code}" has expired.` };
+          }
+          if (
+            coupon.usageLimit !== null &&
+            coupon.usageLimit !== undefined &&
+            Number(coupon.usedCount ?? 0) >= Number(coupon.usageLimit)
+          ) {
+            return { ok: false, message: `Coupon "${coupon.code}" usage limit has been reached.` };
+          }
+          const minOrder = Number(coupon.minOrderAmount ?? 0);
+          const orderAmt = Number(args.orderAmount ?? 0);
+          if (orderAmt > 0 && orderAmt < minOrder) {
+            return {
+              ok: false,
+              message: `Minimum order amount for "${coupon.code}" is ${minOrder}.`,
+              data: { code: coupon.code, minOrderAmount: minOrder },
+            };
+          }
+          const val = Number(coupon.value ?? 0);
+          const discount =
+            orderAmt > 0
+              ? coupon.type === "percent"
+                ? Number(((orderAmt * val) / 100).toFixed(2))
+                : Math.min(val, orderAmt)
+              : null;
+          return {
+            ok: true,
+            message: `Coupon "${coupon.code}" is valid (${coupon.type === "percent" ? `${val}% off` : `${val} off`}${discount !== null ? `, discount ${discount}` : ""}).`,
+            data: {
+              code: coupon.code,
+              title: coupon.title,
+              type: coupon.type,
+              value: val,
+              minOrderAmount: minOrder,
+              discount,
+            },
+          };
+        },
+      },
+    ],
   },
 };
 

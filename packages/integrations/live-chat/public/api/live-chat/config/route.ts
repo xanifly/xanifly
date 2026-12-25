@@ -1,6 +1,6 @@
 import { context } from "xanix";
 import { OrganizationIntegrationModel } from "xanos";
-import { corsHeaders } from "../../events";
+import { corsHeaders } from "../../../../events";
 
 export async function OPTIONS() {
   return new Response(null, { status: 204, headers: corsHeaders() });

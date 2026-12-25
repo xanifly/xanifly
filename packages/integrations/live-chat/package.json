@@ -11,10 +11,5 @@
   },
   "peerDependencies": {
     "xanos": "*"
-  },
-  "xanos": {
-    "kind": "integration",
-    "slug": "live-chat",
-    "publicBasePath": "/api/live-chat"
   }
 }

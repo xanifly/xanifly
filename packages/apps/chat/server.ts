@@ -1,28 +1,37 @@
 import {
   Facebook,
   getFacebookUserProfile,
+  sendFacebookMessage,
+  sendFacebookTyping,
   type FacebookMessageAttachment,
   type FacebookMessageEvent,
 } from "@xanos/facebook/events";
 import {
   Instagram,
   getInstagramUserProfile,
+  sendInstagramMessage,
+  sendInstagramTyping,
   type InstagramMessageEvent,
 } from "@xanos/instagram/events";
 import {
   WhatsApp,
+  sendWhatsAppMessage,
   type WhatsAppMessageEvent,
 } from "@xanos/whatsapp/events";
 import {
   Telegram,
+  sendTelegramMessage,
+  sendTelegramTyping,
   type TelegramMessageEvent,
 } from "@xanos/telegram/events";
 import {
   LiveChat,
+  pushLiveChatReply,
   type LiveChatMessageEvent,
 } from "@xanos/live-chat/events";
-import { BranchModel } from "xanos/db";
+import { BranchModel, OrganizationModel } from "xanos/db";
 import { SocketServer } from "xanos/server";
+import { runCustomerAI } from "xanos/customer-ai";
 import { ChatConversationModel, ChatMessageModel } from "./db";
 
 let registered = false;
@@ -42,6 +51,7 @@ type SocialIncomingPayload = {
   timestamp: number;
   fallbackName: string;
   fallbackSourceLabel: string;
+  actionPayload?: string | null;
   lookupProfile: () => Promise<{ name: string | null; avatarUrl: string | null }>;
 };
 
@@ -327,6 +337,275 @@ async function handleSocialMessage(msg: SocialIncomingPayload) {
     "chat:message_new",
     { conversationId },
   );
+
+  // Run Customer Support AI Auto-Reply when enabled for this conversation and text is present
+  const cleanText = String(text ?? "").trim();
+  if (cleanText || msg.actionPayload) {
+    const aiText = msg.actionPayload
+      ? `${cleanText || "Selected"} [selected: ${msg.actionPayload}]`
+      : cleanText;
+    void maybeRunChatAutoReply({
+      provider,
+      orgId,
+      branchId,
+      sourceId,
+      senderId,
+      conversationId,
+      text: aiText,
+    });
+  }
+}
+
+async function maybeRunChatAutoReply(args: {
+  provider: SocialIncomingPayload["provider"];
+  orgId: number;
+  branchId: number | null;
+  sourceId: string;
+  senderId: string;
+  conversationId: number;
+  text: string;
+}) {
+  try {
+    const conv: any = await ChatConversationModel.findById(args.conversationId);
+    if (!conv) return;
+
+    const aiPausedUntil = conv.aiPausedUntil
+      ? new Date(conv.aiPausedUntil).getTime()
+      : 0;
+    const isPaused = aiPausedUntil > Date.now();
+    if (!conv.aiEnabled || isPaused) return;
+
+    // Show typing indicator on supported channels while AI prepares reply
+    if (args.provider === "facebook") {
+      void sendFacebookTyping({
+        orgId: args.orgId,
+        pageId: args.sourceId,
+        recipientId: args.senderId,
+        action: "typing_on",
+      }).catch(() => {});
+    } else if (args.provider === "instagram") {
+      void sendInstagramTyping({
+        orgId: args.orgId,
+        igAccountId: args.sourceId,
+        recipientId: args.senderId,
+        action: "typing_on",
+      }).catch(() => {});
+    } else if (args.provider === "telegram") {
+      void sendTelegramTyping({
+        orgId: args.orgId,
+        botId: args.sourceId,
+        chatId: args.senderId,
+      }).catch(() => {});
+    }
+
+    const [orgRows, historyRows] = await Promise.all([
+      OrganizationModel.find({
+        where: { id: args.orgId },
+        select: { name: true, currency: true },
+        limit: { take: 1, skip: 0 },
+      }).catch(() => []),
+      ChatMessageModel.find({
+        where: { organization: args.orgId, conversation: args.conversationId },
+        select: { direction: true, body: true },
+        order: { id: "desc" },
+        limit: { take: 8, skip: 0 },
+      }).catch(() => []),
+    ]);
+    const org = Array.isArray(orgRows) ? orgRows[0] : null;
+    const orgName = String(org?.name ?? "Shop");
+    const currency = String(org?.currency ?? "BDT");
+    const history = (Array.isArray(historyRows) ? historyRows : [])
+      .reverse()
+      .filter((r: any) => typeof r.body === "string" && r.body.trim())
+      .map((r: any) => ({
+        role:
+          r.direction === "outbound"
+            ? ("assistant" as const)
+            : ("user" as const),
+        content: String(r.body).trim(),
+      }));
+
+    const t0 = Date.now();
+    const aiRes = await runCustomerAI({
+      room: `conv:${args.conversationId}`,
+      orgId: args.orgId,
+      orgName,
+      branchId: args.branchId,
+      currency,
+      message: args.text,
+      history,
+      customerName: conv.contactName ? String(conv.contactName) : null,
+      customerPhone: conv.contactPhone ? String(conv.contactPhone) : null,
+      channel: conv.channel ? String(conv.channel) : null,
+    });
+    const tAi = Date.now() - t0;
+    console.info(
+      `[chat:${args.provider}] AI replied in ${tAi}ms tools=${(aiRes.usedTools ?? []).join(",") || "none"} conv=${args.conversationId}`,
+    );
+
+    const handoffRequested = (aiRes.actions ?? []).some(
+      (a: any) => a?.type === "handoff",
+    );
+    if (handoffRequested) {
+      await ChatConversationModel.update({
+        where: { id: args.conversationId },
+        data: { aiEnabled: false, aiPausedUntil: null },
+      });
+    }
+
+    // Persist customer phone onto the conversation so future orders reuse real info
+    const phoneMatch = args.text.match(/(?:\+?88)?(01[3-9]\d{8})\b/);
+    if (phoneMatch?.[1] && !conv.contactPhone) {
+      await ChatConversationModel.update({
+        where: { id: args.conversationId },
+        data: { contactPhone: phoneMatch[1] },
+      }).catch(() => {});
+    }
+
+    const reply = String(aiRes.reply ?? "").trim();
+    const quickReplyAction = (aiRes.actions ?? []).find(
+      (a: any) => a?.type === "quick_replies" && Array.isArray(a.buttons),
+    );
+    const cardsAction = (aiRes.actions ?? []).find(
+      (a: any) => a?.type === "cards" && Array.isArray(a.cards),
+    );
+    const buttonsAction = (aiRes.actions ?? []).find(
+      (a: any) => a?.type === "buttons" && Array.isArray(a.buttons),
+    );
+    const receiptAction = (aiRes.actions ?? []).find(
+      (a: any) => a?.type === "receipt" && a.receipt,
+    );
+    const quickReplies = quickReplyAction?.buttons ?? undefined;
+    const cards = cardsAction?.cards ?? undefined;
+    const buttons = buttonsAction?.buttons ?? undefined;
+    const receipt = receiptAction?.receipt ?? undefined;
+    const outText =
+      reply ||
+      String(buttonsAction?.text ?? quickReplyAction?.text ?? "").trim();
+
+    if (!aiRes.ok || (!outText && !cards && !receipt)) return;
+
+    await ChatMessageModel.create({
+      data: {
+        organization: args.orgId,
+        conversation: args.conversationId,
+        direction: "outbound",
+        senderType: "ai",
+        senderName: "AI Assistant",
+        type: "text",
+        body:
+          outText ||
+          (receipt
+            ? `Receipt ${receipt.orderNumber}`
+            : cards
+              ? `${cards.length} item(s)`
+              : ""),
+        ...(quickReplies || cards || buttons || receipt
+          ? {
+              metaJson: JSON.stringify({
+                ...(quickReplies ? { quickReplies } : {}),
+                ...(cards ? { cards } : {}),
+                ...(buttons ? { buttons } : {}),
+                ...(receipt ? { receipt } : {}),
+              }),
+            }
+          : {}),
+      },
+    });
+    await ChatConversationModel.update({
+      where: { id: args.conversationId },
+      data: {
+        lastMessagePreview: (outText || (receipt ? `Receipt ${receipt.orderNumber}` : "Sent options")).slice(0, 240),
+        lastMessageAt: new Date(),
+      },
+    });
+
+    SocketServer.emitToOrg(args.orgId, "chat:inbox", "chat:conversation_updated", {
+      conversationId: args.conversationId,
+    });
+    SocketServer.emitToOrg(
+      args.orgId,
+      `chat:conv:${args.conversationId}`,
+      "chat:message_new",
+      { conversationId: args.conversationId },
+    );
+
+    if (args.provider === "facebook") {
+      // Send structured templates first (receipt / cards), then text + buttons/quickReplies
+      if (receipt) {
+        const rRes = await sendFacebookMessage({
+          orgId: args.orgId,
+          pageId: args.sourceId,
+          recipientId: args.senderId,
+          text: "",
+          receipt,
+        });
+        if (!rRes.ok) console.warn(`[chat:facebook] receipt send failed:`, rRes.error);
+      }
+      if (cards && cards.length > 0) {
+        const cRes = await sendFacebookMessage({
+          orgId: args.orgId,
+          pageId: args.sourceId,
+          recipientId: args.senderId,
+          text: "",
+          cards,
+        });
+        if (!cRes.ok) console.warn(`[chat:facebook] cards send failed:`, cRes.error);
+      }
+      if (outText) {
+        const tRes = await sendFacebookMessage({
+          orgId: args.orgId,
+          pageId: args.sourceId,
+          recipientId: args.senderId,
+          text: outText,
+          buttons,
+          quickReplies,
+        });
+        if (!tRes.ok) console.warn(`[chat:facebook] text send failed:`, tRes.error);
+      }
+    } else if (args.provider === "instagram") {
+      if (outText) {
+        await sendInstagramMessage({
+          orgId: args.orgId,
+          igAccountId: args.sourceId,
+          recipientId: args.senderId,
+          text: outText,
+        });
+      }
+    } else if (args.provider === "whatsapp") {
+      if (outText) {
+        await sendWhatsAppMessage({
+          orgId: args.orgId,
+          phoneNumberId: args.sourceId,
+          to: args.senderId,
+          text: outText,
+        });
+      }
+    } else if (args.provider === "telegram") {
+      if (outText) {
+        await sendTelegramMessage({
+          orgId: args.orgId,
+          botId: args.sourceId,
+          chatId: args.senderId,
+          text: outText,
+        });
+      }
+    } else if (args.provider === "live_chat") {
+      if (outText) {
+        pushLiveChatReply({
+          widgetId: args.sourceId,
+          visitorId: args.senderId,
+          text: outText,
+          senderName: "AI Assistant",
+        });
+      }
+    }
+  } catch (err) {
+    console.warn(
+      `[chat:${args.provider}] AI auto-reply failed conv=${args.conversationId}:`,
+      err instanceof Error ? err.message : err,
+    );
+  }
 }
 
 async function handleFacebookMessage(msg: FacebookMessageEvent) {
@@ -339,7 +618,8 @@ async function handleFacebookMessage(msg: FacebookMessageEvent) {
     sourceLabel: msg.pageName ?? null,
     sourceAvatar: msg.pageLogo ?? null,
     senderId: msg.senderId,
-    text: msg.text,
+    text: msg.text || msg.postbackPayload || msg.quickReplyPayload || "",
+    actionPayload: msg.postbackPayload || msg.quickReplyPayload || null,
     attachments: Array.isArray(msg.attachments) ? msg.attachments : [],
     timestamp: msg.timestamp,
     fallbackName: `FB User ${msg.senderId.slice(-6)}`,

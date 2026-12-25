@@ -1,6 +1,6 @@
 import { context } from "xanix";
 import { OrganizationIntegrationModel, extractRelationId } from "xanos";
-import { LiveChat, corsHeaders, getLiveChatReplies } from "../../events";
+import { LiveChat, corsHeaders, getLiveChatReplies } from "../../../../events";
 
 export async function OPTIONS() {
   return new Response(null, { status: 204, headers: corsHeaders() });

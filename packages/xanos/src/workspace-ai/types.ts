@@ -73,6 +73,24 @@ export type AiToolAction =
   | {
       type: "end_call";
       reason?: string;
+    }
+  | {
+      type: "cards";
+      cards: Array<Record<string, any>>;
+    }
+  | {
+      type: "quick_replies";
+      text: string;
+      buttons: Array<{ title: string; payload: string }>;
+    }
+  | {
+      type: "buttons";
+      text: string;
+      buttons: Array<{ title: string; payload?: string; url?: string }>;
+    }
+  | {
+      type: "receipt";
+      receipt: Record<string, any>;
     };
 
 export interface AiToolResult {

@@ -43,6 +43,12 @@ export interface XanosAIMemory {
   category?: string;
 }
 
+export interface XanosAIMediaAttachment {
+  type: "image" | "audio";
+  url: string;
+  mimeType?: string;
+}
+
 export interface XanosAIToolResult {
   ok: boolean;
   message: string;

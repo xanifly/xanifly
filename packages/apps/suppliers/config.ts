@@ -65,6 +65,47 @@ const config: AppConfig = {
       { name: "edit_supplier", description: "Open edit supplier drawer.", drawer: "suppliers:edit" },
       { name: "adjust_supplier_payable", description: "Open supplier payable / payment drawer.", drawer: "suppliers:payable" },
     ],
+    system: [
+      {
+        title: "Supplier Payables",
+        scope: "workspace",
+        prompt: `
+- Prefer \`suppliers.due_summary\` for total supplier payable balances and top vendors owed.
+        `.trim(),
+      },
+    ],
+    tools: [
+      {
+        name: "suppliers.due_summary",
+        description:
+          "Get total supplier payable balance, active supplier count, and top suppliers with outstanding dues.",
+        scope: "workspace",
+        parameters: { type: "object", properties: {} },
+        async execute(_args, ctx) {
+          const orgWhere = { organization: ctx.orgId };
+          const [totalSuppliers, totalPayable, topOwed] = await Promise.all([
+            SupplierModel.count({ ...orgWhere, status: "active" }),
+            SupplierModel.sum("payableBalance", { ...orgWhere, status: "active" }),
+            SupplierModel.find({
+              where: { ...orgWhere, status: "active", payableBalance: { gt: 0 } },
+              select: { name: true, phone: true, payableBalance: true },
+              order: { payableBalance: "desc" },
+              limit: { take: 5, skip: 0 },
+            }),
+          ]);
+          const data = {
+            activeSuppliers: Number(totalSuppliers ?? 0),
+            totalPayable: Number(totalPayable ?? 0),
+            topOwed: Array.isArray(topOwed) ? topOwed : [],
+          };
+          return {
+            ok: true,
+            message: `Active suppliers: ${data.activeSuppliers}, Total payable: ${data.totalPayable}.`,
+            data,
+          };
+        },
+      },
+    ],
   },
 };
 

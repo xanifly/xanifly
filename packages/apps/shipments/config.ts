@@ -49,6 +49,24 @@ const config: AppConfig = {
       { name: "create_shipment", description: "Open the New Shipment dispatch drawer.", drawer: "shipments:create" },
       { name: "view_shipment", description: "Open the Shipment tracking drawer.", drawer: "shipments:view" },
     ],
+    system: [
+      {
+        title: "Parcel Tracking",
+        scope: "customer",
+        prompt: `
+- When a customer asks to track a parcel, shipment, or delivery, call \`shipments.track_order\` with their \`ORD-\` number, \`SHP-\` number, or tracking code.
+- Report the exact status, courier name, and COD amount returned by the tool. If nothing is found, ask politely for the correct order or tracking number.
+        `.trim(),
+      },
+      {
+        title: "Shipment Operations",
+        scope: "workspace",
+        prompt: `
+- Only call \`cancel_shipment\` when the user explicitly mentions "shipment" or "courier" (never when they only say "order").
+- Use \`create_shipment\` to create a shipment linked to an order (auto-fills recipient, phone, and COD) — do not open the drawer unless explicitly asked.
+        `.trim(),
+      },
+    ],
     tools: [
       {
         name: "shipments.track_order",

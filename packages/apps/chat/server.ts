@@ -338,13 +338,47 @@ async function handleSocialMessage(msg: SocialIncomingPayload) {
     { conversationId },
   );
 
-  // Run Customer Support AI Auto-Reply when enabled for this conversation and text is present
+  // Run Customer Support AI Auto-Reply when enabled for text, action, image, or voice messages
   const cleanText = String(text ?? "").trim();
-  if (cleanText || msg.actionPayload) {
-    const aiText = msg.actionPayload
+  const aiMedia = attachments
+    .filter((att) => Boolean(att?.url) && !att.stickerId)
+    .map((att) => {
+      const url = String(att.url);
+      const isAudio =
+        att.type === "audio" ||
+        /audioclip/i.test(url) ||
+        /\.(mp3|wav|ogg|m4a|aac|opus)(\?|$)/i.test(url);
+      const isImage =
+        att.type === "image" ||
+        /\.(png|jpe?g|webp|gif)(\?|$)/i.test(url);
+      if (isAudio) return { type: "audio" as const, url };
+      if (isImage) return { type: "image" as const, url };
+      return null;
+    })
+    .filter((m): m is { type: "image" | "audio"; url: string } => m !== null);
+
+  if (cleanText || msg.actionPayload || aiMedia.length > 0) {
+    const imgUrls = aiMedia
+      .filter((m) => m.type === "image")
+      .map((m) => `[imageUrl: ${m.url}]`)
+      .join(" ");
+    const baseText = msg.actionPayload
       ? `${cleanText || "Selected"} [selected: ${msg.actionPayload}]`
       : cleanText;
-    void maybeRunChatAutoReply({
+    const hasAudioOnly =
+      !baseText &&
+      aiMedia.some((m) => m.type === "audio") &&
+      !aiMedia.some((m) => m.type === "image");
+    const aiText = [
+      baseText ||
+        (hasAudioOnly
+          ? "[Voice message — listen to the attached audio and reply directly to what was asked. Do NOT confuse it with older photos in chat history unless the speaker mentions a photo.]"
+          : ""),
+      imgUrls,
+    ]
+      .filter(Boolean)
+      .join(" ");
+    enqueueChatAutoReply({
       provider,
       orgId,
       branchId,
@@ -352,8 +386,107 @@ async function handleSocialMessage(msg: SocialIncomingPayload) {
       senderId,
       conversationId,
       text: aiText,
+      attachments: aiMedia,
+      immediate: Boolean(msg.actionPayload),
     });
   }
+}
+
+const AI_DEBOUNCE_MS = 2_500;
+type PendingAiBatch = {
+  timer: ReturnType<typeof setTimeout>;
+  provider: SocialIncomingPayload["provider"];
+  orgId: number;
+  branchId: number | null;
+  sourceId: string;
+  senderId: string;
+  conversationId: number;
+  texts: string[];
+  attachments: Array<{ type: "image" | "audio"; url: string }>;
+};
+
+const gDebounce = globalThis as typeof globalThis & {
+  __XANOS_CHAT_AI_DEBOUNCE__?: Map<number, PendingAiBatch>;
+  __XANOS_CHAT_AI_SEQ__?: Map<number, number>;
+};
+
+function getSeqStore(): Map<number, number> {
+  if (!gDebounce.__XANOS_CHAT_AI_SEQ__) {
+    gDebounce.__XANOS_CHAT_AI_SEQ__ = new Map();
+  }
+  return gDebounce.__XANOS_CHAT_AI_SEQ__;
+}
+
+function getDebounceStore(): Map<number, PendingAiBatch> {
+  if (!gDebounce.__XANOS_CHAT_AI_DEBOUNCE__) {
+    gDebounce.__XANOS_CHAT_AI_DEBOUNCE__ = new Map();
+  }
+  return gDebounce.__XANOS_CHAT_AI_DEBOUNCE__;
+}
+
+function enqueueChatAutoReply(args: {
+  provider: SocialIncomingPayload["provider"];
+  orgId: number;
+  branchId: number | null;
+  sourceId: string;
+  senderId: string;
+  conversationId: number;
+  text: string;
+  attachments?: Array<{ type: "image" | "audio"; url: string }>;
+  immediate?: boolean;
+}) {
+  const store = getDebounceStore();
+  const existing = store.get(args.conversationId);
+  if (existing) {
+    clearTimeout(existing.timer);
+  }
+
+  const texts = existing ? [...existing.texts] : [];
+  if (args.text.trim()) {
+    texts.push(args.text.trim());
+  }
+  const attachments = existing ? [...existing.attachments] : [];
+  if (Array.isArray(args.attachments) && args.attachments.length > 0) {
+    for (const att of args.attachments) {
+      if (attachments.length < 3) attachments.push(att);
+    }
+  }
+
+  const flush = () => {
+    store.delete(args.conversationId);
+    const seqStore = getSeqStore();
+    const mySeq = (seqStore.get(args.conversationId) ?? 0) + 1;
+    seqStore.set(args.conversationId, mySeq);
+    void maybeRunChatAutoReply({
+      provider: args.provider,
+      orgId: args.orgId,
+      branchId: args.branchId,
+      sourceId: args.sourceId,
+      senderId: args.senderId,
+      conversationId: args.conversationId,
+      text: texts.join("\n"),
+      attachments,
+      seq: mySeq,
+    });
+  };
+
+  if (args.immediate) {
+    flush();
+    return;
+  }
+
+  const timer = setTimeout(flush, AI_DEBOUNCE_MS);
+  store.set(args.conversationId, {
+    timer,
+    provider: args.provider,
+    orgId: args.orgId,
+    branchId: args.branchId,
+    sourceId: args.sourceId,
+    senderId: args.senderId,
+    conversationId: args.conversationId,
+    texts,
+    attachments,
+  });
 }
 
 async function maybeRunChatAutoReply(args: {
@@ -364,6 +497,8 @@ async function maybeRunChatAutoReply(args: {
   senderId: string;
   conversationId: number;
   text: string;
+  attachments?: Array<{ type: "image" | "audio"; url: string }>;
+  seq?: number;
 }) {
   try {
     const conv: any = await ChatConversationModel.findById(args.conversationId);
@@ -406,7 +541,7 @@ async function maybeRunChatAutoReply(args: {
       }).catch(() => []),
       ChatMessageModel.find({
         where: { organization: args.orgId, conversation: args.conversationId },
-        select: { direction: true, body: true },
+        select: { direction: true, type: true, body: true, attachmentUrl: true },
         order: { id: "desc" },
         limit: { take: 8, skip: 0 },
       }).catch(() => []),
@@ -414,16 +549,56 @@ async function maybeRunChatAutoReply(args: {
     const org = Array.isArray(orgRows) ? orgRows[0] : null;
     const orgName = String(org?.name ?? "Shop");
     const currency = String(org?.currency ?? "BDT");
-    const history = (Array.isArray(historyRows) ? historyRows : [])
-      .reverse()
-      .filter((r: any) => typeof r.body === "string" && r.body.trim())
-      .map((r: any) => ({
-        role:
-          r.direction === "outbound"
-            ? ("assistant" as const)
-            : ("user" as const),
-        content: String(r.body).trim(),
-      }));
+    const rawHistory = (Array.isArray(historyRows) ? historyRows : []).reverse();
+    const history = rawHistory
+      .map((r: any) => {
+        const txt = typeof r.body === "string" ? r.body.trim() : "";
+        const att =
+          typeof r.attachmentUrl === "string" && r.attachmentUrl.trim()
+            ? r.attachmentUrl.trim()
+            : "";
+        if (!txt && !att) return null;
+        const content =
+          txt ||
+          (r.type === "image" && att
+            ? `[Sent photo: ${att}]`
+            : `[Sent ${r.type || "attachment"}]`);
+        return {
+          role:
+            r.direction === "outbound"
+              ? ("assistant" as const)
+              : ("user" as const),
+          content,
+        };
+      })
+      .filter(
+        (m): m is { role: "assistant" | "user"; content: string } => m !== null,
+      );
+
+    // If current turn has no image attachment, attach the latest recent customer image when available
+    // so follow-ups like "valo kore dekho" or "atar price koto" can visually match it directly.
+    let effectiveAttachments = args.attachments ?? [];
+    if (
+      effectiveAttachments.length === 0 &&
+      /(ata|eta|ota|pic|photo|image|chobi|ছবি|এটা|ওটা|ভালো করে|valo kore|dekho|price|dam)/i.test(
+        args.text,
+      )
+    ) {
+      const latestImg = [...rawHistory]
+        .reverse()
+        .find(
+          (r: any) =>
+            r.direction === "inbound" &&
+            r.type === "image" &&
+            typeof r.attachmentUrl === "string" &&
+            /^https?:\/\//i.test(r.attachmentUrl),
+        );
+      if (latestImg?.attachmentUrl) {
+        effectiveAttachments = [
+          { type: "image" as const, url: String(latestImg.attachmentUrl) },
+        ];
+      }
+    }
 
     const t0 = Date.now();
     const aiRes = await runCustomerAI({
@@ -433,12 +608,23 @@ async function maybeRunChatAutoReply(args: {
       branchId: args.branchId,
       currency,
       message: args.text,
+      attachments: effectiveAttachments,
       history,
       customerName: conv.contactName ? String(conv.contactName) : null,
       customerPhone: conv.contactPhone ? String(conv.contactPhone) : null,
       channel: conv.channel ? String(conv.channel) : null,
     });
     const tAi = Date.now() - t0;
+    // Drop stale reply if a newer customer turn already started for this conversation
+    if (
+      args.seq !== undefined &&
+      (getSeqStore().get(args.conversationId) ?? 0) !== args.seq
+    ) {
+      console.info(
+        `[chat:${args.provider}] dropped stale AI reply conv=${args.conversationId} seq=${args.seq}`,
+      );
+      return;
+    }
     console.info(
       `[chat:${args.provider}] AI replied in ${tAi}ms tools=${(aiRes.usedTools ?? []).join(",") || "none"} conv=${args.conversationId}`,
     );
@@ -476,7 +662,8 @@ async function maybeRunChatAutoReply(args: {
       (a: any) => a?.type === "receipt" && a.receipt,
     );
     const quickReplies = quickReplyAction?.buttons ?? undefined;
-    const cards = cardsAction?.cards ?? undefined;
+    const isOrderSelection = /\[selected:\s*ORDER_ID_/i.test(args.text);
+    const cards = isOrderSelection ? undefined : cardsAction?.cards ?? undefined;
     const buttons = buttonsAction?.buttons ?? undefined;
     const receipt = receiptAction?.receipt ?? undefined;
     const outText =

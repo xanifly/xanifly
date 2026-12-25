@@ -34,6 +34,7 @@ class ProductSchema extends Model {
       .mime(["image/jpeg", "image/png", "image/webp"])
       .nullable()
       .transform(toPublicUploadUrl),
+    imageDescription: XQL.string(500).nullable(),
     status: XQL.status(["active", "draft", "archived"] as const)
       .default("active")
       .index(),

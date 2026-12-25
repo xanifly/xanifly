@@ -5,6 +5,7 @@ export type {
   XanosAIConfirmPreviewField,
   XanosAIConfirmPreviewItem,
   XanosAIHistoryMessage,
+  XanosAIMediaAttachment,
   XanosAIMemory,
   XanosAIProvider,
   XanosAIRealtimeController,

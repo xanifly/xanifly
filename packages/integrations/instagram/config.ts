@@ -1,4 +1,9 @@
 import type { IntegrationConfig } from "xanos";
+import {
+  buttonsTool,
+  cardsTool,
+  quickRepliesTool,
+} from "xanos/rich-ui-tools";
 
 const config: IntegrationConfig = {
   type: "integration",
@@ -17,6 +22,19 @@ const config: IntegrationConfig = {
   ],
   onGetStarted({ org, branch }) {
     window.location.href = `/api/integrations/instagram/connect?org=${encodeURIComponent(org.oid)}&branch=${encodeURIComponent(branch.bid)}`;
+  },
+  ai: {
+    system: [
+      {
+        title: "Instagram DM Formatting",
+        scope: "customer",
+        prompt: `
+- Keep replies concise and mobile-friendly for Instagram DMs.
+- Use \`send_quick_replies\` for short choices (sizes, colors, yes/no) and \`send_cards\` when presenting items. Include your short reply text in the same turn.
+        `.trim(),
+      },
+    ],
+    tools: [quickRepliesTool, cardsTool, buttonsTool],
   },
 };
 

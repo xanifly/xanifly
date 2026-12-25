@@ -87,6 +87,16 @@ const config: AppConfig = {
         drawer: "customers:overview",
       },
     ],
+    system: [
+      {
+        title: "Customer Records & Dues",
+        scope: "workspace",
+        prompt: `
+- Use \`customers.due_summary\` for customer due/balance questions instead of guessing totals.
+- Use \`customers.create\` (shows Confirm Card first) when adding a new customer, and avoid creating duplicates with an existing phone number.
+        `.trim(),
+      },
+    ],
     tools: [
       {
         name: "customers.create",

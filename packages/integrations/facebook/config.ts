@@ -1,4 +1,10 @@
 import type { IntegrationConfig } from "xanos";
+import {
+  buttonsTool,
+  cardsTool,
+  quickRepliesTool,
+  receiptTool,
+} from "xanos/rich-ui-tools";
 
 const config: IntegrationConfig = {
   type: "integration",
@@ -18,6 +24,20 @@ const config: IntegrationConfig = {
   ],
   onGetStarted({ org, branch }) {
     window.location.href = `/api/integrations/facebook/connect?org=${encodeURIComponent(org.oid)}&branch=${encodeURIComponent(branch.bid)}`;
+  },
+  ai: {
+    system: [
+      {
+        title: "Messenger Rich UI",
+        scope: "customer",
+        prompt: `
+- Use \`send_quick_replies\` whenever offering short tappable choices (sizes, colors, payment methods, yes/no). Keep button titles short (<=20 chars).
+- Use \`send_cards\` for rich carousel items and \`send_buttons\` for persistent action menus (e.g. \`Track Order\`, \`Talk to Agent\`).
+- Always include your short reply text in the same turn as \`send_cards\` / \`send_quick_replies\` / \`send_buttons\`.
+        `.trim(),
+      },
+    ],
+    tools: [quickRepliesTool, cardsTool, buttonsTool, receiptTool],
   },
 };
 

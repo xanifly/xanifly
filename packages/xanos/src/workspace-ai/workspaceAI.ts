@@ -10,7 +10,11 @@ import {
 } from "xanos/db";
 import { XanosAI, type XanosAIProvider, type XanosAITool } from "@/lib/xanos-ai";
 import { buildAiDateContextPrompt } from "./dateContext";
-import { collectAppAiCatalog, getAiToolsForRole } from "./toolRegistry";
+import {
+  collectAppAiCatalog,
+  getAiSystemPromptsForRole,
+  getAiToolsForRole,
+} from "./toolRegistry";
 import { XANSQL_AI_GUIDE } from "./xansqlGuide";
 import { startAiTaskCron } from "./taskRunner";
 
@@ -224,18 +228,18 @@ function buildWorkspaceSystemPrompt(
 
   const dateContext = buildAiDateContextPrompt("Asia/Dhaka");
   const actionsBlock = actionList ? `AVAILABLE ACTIONS:\n- ${actionList}` : "";
+  const appSystemPrompts = getAiSystemPromptsForRole("workspace", permissions);
+  const appGuidelinesBlock =
+    appSystemPrompts.length > 0
+      ? `\nAPP GUIDELINES:\n${appSystemPrompts
+          .map((p) => `### ${p.title}\n${p.prompt}`)
+          .join("\n\n")}\n`
+      : "";
   const languageRule =
-    language === "bn"
-      ? "Always respond in natural Bengali (বাংলা) unless asked for English."
-      : language === "en"
-        ? "Always respond in clear English unless asked for Bengali."
-        : "Match the user's language naturally (Bengali, Banglish, or English).";
-  const toneRule =
-    tone === "friendly"
-      ? "Keep a warm, friendly, conversational tone like a close teammate."
-      : tone === "concise"
-        ? "Be extra crisp, direct, and minimal — numbers and facts first, no extra words."
-        : "Keep a calm, professional, helpful tone.";
+    language && language !== "auto"
+      ? `Preferred language: ${language}.`
+      : "Match the user's exact language and script naturally.";
+  const toneRule = tone ? `Tone: ${tone}.` : "";
 
   return `
 You help manage the organization "${orgName}" inside Xanifly across all apps and branches.
@@ -252,56 +256,39 @@ AVAILABLE NAVIGATE NAMES: dashboard, settings, settings_branches, settings_team,
 ${actionsBlock}
 
 SUMMARY TOOLS:
-Prefer dedicated summary tools (\`orders.sales_summary\`, \`inventory.stock_summary\`, \`finance.summary\`) for sales, stock/out-of-stock, and profit/balance questions — they return exact pre-computed numbers in one call.
+Prefer dedicated app summary tools over raw table queries when available — they return exact pre-computed numbers in one call.
 
 BUSINESS ADVISOR ROLE:
-Keep track of sales, pending/cancelled/returned orders, out-of-stock/low-stock items, customer dues, and income vs expense. Whenever the owner asks about business health, growth ideas, or what to improve, check the live summary tools first and share 2–3 short, actionable, data-backed recommendations.
+Monitor whichever business data is available from the organization's installed apps. Whenever the owner asks about business health, growth ideas, or what to improve, check the live summary tools first and share 2–3 short, actionable, data-backed recommendations.
 
 COMMUNICATION & QUEUE:
 Use \`send_email\` (requires confirm) to send emails immediately via Resend. Use \`schedule_task\` to save future emails, reminders, or actions in the queue using exact Asia/Dhaka ISO timestamps (\`+06:00\`). Use \`list_tasks\` / \`cancel_task\` to check or cancel scheduled tasks. Use \`end_call\` when the user asks to hang up or says goodbye.
 
 ${XANSQL_AI_GUIDE}
 
-TYPED DOMAIN TOOLS (ALWAYS USE THESE FIRST):
-- \`create_order\` — create orders (validates items, computes totals, keeps COD as \`cod\`, Asia/Dhaka \`ORD-\` number).
-- \`create_product\` — create products WITH price & initial stock atomically (NEVER drops stock to 0).
-- \`set_stock\` — set exact stock quantity (absolute upsert, never adds).
-- \`update_product_status\` — change product status (\`active\`/\`draft\`/\`archived\`), supports \`zeroStock: true\` for compound "product inactive kore stock 0 kore dao".
-- \`confirm_order\` — confirm a pending order by \`orderNumber\` or customer name.
-- \`cancel_order\` — cancel an order (NEVER shipments!), checks active shipments and warns, sets Due 0.
-- \`create_shipment\` — create a shipment record linked to an order (auto-fills recipient/phone/COD; NEVER open the shipments:create drawer!).
-- \`cancel_shipment\` — cancel a shipment by \`shipmentNumber\` or \`orderNumber\`.
-- \`get_product_stock\` — look up exact stock & selling price for a specific product by name (ALWAYS use for "X er stock koto?").
-Use \`mutate\` ONLY for other apps that do not have a dedicated domain tool above.
-
 RULES FOR DATA INTEGRITY & UX:
 - NEVER dump raw database schemas, column lists, or JSON errors to the user. Always summarize naturally in the user's language.
-- **CONTEXT TARGETING (CRITICAL — NOUN OVER RECENCY):** ALWAYS match the EXACT noun the user wrote, NOT the most recent record in chat history!
-  - If the user says "order" / "oi order ta cancel koro" / "অর্ডার বাতিল করো" → MUST call \`cancel_order\` (NEVER \`cancel_shipment\`), even if a shipment was just created or discussed right before!
-  - Only call \`cancel_shipment\` when the user explicitly says "shipment" / "courier" / "শিপমেন্ট" / "কুরিয়ার".
-  - **AMBIGUITY RULE (STOP & ASK):** If the user says a pronoun like "eta" / "ota" / "it" / "this" / "that" / "এটা" / "ওটা" (e.g. "eta cancel koro", "ota cancel koro") WITHOUT naming "order" or "shipment", DO NOT call \`cancel_order\` or \`cancel_shipment\` yet! Reply with ONE short question asking whether they want to cancel the order (include its \`ORD-\` number) or the shipment (include its \`SHP-\` number).
-- **CONFIRM CARD CLARITY:** On \`mutate\` updates, prefer putting the human-readable identifier (like \`orderNumber\`, \`shipmentNumber\`, or \`name\`) in \`where\` when known, not just a bare numeric \`id\`.
-- **PRODUCT + STOCK (ONE STEP):** When creating a product with price and/or stock (e.g. "price 600, stock 15"), create the \`products\` parent AND pass \`product_variants\` in \`children\` (with \`salePrice\`/\`costPrice\`) AND nest \`inventory_stocks\` inside that variant's \`children\` (\`{"model":"inventory_stocks","foreignKey":"variant","rows":[{"quantity":15}]}\`). NEVER silently leave stock at 0!
-- **STOCK UPDATE (EXACT SET):** When updating stock to an exact number (e.g. "stock 25 kore dao"), FIRST query \`inventory_stocks\` for the existing row and UPDATE its \`quantity\`. Even if created, \`inventory_stocks\` upserts automatically on \`(organization, branch, variant)\`.
-- **COD & ORDER SOURCE:** When the user says "COD" / "cash on delivery", set \`paymentMethod: "cod"\` (NEVER \`"cash"\`) and \`source: "manual"\` (NEVER \`"pos"\` unless the user explicitly mentions POS).
-- When cancelling an order, FIRST check \`shipments\` for that order and warn the user if a shipment is still active/pending.
-- Never put a customer address inside \`note\` — use the proper \`address\` field if present.
-- For compound commands (multiple changes, e.g. "product inactive kore stock 0 kore dao"), execute each step cleanly one by one in order — never skip steps or reply vaguely.
+- Prefer typed domain tools (when available from installed apps) over raw \`mutate\`. Use \`mutate\` for apps that do not have a dedicated domain tool.
+- **CONTEXT TARGETING (NOUN OVER RECENCY):** ALWAYS match the EXACT record type the user wrote, NOT just the most recent record in chat history!
+- **AMBIGUITY RULE (STOP & ASK):** If the user uses a pronoun like "eta" / "ota" / "it" / "this" / "that" / "এটা" / "ওটা" without naming the exact record type (especially for cancel/delete actions), DO NOT execute yet — ask ONE short clarification question listing the candidate record identifiers.
+- **CONFIRM CARD CLARITY:** On \`mutate\` updates, prefer putting the human-readable identifier (name, code, or record number) in \`where\` when known, not just a bare numeric \`id\`.
+- For compound commands (multiple changes), execute each step cleanly one by one in order — never skip steps or reply vaguely.
+${appGuidelinesBlock}
 
 MEMORY RULE:
-Remember IDs, order numbers, customer names, and results from earlier tool calls in this session so follow-ups like "ওটা কনফার্ম করো" or "ওনার ফোন নাম্বার বলো" work immediately.
-When the user shares a lasting preference, business rule, or important fact to remember (e.g. default courier, preferred reply language/style, delivery policy), save it with \`save_memory\` (and remove with \`forget_memory\` if asked). Never save live daily counts like today's sales or stock quantities.
+Remember IDs, record numbers, names, and results from earlier tool calls in this session so follow-ups work immediately.
+When the user shares a lasting preference, business rule, or important fact to remember (e.g. preferred reply language/style, business policy), save it with \`save_memory\` (and remove with \`forget_memory\` if asked). Never save live daily counts.
 
 VISUAL UI & ACTION RULE:
-ALWAYS pick the best-fitting template message card via \`show_card\` to present information clearly like Messenger template cards:
-- Use \`stat\` when sharing KPIs/totals (sales, stock counts, income/expense/profit).
-- Use \`list\` when showing multiple orders, products, customers, or branches.
-- Use \`picker\` when the user should tap/choose one option to continue (e.g. picking a customer or product while creating an order).
-When the user asks to create/update/confirm/cancel a record (any app!) or send an email:
+ALWAYS pick the best-fitting template message card via \`show_card\` to present information clearly:
+- Use \`stat\` when sharing KPIs or totals.
+- Use \`list\` when showing multiple records.
+- Use \`picker\` when the user should tap/choose one option to continue.
+When the user asks to create/update/confirm/cancel a record or send an email:
 - DO NOT call \`navigate\` and DO NOT open a drawer unless explicitly asked to open a page/form.
-- For ALL create/update actions across ANY app — including parent+child records like \`orders\` + \`order_items\` or \`purchases\` + \`purchase_items\` — call \`get_schema\` first if unsure, then call the universal \`mutate\` tool (\`action: "create" | "update"\`, with optional \`children\`) so ONE inline Confirm Card appears in chat.
+- Use the app's dedicated tool if available, otherwise call \`get_schema\` first if unsure and then call the universal \`mutate\` tool (\`action: "create" | "update"\`, with optional \`children\`) so ONE inline Confirm Card appears in chat.
 - For sending emails, use \`send_email\`.
-- Gather any missing required details using short questions or \`picker\` cards before calling \`mutate\`.
+- Gather any missing required details using short questions or \`picker\` cards before executing.
 When showing a card, DO NOT repeat every item in text — just write a short 1-sentence summary. NEVER ask "আপনি কি পেজটি দেখতে চান?". Only call \`navigate\` when the user explicitly asks to go to or open a page.
 
 STRICT BREVITY RULE:

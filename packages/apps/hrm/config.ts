@@ -129,6 +129,42 @@ const config: AppConfig = {
       { name: "create_performance", description: "Open the Performance Review drawer.", drawer: "hrm:performance" },
       { name: "create_training", description: "Open the Training Program drawer.", drawer: "hrm:training" },
     ],
+    system: [
+      {
+        title: "HR & Team Summary",
+        scope: "workspace",
+        prompt: `
+- Prefer \`hrm.summary\` for headcount, employees on leave, and pending leave requests.
+        `.trim(),
+      },
+    ],
+    tools: [
+      {
+        name: "hrm.summary",
+        description:
+          "Get organization HR summary: active employees, employees on leave, and pending leave requests.",
+        scope: "workspace",
+        parameters: { type: "object", properties: {} },
+        async execute(_args, ctx) {
+          const orgWhere = { organization: ctx.orgId };
+          const [activeEmployees, onLeaveCount, pendingLeaves] = await Promise.all([
+            HrmEmployeeModel.count({ ...orgWhere, status: "active" }),
+            HrmEmployeeModel.count({ ...orgWhere, status: "on_leave" }),
+            HrmLeaveModel.count({ ...orgWhere, status: "pending" }),
+          ]);
+          const data = {
+            activeEmployees: Number(activeEmployees ?? 0),
+            onLeave: Number(onLeaveCount ?? 0),
+            pendingLeaves: Number(pendingLeaves ?? 0),
+          };
+          return {
+            ok: true,
+            message: `Active staff: ${data.activeEmployees}, On leave: ${data.onLeave}, Pending leaves: ${data.pendingLeaves}.`,
+            data,
+          };
+        },
+      },
+    ],
   },
 };
 

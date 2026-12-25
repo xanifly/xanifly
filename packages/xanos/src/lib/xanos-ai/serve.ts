@@ -2,6 +2,7 @@ import { GoogleGenAI, Modality, Type } from "@google/genai";
 import { getXanosAIRegistry, type XanosAI } from "./XanosAI";
 import type {
   XanosAIHistoryMessage,
+  XanosAIMediaAttachment,
   XanosAIProvider,
   XanosAIResponse,
   XanosAIRoomInfo,
@@ -9,6 +10,49 @@ import type {
   XanosAITool,
   XanosAIToolResult,
 } from "./types";
+
+const MAX_INLINE_MEDIA_BYTES = 8 * 1024 * 1024; // 8 MB safety limit
+
+async function fetchMediaInlineParts(
+  attachments?: readonly XanosAIMediaAttachment[],
+): Promise<any[]> {
+  if (!Array.isArray(attachments) || attachments.length === 0) return [];
+  const parts: any[] = [];
+  for (const att of attachments.slice(0, 3)) {
+    if (!att?.url || !/^https?:\/\//i.test(att.url)) continue;
+    try {
+      const res = await fetch(att.url, {
+        signal: AbortSignal.timeout(10_000),
+      });
+      if (!res.ok) continue;
+      const contentLen = Number(res.headers.get("content-length") ?? 0);
+      if (contentLen > MAX_INLINE_MEDIA_BYTES) continue;
+      const buf = Buffer.from(await res.arrayBuffer());
+      if (buf.byteLength === 0 || buf.byteLength > MAX_INLINE_MEDIA_BYTES) {
+        continue;
+      }
+      const headerMime = String(res.headers.get("content-type") ?? "")
+        .split(";")[0]
+        ?.trim();
+      const mimeType =
+        att.mimeType ||
+        (headerMime && headerMime !== "application/octet-stream"
+          ? headerMime
+          : att.type === "audio"
+            ? "audio/mp4"
+            : "image/jpeg");
+      parts.push({
+        inlineData: {
+          mimeType,
+          data: buf.toString("base64"),
+        },
+      });
+    } catch {
+      // Skip unreadable attachment without breaking the rest of the reply
+    }
+  }
+  return parts;
+}
 
 const DEFAULT_MODELS: Record<XanosAIProvider, string> = {
   gemini: "gemini-3.5-flash-lite",
@@ -138,6 +182,7 @@ export async function runXanosAIChat(
   instance: XanosAI,
   input: XanosAIRoomInfo & {
     message: string;
+    attachments?: readonly XanosAIMediaAttachment[];
     confirmedTool?: { name: string; args: Record<string, any> } | null;
   },
 ): Promise<XanosAIResponse> {
@@ -233,10 +278,28 @@ export async function runXanosAIChat(
       let pendingConfirmation: XanosAIResponse["pendingConfirmation"] = null;
       let full = "";
 
+      const mediaParts = await fetchMediaInlineParts(input.attachments);
+      if (input.attachments?.length) {
+        console.info(
+          `[xanos-ai] media attachments=${input.attachments.length} loaded=${mediaParts.length}`,
+        );
+      }
+      const userParts: any[] = [
+        {
+          text: formatHistoryPrompt(
+            history,
+            input.message ||
+              (mediaParts.length > 0
+                ? "The customer sent media (image/voice). Understand it and respond helpfully."
+                : ""),
+          ),
+        },
+        ...mediaParts,
+      ];
       const contents: any[] = [
         {
           role: "user",
-          parts: [{ text: formatHistoryPrompt(history, input.message) }],
+          parts: userParts,
         },
       ];
 

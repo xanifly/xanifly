@@ -1,4 +1,10 @@
 import type { IntegrationConfig } from "xanos";
+import {
+  buttonsTool,
+  cardsTool,
+  quickRepliesTool,
+  receiptTool,
+} from "xanos/rich-ui-tools";
 
 const config: IntegrationConfig = {
   type: "integration",
@@ -17,6 +23,19 @@ const config: IntegrationConfig = {
   ],
   onGetStarted() {
     window.dispatchEvent(new CustomEvent("xanos:live_chat:connect"));
+  },
+  ai: {
+    system: [
+      {
+        title: "Live Chat Widget UI",
+        scope: "customer",
+        prompt: `
+- Use \`send_quick_replies\` for short tappable options, \`send_cards\` for carousel items, and \`send_buttons\` for quick actions.
+- Include your short reply text in the same turn so responses feel instant in the website chat widget.
+        `.trim(),
+      },
+    ],
+    tools: [quickRepliesTool, cardsTool, buttonsTool, receiptTool],
   },
 };
 

@@ -1,4 +1,5 @@
 import type { IntegrationConfig } from "xanos";
+import { buttonsTool, quickRepliesTool } from "xanos/rich-ui-tools";
 
 const config: IntegrationConfig = {
   type: "integration",
@@ -18,6 +19,19 @@ const config: IntegrationConfig = {
   ],
   onGetStarted() {
     window.dispatchEvent(new CustomEvent("xanos:whatsapp:connect"));
+  },
+  ai: {
+    system: [
+      {
+        title: "WhatsApp Formatting",
+        scope: "customer",
+        prompt: `
+- Keep WhatsApp replies short and easy to scan on mobile.
+- Use \`send_quick_replies\` or \`send_buttons\` (max 3 persistent buttons, titles <=20 chars) for tappable choices. Include your reply text in the same turn.
+        `.trim(),
+      },
+    ],
+    tools: [quickRepliesTool, buttonsTool],
   },
 };
 

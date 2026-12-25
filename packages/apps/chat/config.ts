@@ -78,6 +78,16 @@ const config: AppConfig = {
       { name: "create_canned_reply", description: "Open the Canned Reply creation drawer.", drawer: "chat:canned_reply" },
       { name: "log_chat_call", description: "Open the Log Call drawer.", drawer: "chat:log_call" },
     ],
+    system: [
+      {
+        title: "Inbox & Follow-ups",
+        scope: "workspace",
+        prompt: `
+- Use \`chat.unreplied_summary\` when asked about unread messages, open conversations, or chats waiting for a human reply.
+- Highlight conversations where AI is paused (\`waitingForHuman\`) so the team can respond promptly.
+        `.trim(),
+      },
+    ],
     tools: [
       {
         name: "chat.unreplied_summary",

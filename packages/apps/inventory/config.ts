@@ -68,6 +68,17 @@ const config: AppConfig = {
       { name: "receive_stock", description: "Open the Bulk Stock Receive drawer.", drawer: "inventory:receive" },
       { name: "audit_stock", description: "Open the Stock Audit drawer.", drawer: "inventory:audit" },
     ],
+    system: [
+      {
+        title: "Inventory & Stock Reporting",
+        scope: "workspace",
+        prompt: `
+- Use \`set_stock\` to set an exact stock quantity (absolute upsert, never adds).
+- Prefer \`inventory.stock_summary\` for total stock counts, low-stock, out-of-stock, and inventory valuation questions.
+- When highlighting business risks, call out out-of-stock and low-stock items concisely.
+        `.trim(),
+      },
+    ],
     tools: [
       {
         name: "inventory.stock_summary",

@@ -22,6 +22,7 @@
     "./ai": "./src/workspace-ai/index.ts",
     "./workspace-ai": "./src/workspace-ai/index.ts",
     "./customer-ai": "./src/customer-ai/index.ts",
+    "./rich-ui-tools": "./src/customer-ai/richUiTools.ts",
     "./xanos-ai": "./src/lib/xanos-ai/index.ts",
     "./xanos-ai/serve": "./src/lib/xanos-ai/serve.ts",
     "./types": "./src/types/index.ts"

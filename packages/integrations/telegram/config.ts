@@ -1,4 +1,9 @@
 import type { IntegrationConfig } from "xanos";
+import {
+  buttonsTool,
+  cardsTool,
+  quickRepliesTool,
+} from "xanos/rich-ui-tools";
 
 const config: IntegrationConfig = {
   type: "integration",
@@ -17,6 +22,19 @@ const config: IntegrationConfig = {
   ],
   onGetStarted() {
     window.dispatchEvent(new CustomEvent("xanos:telegram:connect"));
+  },
+  ai: {
+    system: [
+      {
+        title: "Telegram Formatting",
+        scope: "customer",
+        prompt: `
+- Keep replies concise and clear for Telegram chat.
+- Use \`send_quick_replies\`, \`send_cards\`, or \`send_buttons\` when offering choices or displaying items. Include your reply text in the same turn.
+        `.trim(),
+      },
+    ],
+    tools: [quickRepliesTool, cardsTool, buttonsTool],
   },
 };
 

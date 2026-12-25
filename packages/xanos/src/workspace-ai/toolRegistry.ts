@@ -1,5 +1,6 @@
 import xanosConfigs from "virtual:xanos-configs";
 import type { AppConfig } from "@/types/app";
+import type { IntegrationConfig } from "@/types/integration";
 import { coreAiTools } from "./coreTools";
 import { domainAiTools } from "./domainTools";
 import type {
@@ -7,6 +8,7 @@ import type {
   AiToolDefinition,
   AppAiActionItem,
   AppAiNavigateItem,
+  AppAiSystemPrompt,
 } from "./types";
 
 export interface RegisteredAppAiCatalog {
@@ -16,6 +18,7 @@ export interface RegisteredAppAiCatalog {
   canonicalModels: Map<string, { appId: string; model: any }>;
   navigate: Map<string, { appId: string; item: AppAiNavigateItem }>;
   actions: Map<string, { appId: string; item: AppAiActionItem }>;
+  systemPrompts: Array<{ appId: string; appName: string; item: AppAiSystemPrompt }>;
   customTools: Array<{ appId: string; tool: AiToolDefinition }>;
 }
 
@@ -41,6 +44,11 @@ export function collectAppAiCatalog(
   const canonicalModels = new Map<string, { appId: string; model: any }>();
   const navigate = new Map<string, { appId: string; item: AppAiNavigateItem }>();
   const actions = new Map<string, { appId: string; item: AppAiActionItem }>();
+  const systemPrompts: Array<{
+    appId: string;
+    appName: string;
+    item: AppAiSystemPrompt;
+  }> = [];
   const customTools: Array<{ appId: string; tool: AiToolDefinition }> = [];
   const seenTools = new Set<string>();
 
@@ -86,6 +94,14 @@ export function collectAppAiCatalog(
           }
         }
       }
+      if (Array.isArray(cfg.ai.system)) {
+        const appName = String(cfg.name || appId);
+        for (const item of cfg.ai.system) {
+          if (item?.prompt?.trim()) {
+            systemPrompts.push({ appId, appName, item });
+          }
+        }
+      }
       if (Array.isArray(cfg.ai.tools)) {
         for (const tool of cfg.ai.tools) {
           if (tool?.name && !seenTools.has(tool.name)) {
@@ -107,12 +123,125 @@ export function collectAppAiCatalog(
     }
   }
 
-  return { models, canonicalModels, navigate, actions, customTools };
+  return { models, canonicalModels, navigate, actions, systemPrompts, customTools };
 }
+
+const CHANNEL_TO_INTEGRATION_ID: Record<string, string> = {
+  messenger: "facebook",
+  fb: "facebook",
+  ig: "instagram",
+  wa: "whatsapp",
+  tg: "telegram",
+  web: "live_chat",
+  live_chat: "live_chat",
+  "live-chat": "live_chat",
+};
+
+/**
+ * Returns scoped AI tools & system prompts declared inside the active
+ * integration's `config.ai` (e.g. Facebook Messenger cards/buttons).
+ * Returns empty lists when the channel has no matching integration AI config.
+ */
+export function getIntegrationAiForChannel(
+  channelOrId: string | null | undefined,
+  role: AiRole,
+): {
+  tools: AiToolDefinition[];
+  systemPrompts: Array<{ integrationId: string; title: string; prompt: string }>;
+} {
+  const raw = String(channelOrId ?? "").trim().toLowerCase();
+  if (!raw) return { tools: [], systemPrompts: [] };
+  const targetId = CHANNEL_TO_INTEGRATION_ID[raw] ?? raw;
+
+  const tools: AiToolDefinition[] = [];
+  const systemPrompts: Array<{
+    integrationId: string;
+    title: string;
+    prompt: string;
+  }> = [];
+
+  for (const entry of xanosConfigs ?? []) {
+    if (!entry || entry.kind !== "integration") continue;
+    const cfg = entry.config as Partial<IntegrationConfig> | undefined;
+    if (!cfg?.id || !cfg.ai) continue;
+    const idNorm = cfg.id.toLowerCase();
+    if (idNorm !== targetId && idNorm !== raw) continue;
+
+    if (Array.isArray(cfg.ai.tools)) {
+      for (const tool of cfg.ai.tools) {
+        if (!tool?.name) continue;
+        const scope = tool.scope ?? "customer";
+        const allowed =
+          role === "workspace"
+            ? scope === "workspace" || scope === "both"
+            : scope === "customer" || scope === "both";
+        if (allowed) tools.push(tool);
+      }
+    }
+    if (Array.isArray(cfg.ai.system)) {
+      const label = String(cfg.name || cfg.id);
+      for (const item of cfg.ai.system) {
+        if (!item?.prompt?.trim()) continue;
+        const scope = item.scope ?? "customer";
+        const allowed =
+          role === "workspace"
+            ? scope === "workspace" || scope === "both"
+            : scope === "customer" || scope === "both";
+        if (allowed) {
+          systemPrompts.push({
+            integrationId: cfg.id,
+            title: String(item.title ?? "").trim() || label,
+            prompt: item.prompt.trim(),
+          });
+        }
+      }
+    }
+  }
+
+  return { tools, systemPrompts };
+}
+
+/**
+ * Returns scoped system prompt blocks declared inside apps' `config.ai.system`
+ * for the requested AI role ("workspace" or "customer").
+ */
+export function getAiSystemPromptsForRole(
+  role: AiRole,
+  permissions?: readonly string[] | null,
+): Array<{ appId: string; appName: string; title: string; prompt: string }> {
+  const { systemPrompts } = collectAppAiCatalog(permissions);
+  return systemPrompts
+    .filter(({ item }) => {
+      const scope = item.scope ?? "workspace";
+      if (role === "workspace") {
+        return scope === "workspace" || scope === "both";
+      }
+      return scope === "customer" || scope === "both";
+    })
+    .map(({ appId, appName, item }) => ({
+      appId,
+      appName,
+      title: String(item.title ?? "").trim() || appName,
+      prompt: item.prompt.trim(),
+    }));
+}
+
+const DOMAIN_TOOL_APP_ID: Record<string, string> = {
+  create_order: "orders",
+  confirm_order: "orders",
+  cancel_order: "orders",
+  create_product: "products",
+  update_product_status: "products",
+  get_product_stock: "products",
+  set_stock: "inventory",
+  create_shipment: "shipments",
+  cancel_shipment: "shipments",
+};
 
 /**
  * Returns the compact universal toolset:
  *   get_schema, query, navigate, action, show_card, get_workspace_info
+ *   + typed domain tools (filtered by installed/permitted apps)
  *   + any custom tools declared inside apps' `config.ai.tools`.
  */
 export function getAiToolsForRole(
@@ -120,7 +249,15 @@ export function getAiToolsForRole(
   permissions?: readonly string[] | null,
 ): AiToolDefinition[] {
   const { customTools } = collectAppAiCatalog(permissions);
-  const all = [...domainAiTools, ...coreAiTools, ...customTools.map((c) => c.tool)];
+  const allowedDomainTools = domainAiTools.filter((t) => {
+    const requiredApp = DOMAIN_TOOL_APP_ID[t.name];
+    return !requiredApp || canAccessApp(requiredApp, permissions);
+  });
+  const all = [
+    ...allowedDomainTools,
+    ...coreAiTools,
+    ...customTools.map((c) => c.tool),
+  ];
   return all.filter((tool) => {
     const scope = tool.scope ?? "workspace";
     if (role === "workspace") {

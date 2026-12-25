@@ -1,4 +1,5 @@
 import type { ComponentType } from "react";
+import type { AppAiConfig } from "../workspace-ai/types";
 
 export type IntegrationCategory =
   | "messaging"
@@ -43,4 +44,6 @@ export interface IntegrationConfig {
   /** Handler invoked when clicking "Get started". */
   onGetStarted: (ctx: IntegrationGetStartedContext) => void | Promise<void>;
   requirements?: readonly string[];
+  /** Optional channel-scoped AI system prompts and tools (only loaded on this channel). */
+  ai?: AppAiConfig;
 }

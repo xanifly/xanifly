@@ -44,6 +44,16 @@ const config: AppConfig = {
     actions: [
       { name: "create_coupon", description: "Open the Promo Coupon creation drawer.", drawer: "promotions:coupon" },
     ],
+    system: [
+      {
+        title: "Coupons & Discounts",
+        scope: "both",
+        prompt: `
+- When a user or customer mentions a promo/coupon code, call \`promotions.check_coupon\` (pass \`orderAmount\` if known) to verify eligibility, expiry, usage limit, and exact discount.
+- Never promise a discount without validating the coupon via the tool first.
+        `.trim(),
+      },
+    ],
     tools: [
       {
         name: "promotions.check_coupon",

@@ -38,6 +38,9 @@
       "xanos/xanos-ai/*": [
         "./packages/xanos/src/lib/xanos-ai/*"
       ],
+      "xanos/rich-ui-tools": [
+        "./packages/xanos/src/customer-ai/richUiTools.ts"
+      ],
       "xanos/*": [
         "./packages/xanos/src/*"
       ],

@@ -94,6 +94,35 @@ const config: AppConfig = {
       { name: "create_attribute", description: "Open the Add Attribute drawer.", drawer: "products:attribute" },
       { name: "create_unit", description: "Open the Add Unit drawer.", drawer: "products:unit" },
     ],
+    system: [
+      {
+        title: "Product Cards & Variants",
+        scope: "customer",
+        prompt: `
+- Product cards: use \`products.search_catalog\` (returns cards with \`Order Now\` and \`View Details\`), or \`send_cards\` with \`ORDER_ID_<id>_<name>\` and \`VIEW_ID_<id>_<name>\` payloads. Include your short reply text in the same turn for speed.
+- If the customer asks "how to order" / "কীভাবে অর্ডার করব" (or follows up on a product already shown in chat), do NOT call \`products.search_catalog\` with a generic keyword and do NOT show a different product! Refer to the EXACT product already discussed, tell them to tap \`Order Now\` or share their variant/size, phone number, and delivery address.
+- On \`[selected: VIEW_ID_...]\`: share that item's details (description, price, variants) with a quick-reply button to order.
+- On \`[selected: ORDER_ID_...]\`: immediately move to the next step for THAT item—if you call \`products.search_catalog\` to inspect its variants/price, always pass \`showCards: false\`. Never resend the same product card/list.
+- Variants & choices: whenever an item has options (e.g. sizes M/L/XL, colors) or you ask the customer to pick an option, always call \`send_quick_replies\` with the real options in the same turn.
+        `.trim(),
+      },
+      {
+        title: "Product Photos & Visual Match",
+        scope: "customer",
+        prompt: `
+- For product photos, always call \`products.match_by_image\` first with visual keywords and the \`imageUrl\` from \`[imageUrl: ...]\`. If nothing matches, politely say you couldn't find that exact item and ask for its name—do not call \`products.search_catalog\` with an empty query.
+- Never call \`handoff_to_human\` just because a product photo didn't match.
+        `.trim(),
+      },
+      {
+        title: "Product & Stock Rules",
+        scope: "workspace",
+        prompt: `
+- Always prefer typed product tools first: \`create_product\` (creates product WITH price & initial stock atomically — never drops stock to 0), \`update_product_status\` (supports \`zeroStock: true\` for archive/inactive + stock 0), and \`get_product_stock\` (exact stock & selling price lookup by name).
+- If using \`mutate\` for a product with price/stock, nest \`product_variants\` + \`inventory_stocks\` inside \`children\`.
+        `.trim(),
+      },
+    ],
     tools: [
       {
         name: "products.search_catalog",
@@ -107,10 +136,16 @@ const config: AppConfig = {
               type: "string",
               description: "Product name or keyword. Leave empty to list top active items.",
             },
+            showCards: {
+              type: "boolean",
+              description:
+                "Set true (default) when browsing/showing products to the customer. Set false when only checking variants, options, or price for a product the customer already selected (e.g. after clicking Order Now).",
+            },
           },
         },
         async execute(args, ctx) {
           const q = String(args.query ?? "").trim();
+          const showCards = args.showCards !== false;
           const where: Record<string, any> = {
             organization: ctx.orgId,
             status: "active",
@@ -183,9 +218,75 @@ const config: AppConfig = {
 
           return {
             ok: true,
-            message: `Found ${results.length} catalog item(s). Product cards have been attached automatically — write a short 1-sentence reply introducing them (do NOT call send_cards again).`,
+            message: showCards
+              ? `Found ${results.length} catalog item(s). Product cards have been attached automatically — write a short 1-sentence reply introducing them (do NOT call send_cards again).`
+              : `Found ${results.length} catalog item(s) for lookup only (no cards attached). Now reply directly and call send_quick_replies if the item has variants/options.`,
             data: results,
-            ...(cards.length > 0 ? { action: { type: "cards", cards } } : {}),
+            ...(showCards && cards.length > 0 ? { action: { type: "cards", cards } } : {}),
+          };
+        },
+      },
+      {
+        name: "products.match_by_image",
+        description:
+          "Hybrid visual product search: compares a customer's uploaded photo against product thumbnails using cached image descriptions and direct visual verification. ALWAYS call this when a customer sends an image asking if a product is available.",
+        scope: "customer",
+        parameters: {
+          type: "object",
+          properties: {
+            query: {
+              type: "string",
+              description: "Visual keywords describing what you see in the customer's photo (e.g. 'redwood trees forest sunlight' or 'black leather sneaker').",
+            },
+            imageUrl: {
+              type: "string",
+              description: "Exact customer photo URL (from [imageUrl: ...] in the message).",
+            },
+          },
+          required: ["query"],
+        },
+        async execute(args, ctx) {
+          if (typeof window !== "undefined") {
+            return { ok: false, message: "Visual matching runs on the server only." };
+          }
+          const { matchProductByVisual } = await import("./lib/visualMatch");
+          const match = await matchProductByVisual({
+            orgId: ctx.orgId,
+            query: String(args.query ?? ""),
+            customerImageUrl: args.imageUrl ? String(args.imageUrl) : undefined,
+          });
+          if (!match.matched || !match.product) {
+            return {
+              ok: true,
+              message:
+                "No matching active product found for that photo. Politely inform the customer (do NOT show random unrelated products).",
+              data: null,
+            };
+          }
+          const item = match.product;
+          const card = {
+            title:
+              item.price !== null
+                ? `${item.name} — ${ctx.currency || "BDT"} ${item.price}`
+                : item.name,
+            subtitle:
+              item.description ||
+              (item.hasVariants
+                ? `${item.variants.length} variant(s) available`
+                : "Available now"),
+            ...(item.imageUrl && /^https?:\/\//i.test(String(item.imageUrl))
+              ? { imageUrl: String(item.imageUrl) }
+              : {}),
+            buttons: [
+              { title: "Order Now", payload: `ORDER_ID_${item.id}_${item.name}` },
+              { title: "View Details", payload: `VIEW_ID_${item.id}_${item.name}` },
+            ],
+          };
+          return {
+            ok: true,
+            message: `Matched product "${item.name}" visually! Card attached automatically — write a short 1-sentence reply.`,
+            data: item,
+            action: { type: "cards", cards: [card] },
           };
         },
       },

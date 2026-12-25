@@ -151,6 +151,15 @@ export interface AppAiActionItem {
   ) => Promise<AiToolResult> | AiToolResult;
 }
 
+export interface AppAiSystemPrompt {
+  /** Short section heading shown to the AI. */
+  title: string;
+  /** Which AI role receives this prompt. Defaults to "workspace". */
+  scope?: AiToolScope;
+  /** Instruction text injected dynamically when this app is installed. */
+  prompt: string;
+}
+
 export interface AppAiConfig {
   /** Native Xansql models exposed by this app (key = model name). */
   models?: Record<string, any>;
@@ -158,6 +167,8 @@ export interface AppAiConfig {
   navigate?: readonly AppAiNavigateItem[];
   /** Named actions (drawers or handlers) exposed to the AI `action` tool. */
   actions?: readonly AppAiActionItem[];
+  /** Scoped system prompt blocks injected dynamically into workspace and/or customer AI. */
+  system?: readonly AppAiSystemPrompt[];
   /** Optional extra custom tools if this app needs one. */
   tools?: readonly AiToolDefinition[];
 }

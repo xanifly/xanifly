@@ -83,6 +83,31 @@ const config: AppConfig = {
         },
       },
     ],
+    system: [
+      {
+        title: "Orders & Receipts",
+        scope: "customer",
+        prompt: `
+- **ALWAYS confirm before placing an order:** Even after collecting product, variant/size, quantity, real phone number, delivery address, and payment method, do NOT call \`orders.create_order\` immediately.
+- First show a short order summary (item, variant, qty, total, phone, address, payment method) and ask the customer to confirm. If button/quick-reply tools are available on this channel, call \`send_buttons\` (or \`send_quick_replies\`) with \`Confirm Order\` (payload \`CONFIRM_ORDER\`) and \`Cancel\` (payload \`CANCEL_ORDER\`) in the same turn.
+- Only call \`orders.create_order\` after the customer explicitly confirms (\`[selected: CONFIRM_ORDER]\` or a clear "yes"/"confirm"/"অর্ডার কনফার্ম"). If they select \`CANCEL_ORDER\` or decline, politely cancel the draft and do not create an order.
+- Never confirm an order as placed unless \`orders.create_order\` returned \`ok: true\` with a real \`ORD-\` number. Always include that \`ORD-\` number and call \`send_receipt\` (when available) using the exact \`grandTotal\`, \`items\`, and \`imageUrl\` returned by tools (never \`totalCost: 0\`).
+- For "my orders" / previous order questions without an \`ORD-\` number, call \`orders.my_orders\` using the customer's phone or name from \`CURRENT CUSTOMER\`.
+- Never invent placeholder phone numbers (like \`01700000000\`) or fake addresses. If missing, ask politely first.
+        `.trim(),
+      },
+      {
+        title: "Order & Cancellation Rules",
+        scope: "workspace",
+        prompt: `
+- Always prefer typed order tools first: \`create_order\` (validates items, computes totals, Asia/Dhaka \`ORD-\`), \`confirm_order\`, and \`cancel_order\` (checks active shipments and warns, sets Due 0).
+- When the user says "COD" / "cash on delivery", set \`paymentMethod: "cod"\` (never \`"cash"\`) and \`source: "manual"\` (never \`"pos"\` unless the user explicitly mentions POS).
+- Never put a customer address inside \`note\` — use the proper \`address\` field if present.
+- If the user says "order" / "অর্ডার", ALWAYS call \`cancel_order\` (never a shipment tool), even if a shipment was just discussed.
+- Use \`orders.sales_summary\` for sales, today/month totals, and status counts.
+        `.trim(),
+      },
+    ],
     tools: [
       {
         name: "orders.sales_summary",

@@ -66,6 +66,16 @@ const config: AppConfig = {
       { name: "create_account", description: "Open the Add Account drawer (cash, bank, or MFS).", drawer: "finance:account" },
       { name: "create_finance_category", description: "Open the Add Finance Category drawer.", drawer: "finance:category" },
     ],
+    system: [
+      {
+        title: "Financial Reporting",
+        scope: "workspace",
+        prompt: `
+- Prefer \`finance.summary\` for account balances, today/monthly income, expense, and net profit questions.
+- Never guess or invent financial figures — always report exact numbers returned by the tool.
+        `.trim(),
+      },
+    ],
     tools: [
       {
         name: "finance.summary",

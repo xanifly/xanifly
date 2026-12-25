@@ -1,17 +1,20 @@
 import { useSync } from "xansync";
 import { Auth, type AppDrawerComponentProps, type AppDrawerConfig } from "xanos";
 import { useUserBranchWorkspace } from "xanos/hooks";
+import { ProductModel, ProductVariantModel } from "./db";
 import {
   EMPTY_PRODUCT_META,
   fetchProductPageMeta,
 } from "./lib/catalogData";
-import type {
-  ProductAttributeRow,
-  ProductBrandRow,
-  ProductCategoryRow,
-  ProductRow,
-  ProductUnitRow,
-  ProductVariantRow,
+import {
+  mapProductRow,
+  mapVariantRow,
+  type ProductAttributeRow,
+  type ProductBrandRow,
+  type ProductCategoryRow,
+  type ProductRow,
+  type ProductUnitRow,
+  type ProductVariantRow,
 } from "./lib/productUtils";
 import { AttributeDrawer } from "./partials/AttributeDrawer";
 import { BrandDrawer } from "./partials/BrandDrawer";
@@ -22,6 +25,7 @@ import { UnitDrawer } from "./partials/UnitDrawer";
 export type ProductDrawerActionProps = {
   mode?: "create" | "edit" | "duplicate";
   product?: ProductRow | null;
+  productId?: number;
   variants?: ProductVariantRow[];
   readOnly?: boolean;
 };
@@ -56,17 +60,42 @@ function GlobalProductDrawer({
   const metaState = useSync(() => fetchProductPageMeta(orgId), [orgId]);
   const meta = metaState.data ?? EMPTY_PRODUCT_META;
 
+  const lookupState = useSync(async () => {
+    if (props.product || !props.productId || !orgId) return null;
+    const [prodRaw, varRaw] = await Promise.all([
+      ProductModel.findOne({
+        where: { id: props.productId, organization: orgId },
+      }),
+      ProductVariantModel.find({
+        where: { product: props.productId, organization: orgId },
+        order: { sortOrder: "asc", id: "asc" },
+      }),
+    ]);
+    if (!prodRaw) return null;
+    return {
+      product: mapProductRow(prodRaw),
+      variants: (Array.isArray(varRaw) ? varRaw : []).map(mapVariantRow),
+    };
+  }, [orgId, props.product?.id, props.productId]);
+
+  const resolvedProduct = props.product ?? lookupState.data?.product ?? null;
+  const resolvedVariants =
+    props.variants && props.variants.length > 0
+      ? props.variants
+      : (lookupState.data?.variants ?? []);
+
   if (!workspace || !user) return null;
+  if (props.productId && !resolvedProduct) return null;
 
   return (
     <ProductDrawer
       open={open}
-      mode={props.mode ?? (props.product ? "edit" : "create")}
+      mode={props.mode ?? (resolvedProduct ? "edit" : "create")}
       orgId={orgId}
       userId={user.id}
       currency={workspace.org.currency ?? "BDT"}
-      product={props.product ?? null}
-      variants={props.variants ?? []}
+      product={resolvedProduct}
+      variants={resolvedVariants}
       categories={meta.categories}
       brands={meta.brands}
       units={meta.units}

@@ -56,6 +56,11 @@ import {
   Bubble,
   BubbleContent,
   Button,
+  Carousel,
+  CarouselContent,
+  CarouselItem,
+  CarouselNext,
+  CarouselPrevious,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -236,12 +241,17 @@ function formatRemainingTime(until: unknown, nowMs: number): string | null {
   if (!until) return null;
   const targetMs = new Date(String(until)).getTime();
   if (Number.isNaN(targetMs)) return null;
-  const diffMs = targetMs - nowMs;
-  if (diffMs <= 0) return "Soon";
-  const totalMin = Math.ceil(diffMs / 60_000);
-  if (totalMin < 60) return `${totalMin}m`;
-  const h = Math.floor(totalMin / 60);
-  const m = totalMin % 60;
+  const effectiveNow = Math.max(nowMs, Date.now());
+  const diffMs = targetMs - effectiveNow;
+  if (diffMs <= 0) return null;
+  const totalSec = Math.ceil(diffMs / 1000);
+  if (totalSec < 3600) {
+    const m = Math.floor(totalSec / 60);
+    const s = totalSec % 60;
+    return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+  }
+  const h = Math.floor(totalSec / 3600);
+  const m = Math.floor((totalSec % 3600) / 60);
   return m > 0 ? `${h}h ${m}m` : `${h}h`;
 }
 
@@ -540,13 +550,21 @@ export default function ChatInboxPage() {
     );
   }, [activeConv?.id, activeConv?.notes]);
 
-  // Keep AI pause countdown chip fresh every 30s when paused with a timer
+  // Live 1s AI pause countdown clock whenever aiPausedUntil is active
   useEffect(() => {
-    if (!activeConv || activeConv.aiEnabled || !activeConv.aiPausedUntil) return;
+    if (!activeConv?.aiPausedUntil) return;
+    const targetMs = new Date(String(activeConv.aiPausedUntil)).getTime();
+    if (Number.isNaN(targetMs) || targetMs <= Date.now()) return;
     setNowTick(Date.now());
-    const id = setInterval(() => setNowTick(Date.now()), 30_000);
+    const id = setInterval(() => {
+      const now = Date.now();
+      setNowTick(now);
+      if (now >= targetMs) {
+        clearInterval(id);
+      }
+    }, 1_000);
     return () => clearInterval(id);
-  }, [activeConv?.id, activeConv?.aiEnabled, activeConv?.aiPausedUntil]);
+  }, [activeConv?.id, activeConv?.aiPausedUntil]);
 
   // Reset message limit & require fresh bottom scroll when switching conversation
   useEffect(() => {
@@ -945,11 +963,14 @@ export default function ChatInboxPage() {
         data: {
           lastMessagePreview: body.slice(0, 240),
           lastMessageAt: new Date(),
-          // When a human agent replies directly, pause AI automatically (if enabled in Chat Settings)
+          // Rolling 5-minute pause whenever a human agent replies (resets to 5 min on each reply)
           ...(senderType === "agent" &&
-          activeConv.aiEnabled &&
+          (activeConv.aiEnabled || activeConv.aiPausedUntil) &&
           chatSettings.autoPauseAiOnReply
-            ? { aiEnabled: false }
+            ? {
+                aiEnabled: true,
+                aiPausedUntil: new Date(Date.now() + 5 * 60_000),
+              }
             : {}),
         },
       });
@@ -1062,7 +1083,7 @@ export default function ChatInboxPage() {
     setAiMenuOpen(false);
     toast.add({
       title: minutes
-        ? `AI paused for ${minutes === 30 ? "30 min" : minutes === 120 ? "2 hours" : "24 hours"}`
+        ? `AI paused for ${minutes === 5 ? "5 min" : minutes === 30 ? "30 min" : minutes === 120 ? "2 hours" : "24 hours"}`
         : "AI paused until resumed",
       type: "success",
     });
@@ -1587,10 +1608,12 @@ export default function ChatInboxPage() {
                     <PopoverTrigger
                       render={
                         (() => {
-                          const isPaused = !activeConv.aiEnabled;
-                          const remaining = isPaused
-                            ? formatRemainingTime(activeConv.aiPausedUntil, nowTick)
-                            : null;
+                          const remaining = formatRemainingTime(
+                            activeConv.aiPausedUntil,
+                            nowTick,
+                          );
+                          const isPaused =
+                            !activeConv.aiEnabled || Boolean(remaining);
                           return (
                             <Button
                               type="button"
@@ -1616,70 +1639,82 @@ export default function ChatInboxPage() {
                       }
                     >
                       <Bot className="size-[17px] shrink-0" />
-                      {!activeConv.aiEnabled && (
-                        <span>
-                          {formatRemainingTime(activeConv.aiPausedUntil, nowTick) ??
-                            "Paused"}
-                        </span>
-                      )}
+                      {(() => {
+                        const remaining = formatRemainingTime(
+                          activeConv.aiPausedUntil,
+                          nowTick,
+                        );
+                        if (activeConv.aiEnabled && !remaining) return null;
+                        return <span>{remaining ?? "Paused"}</span>;
+                      })()}
                     </PopoverTrigger>
                     <PopoverContent
                       align="end"
                       className="w-56 gap-1 rounded-xl p-1.5"
                     >
-                      <div className="px-2.5 py-1.5">
-                        <div className="flex items-center gap-1.5 text-xs font-semibold">
-                          <Bot
-                            className={`size-3.5 ${
-                              activeConv.aiEnabled
-                                ? "text-violet-600 dark:text-violet-400"
-                                : "text-muted-foreground"
-                            }`}
-                          />
-                          <span>
-                            {activeConv.aiEnabled
-                              ? "AI Auto-Reply Active"
-                              : "AI Auto-Reply Paused"}
-                          </span>
-                        </div>
-                        {!activeConv.aiEnabled && activeConv.aiPausedUntil && (
-                          <div className="mt-0.5 text-[11px] text-muted-foreground">
-                            Resumes{" "}
-                            {new Date(activeConv.aiPausedUntil).toLocaleString(
-                              "en-US",
-                              {
-                                month: "short",
-                                day: "numeric",
-                                hour: "numeric",
-                                minute: "2-digit",
-                              },
+                      {(() => {
+                        const remaining = formatRemainingTime(
+                          activeConv.aiPausedUntil,
+                          nowTick,
+                        );
+                        const isPaused =
+                          !activeConv.aiEnabled || Boolean(remaining);
+                        return (
+                          <>
+                            <div className="px-2.5 py-1.5">
+                              <div className="flex items-center gap-1.5 text-xs font-semibold">
+                                <Bot
+                                  className={`size-3.5 ${
+                                    !isPaused
+                                      ? "text-violet-600 dark:text-violet-400"
+                                      : "text-amber-600 dark:text-amber-400"
+                                  }`}
+                                />
+                                <span>
+                                  {!isPaused
+                                    ? "AI Auto-Reply Active"
+                                    : "AI Auto-Reply Paused"}
+                                </span>
+                              </div>
+                              {isPaused && activeConv.aiPausedUntil && (
+                                <div className="mt-0.5 text-[11px] text-muted-foreground">
+                                  Resumes{" "}
+                                  {new Date(
+                                    activeConv.aiPausedUntil,
+                                  ).toLocaleString("en-US", {
+                                    month: "short",
+                                    day: "numeric",
+                                    hour: "numeric",
+                                    minute: "2-digit",
+                                  })}
+                                </div>
+                              )}
+                            </div>
+
+                            {isPaused && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setAiMenuOpen(false);
+                                  void handleToggleAi(true);
+                                }}
+                                className="flex w-full items-center gap-2 rounded-lg bg-violet-500/12 px-2.5 py-1.5 text-left text-xs font-semibold text-violet-600 transition-colors hover:bg-violet-500/20 dark:text-violet-400"
+                              >
+                                <Sparkles className="size-3.5" />
+                                Resume AI now
+                              </button>
                             )}
-                          </div>
-                        )}
-                      </div>
 
-                      {!activeConv.aiEnabled && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setAiMenuOpen(false);
-                            void handleToggleAi(true);
-                          }}
-                          className="flex w-full items-center gap-2 rounded-lg bg-violet-500/12 px-2.5 py-1.5 text-left text-xs font-semibold text-violet-600 transition-colors hover:bg-violet-500/20 dark:text-violet-400"
-                        >
-                          <Sparkles className="size-3.5" />
-                          Resume AI now
-                        </button>
-                      )}
-
-                      <div className="my-1 h-px bg-border/60" />
-                      <div className="px-2.5 py-1 text-[10.5px] font-medium text-muted-foreground">
-                        {activeConv.aiEnabled
-                          ? "Pause AI for"
-                          : "Pause again for"}
-                      </div>
+                            <div className="my-1 h-px bg-border/60" />
+                            <div className="px-2.5 py-1 text-[10.5px] font-medium text-muted-foreground">
+                              {!isPaused ? "Pause AI for" : "Pause again for"}
+                            </div>
+                          </>
+                        );
+                      })()}
                       {(
                         [
+                          { label: "5 minutes", minutes: 5 },
                           { label: "30 minutes", minutes: 30 },
                           { label: "2 hours", minutes: 120 },
                           { label: "24 hours", minutes: 1440 },
@@ -1906,14 +1941,22 @@ export default function ChatInboxPage() {
                         Boolean(prev) &&
                         prev.type !== "call_log" &&
                         !showDateDivider &&
-                        prev.senderType === msg.senderType;
+                        prev.senderType === msg.senderType &&
+                        (isInbound ||
+                          String(prev.senderName ?? "") ===
+                            String(msg.senderName ?? ""));
                       const sameAsNext =
                         Boolean(next) &&
                         next.type !== "call_log" &&
                         dateKey === nextDateKey &&
-                        next.senderType === msg.senderType;
+                        next.senderType === msg.senderType &&
+                        (isInbound ||
+                          String(next.senderName ?? "") ===
+                            String(msg.senderName ?? ""));
 
                       const showAvatar = isInbound && !sameAsPrev;
+                      const showAgentHeader =
+                        !isInbound && !isAi && !sameAsPrev && Boolean(msg.senderName);
                       const showFooter =
                         !sameAsNext ||
                         msg._status === "sending" ||
@@ -2015,6 +2058,13 @@ export default function ChatInboxPage() {
                                     </TraceIcon>
                                     <TraceTitle>AI Auto-Reply</TraceTitle>
                                   </TraceLine>
+                                </MessageHeader>
+                              )}
+                              {showAgentHeader && (
+                                <MessageHeader className="justify-end px-1">
+                                  <span className="text-[11px] font-medium text-muted-foreground">
+                                    {senderLabel}
+                                  </span>
                                 </MessageHeader>
                               )}
                               <div
@@ -2207,7 +2257,10 @@ export default function ChatInboxPage() {
                                     title?: string;
                                     subtitle?: string;
                                     imageUrl?: string;
-                                    buttons?: Array<{ title?: string }>;
+                                    buttons?: Array<{
+                                      title?: string;
+                                      payload?: string;
+                                    }>;
                                   }>;
                                   receipt?: {
                                     orderNumber?: string;
@@ -2229,6 +2282,17 @@ export default function ChatInboxPage() {
                                   ? parsedMeta.cards
                                   : [];
                                 const richReceipt = parsedMeta.receipt;
+                                const extractProductIdFromCard = (card: {
+                                  buttons?: Array<{ payload?: string }>;
+                                }): number | null => {
+                                  for (const b of card.buttons ?? []) {
+                                    const m = String(b?.payload ?? "").match(
+                                      /^(?:ORDER|VIEW)_ID_(\d+)_/i,
+                                    );
+                                    if (m?.[1]) return Number(m[1]);
+                                  }
+                                  return null;
+                                };
                                 const richChips = [
                                   ...(Array.isArray(parsedMeta.buttons)
                                     ? parsedMeta.buttons
@@ -2253,29 +2317,36 @@ export default function ChatInboxPage() {
 
                                 return (
                                   <div
-                                    className={`flex max-w-[85%] flex-col gap-2 ${
+                                    className={`flex min-w-0 max-w-[85%] flex-col gap-2 ${
                                       isInbound ? "items-start" : "items-end"
                                     }`}
                                   >
                                     {richReceipt && (
-                                      <div className="w-[260px] max-w-full overflow-hidden rounded-2xl border border-border/70 bg-card text-card-foreground shadow-sm">
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          if (richReceipt.orderNumber) {
+                                            Drawer.open("orders:view", {
+                                              orderNumber:
+                                                richReceipt.orderNumber,
+                                            });
+                                          }
+                                        }}
+                                        className={`w-[260px] max-w-full overflow-hidden rounded-2xl border border-border/70 bg-card text-left text-card-foreground shadow-sm transition-all ${
+                                          richReceipt.orderNumber
+                                            ? "cursor-pointer hover:border-primary/50 hover:shadow-md"
+                                            : "cursor-default"
+                                        }`}
+                                      >
                                         <div className="flex items-center justify-between border-b border-border/60 bg-muted/40 px-3.5 py-2">
                                           <span className="flex items-center gap-1.5 text-xs font-semibold">
                                             <Check className="size-3.5 text-emerald-500" />
                                             Order Confirmation
                                           </span>
                                           {richReceipt.orderNumber && (
-                                            <button
-                                              type="button"
-                                              onClick={() =>
-                                                navigate(
-                                                  `${orgBranchHref(workspace.org.oid, workspace.branch.bid)}/orders/list?search=${encodeURIComponent(richReceipt.orderNumber!)}`,
-                                                )
-                                              }
-                                              className="font-mono text-[10.5px] font-semibold text-primary hover:underline"
-                                            >
+                                            <span className="font-mono text-[10.5px] font-semibold text-primary">
                                               {richReceipt.orderNumber}
-                                            </button>
+                                            </span>
                                           )}
                                         </div>
                                         <div className="flex flex-col gap-1.5 px-3.5 py-2.5 text-xs">
@@ -2314,55 +2385,80 @@ export default function ChatInboxPage() {
                                               {richReceipt.address.street1}
                                             </div>
                                           )}
+                                          {richReceipt.orderNumber && (
+                                            <div className="mt-0.5 text-[10.5px] font-medium text-primary">
+                                              Click to view full order
+                                            </div>
+                                          )}
                                         </div>
-                                      </div>
+                                      </button>
                                     )}
 
                                     {richCards.length > 0 && (
-                                      <div className="flex max-w-full gap-2 overflow-x-auto pb-1">
-                                        {richCards.slice(0, 6).map((c, ci) => (
-                                          <div
-                                            key={ci}
-                                            className="w-[180px] shrink-0 overflow-hidden rounded-2xl border border-border/70 bg-card text-card-foreground shadow-sm"
-                                          >
-                                            {c.imageUrl && (
-                                              <img
-                                                src={c.imageUrl}
-                                                alt={c.title || "Item"}
-                                                onLoad={() => {
-                                                  if (isNearBottomRef.current) {
-                                                    scrollTimelineToBottom("auto");
-                                                  }
-                                                }}
-                                                className="h-24 w-full object-cover"
-                                              />
-                                            )}
-                                            <div className="flex flex-col gap-1 p-2.5">
-                                              <div className="line-clamp-2 text-xs font-semibold leading-snug">
-                                                {c.title}
-                                              </div>
-                                              {c.subtitle && (
-                                                <div className="line-clamp-1 text-[10.5px] text-muted-foreground">
-                                                  {c.subtitle}
-                                                </div>
-                                              )}
-                                              {Array.isArray(c.buttons) &&
-                                                c.buttons.length > 0 && (
-                                                  <div className="mt-1 flex flex-wrap gap-1">
-                                                    {c.buttons.map((b, bi) => (
-                                                      <span
-                                                        key={bi}
-                                                        className="rounded-md bg-muted px-1.5 py-0.5 text-[10px] font-medium text-foreground/80"
-                                                      >
-                                                        {b.title}
+                                      <Carousel
+                                        opts={{ align: "start", dragFree: true }}
+                                        className="w-full max-w-full"
+                                      >
+                                        <CarouselContent className="-ml-2 pb-1">
+                                          {richCards.slice(0, 6).map((c, ci) => {
+                                            const cardProductId =
+                                              extractProductIdFromCard(c);
+                                            return (
+                                              <CarouselItem
+                                                key={ci}
+                                                className="basis-[188px] pl-2"
+                                              >
+                                                <button
+                                                  type="button"
+                                                  disabled={!cardProductId}
+                                                  onClick={() => {
+                                                    if (cardProductId) {
+                                                      Drawer.open("products:view", {
+                                                        productId: cardProductId,
+                                                      });
+                                                    }
+                                                  }}
+                                                  className={`h-full w-full overflow-hidden rounded-2xl border border-border/70 bg-card text-left text-card-foreground shadow-sm transition-all ${
+                                                    cardProductId
+                                                      ? "cursor-pointer hover:border-primary/50 hover:shadow-md"
+                                                      : "cursor-default"
+                                                  }`}
+                                                >
+                                                  {c.imageUrl && (
+                                                    <img
+                                                      src={c.imageUrl}
+                                                      alt={c.title || "Item"}
+                                                      onLoad={() => {
+                                                        if (isNearBottomRef.current) {
+                                                          scrollTimelineToBottom("auto");
+                                                        }
+                                                      }}
+                                                      className="h-24 w-full object-cover"
+                                                    />
+                                                  )}
+                                                  <div className="flex flex-col gap-1 p-2.5">
+                                                    <div className="line-clamp-2 text-xs font-semibold leading-snug">
+                                                      {c.title}
+                                                    </div>
+                                                    {c.subtitle && (
+                                                      <div className="line-clamp-1 text-[10.5px] text-muted-foreground">
+                                                        {c.subtitle}
+                                                      </div>
+                                                    )}
+                                                    {cardProductId && (
+                                                      <span className="mt-0.5 text-[10.5px] font-medium text-primary">
+                                                        View product
                                                       </span>
-                                                    ))}
+                                                    )}
                                                   </div>
-                                                )}
-                                            </div>
-                                          </div>
-                                        ))}
-                                      </div>
+                                                </button>
+                                              </CarouselItem>
+                                            );
+                                          })}
+                                        </CarouselContent>
+                                        <CarouselPrevious className="left-1.5 top-1/2 size-7 -translate-y-1/2 border-border/60 bg-background/90 shadow-md backdrop-blur-sm disabled:pointer-events-none disabled:opacity-0" />
+                                        <CarouselNext className="right-1.5 top-1/2 size-7 -translate-y-1/2 border-border/60 bg-background/90 shadow-md backdrop-blur-sm disabled:pointer-events-none disabled:opacity-0" />
+                                      </Carousel>
                                     )}
 
                                     {msg.body && (
@@ -3098,9 +3194,16 @@ export default function ChatInboxPage() {
                   ) : (
                     <div className="flex flex-col gap-1.5">
                       {contactDetails.orders.map((ord: ChatOrderSummary) => (
-                        <div
+                        <button
                           key={ord.id}
-                          className="flex items-center justify-between gap-2 rounded-xl bg-background/90 px-3 py-2"
+                          type="button"
+                          onClick={() =>
+                            Drawer.open("orders:view", {
+                              orderId: ord.id,
+                              orderNumber: ord.orderNumber,
+                            })
+                          }
+                          className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl border border-transparent bg-background/90 px-3 py-2 text-left transition-all hover:border-primary/40 hover:bg-background"
                         >
                           <div className="min-w-0">
                             <div className="truncate text-[12px] font-semibold">
@@ -3125,7 +3228,7 @@ export default function ChatInboxPage() {
                               {ord.status.replace(/_/g, " ")}
                             </span>
                           </div>
-                        </div>
+                        </button>
                       ))}
                     </div>
                   )}

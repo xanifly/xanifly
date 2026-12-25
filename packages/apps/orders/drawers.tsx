@@ -1,8 +1,9 @@
 import { useSync } from "xansync";
 import { Auth, type AppDrawerComponentProps, type AppDrawerConfig } from "xanos";
 import { useUserBranchWorkspace } from "xanos/hooks";
+import { OrderModel } from "./db";
 import { EMPTY_ORDER_META, fetchOrderMeta } from "./lib/orderData";
-import type { OrderRow } from "./lib/orderUtils";
+import { mapOrderRow, type OrderRow } from "./lib/orderUtils";
 import { OrderDetailDrawer } from "./partials/OrderDetailDrawer";
 import { OrderDrawer } from "./partials/OrderDrawer";
 import { ordersPermission } from "./permission";
@@ -12,7 +13,9 @@ export type CreateOrderDrawerProps = {
 };
 
 export type ViewOrderDrawerProps = {
-  order: OrderRow;
+  order?: OrderRow | null;
+  orderId?: number;
+  orderNumber?: string;
   branchName?: string;
   onUpdated?: (order: OrderRow) => void;
   onDeleted?: (orderId: number) => void;
@@ -61,7 +64,28 @@ function GlobalOrderViewDrawer({
 }: AppDrawerComponentProps<ViewOrderDrawerProps, OrderRow>) {
   const user = Auth.data();
   const workspace = useUserBranchWorkspace();
-  if (!workspace || !user) return null;
+  const orgId = workspace?.org.id ?? 0;
+
+  const lookupState = useSync(async () => {
+    if (props.order || !orgId) return null;
+    if (props.orderId && props.orderId > 0) {
+      const row = await OrderModel.findOne({
+        where: { id: props.orderId, organization: orgId },
+      });
+      return row ? mapOrderRow(row) : null;
+    }
+    const num = String(props.orderNumber ?? "").trim();
+    if (num) {
+      const row = await OrderModel.findOne({
+        where: { orderNumber: num, organization: orgId },
+      });
+      return row ? mapOrderRow(row) : null;
+    }
+    return null;
+  }, [orgId, props.order?.id, props.orderId, props.orderNumber]);
+
+  const resolvedOrder = props.order ?? lookupState.data ?? null;
+  if (!workspace || !user || !resolvedOrder) return null;
 
   const canManage = ordersPermission.has("manage");
   const canCancel = ordersPermission.has("cancel");
@@ -73,7 +97,7 @@ function GlobalOrderViewDrawer({
       onOpenChange={(nextOpen) => {
         if (!nextOpen) close();
       }}
-      order={props.order}
+      order={resolvedOrder}
       orgId={workspace.org.id}
       orgName={workspace.org.name}
       branchName={props.branchName ?? workspace.branch.name}

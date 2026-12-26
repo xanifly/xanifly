@@ -1,5 +1,5 @@
 import { Model, XQL } from "xansql";
-import { OrganizationSchema } from "xanos/db";
+import { OrganizationSchema, toPublicUploadUrl } from "xanos/db";
 
 export type FinanceAccountType = "cash" | "bank" | "mfs";
 
@@ -9,6 +9,7 @@ class FinanceAccountSchema extends Model {
     id: XQL.id(),
     organization: XQL.one(OrganizationSchema).onDelete("CASCADE").index(),
     name: XQL.string(120),
+    logo: XQL.photo().nullable().transform(toPublicUploadUrl),
     type: XQL.enum(["cash", "bank", "mfs"] as const)
       .default("cash")
       .index(),

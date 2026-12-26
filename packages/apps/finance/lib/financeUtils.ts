@@ -8,6 +8,7 @@ export type FinanceAccountRow = {
   id: number;
   orgId: number;
   name: string;
+  logo: string | null;
   type: FinanceAccountType;
   accountNumber: string | null;
   openingBalance: number;
@@ -37,6 +38,10 @@ export type FinanceTransactionRow = {
   toAccountId: number | null;
   categoryId: number | null;
   type: FinanceTransactionType;
+  sourceApp?: string | null;
+  sourceId?: number | null;
+  sourceRef?: string | null;
+  paymentMethod?: string | null;
   amount: number;
   reference: string | null;
   note: string | null;

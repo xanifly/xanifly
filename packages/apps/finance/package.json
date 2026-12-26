@@ -7,11 +7,11 @@
     ".": "./config.ts",
     "./config": "./config.ts",
     "./db": "./db.ts",
+    "./ledger": "./lib/ledger.ts",
     "./permission": "./permission.ts"
   },
   "dependencies": {
-    "@xanos/inventory": "*",
-    "@xanos/orders": "*"
+    "@xanos/inventory": "*"
   },
   "peerDependencies": {
     "xanos": "*"

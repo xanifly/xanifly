@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useSync } from "xansync";
+import { Finance } from "@xanos/finance/ledger";
 import {
   ArrowLeft,
   ArrowRight,
@@ -44,7 +46,6 @@ import {
   type OrderMetaBundle,
 } from "../lib/orderData";
 import {
-  ORDER_PAYMENT_METHOD_LABELS,
   ORDER_STATUS_META,
   formatMoney,
   formatQty,
@@ -119,11 +120,39 @@ export function OrderDrawer({
   const [discountText, setDiscountText] = useState("");
   const [shippingText, setShippingText] = useState("60");
 
-  // Payment & delivery
-  const [paymentMethod, setPaymentMethod] = useState<OrderPaymentMethod>("cod");
+  // Payment & delivery (backed directly by active Finance accounts)
+  const financeAccountsState = useSync(
+    () => (open && orgId ? Finance.listActiveAccounts(orgId) : Promise.resolve([])),
+    [open, orgId],
+  );
+  const financeAccounts = financeAccountsState.data ?? [];
+  const [selectedFinanceAccountId, setSelectedFinanceAccountId] = useState<string>("");
   const [paidText, setPaidText] = useState("0");
   const [note, setNote] = useState("");
   const [saving, setSaving] = useState(false);
+
+  const selectedFinanceAccount = useMemo(
+    () =>
+      financeAccounts.find((a) => String(a.id) === selectedFinanceAccountId) ??
+      financeAccounts.find((a) => a.isDefault) ??
+      financeAccounts[0] ??
+      null,
+    [financeAccounts, selectedFinanceAccountId],
+  );
+
+  useEffect(() => {
+    if (!selectedFinanceAccountId && selectedFinanceAccount) {
+      setSelectedFinanceAccountId(String(selectedFinanceAccount.id));
+    }
+  }, [selectedFinanceAccountId, selectedFinanceAccount]);
+
+  const paymentMethod: OrderPaymentMethod = selectedFinanceAccount
+    ? selectedFinanceAccount.type === "bank"
+      ? "bank"
+      : selectedFinanceAccount.type === "mfs"
+        ? "mobile_banking"
+        : "cash"
+    : "cod";
 
   const didPrefillCustomerRef = useRef(false);
 
@@ -185,7 +214,7 @@ export function OrderDrawer({
     setDiscountType("flat");
     setDiscountText("");
     setShippingText("60");
-    setPaymentMethod("cod");
+    setSelectedFinanceAccountId("");
     setPaidText("0");
     setNote("");
   };
@@ -386,6 +415,7 @@ export function OrderDrawer({
         source,
         status,
         paymentMethod,
+        financeAccountId: selectedFinanceAccount?.id ?? null,
         paidAmount: paidNum,
         discountAmount: totals.discountAmount,
         shippingFee: totals.shippingFee,
@@ -878,7 +908,6 @@ export function OrderDrawer({
                         size="xs"
                         variant={paidNum === 0 ? "secondary" : "ghost"}
                         onClick={() => {
-                          setPaymentMethod("cod");
                           setPaidText("0");
                         }}
                       >
@@ -901,24 +930,22 @@ export function OrderDrawer({
                   </div>
                   <div className="grid grid-cols-2 gap-3">
                     <Select
-                      value={paymentMethod}
-                      onValueChange={(v) =>
-                        v && setPaymentMethod(v as OrderPaymentMethod)
-                      }
+                      value={selectedFinanceAccount ? String(selectedFinanceAccount.id) : ""}
+                      onValueChange={(v) => v && setSelectedFinanceAccountId(v)}
+                      disabled={financeAccounts.length === 0}
                     >
                       <SelectTrigger className="h-9 w-full">
                         <SelectValue>
-                          {ORDER_PAYMENT_METHOD_LABELS[paymentMethod]}
+                          {selectedFinanceAccount
+                            ? selectedFinanceAccount.name
+                            : "No Finance Account"}
                         </SelectValue>
                       </SelectTrigger>
                       <SelectContent>
-                        {(
-                          Object.keys(
-                            ORDER_PAYMENT_METHOD_LABELS,
-                          ) as OrderPaymentMethod[]
-                        ).map((m) => (
-                          <SelectItem key={m} value={m}>
-                            {ORDER_PAYMENT_METHOD_LABELS[m]}
+                        {financeAccounts.map((acc) => (
+                          <SelectItem key={acc.id} value={String(acc.id)}>
+                            {acc.name}
+                            {acc.isDefault ? " (Default)" : ""}
                           </SelectItem>
                         ))}
                       </SelectContent>

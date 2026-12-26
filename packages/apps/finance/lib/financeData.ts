@@ -1,5 +1,4 @@
 import { extractRelationId } from "xanos";
-import { OrderItemModel, OrderModel } from "@xanos/orders/db";
 import {
   FinanceAccountModel,
   FinanceCategoryModel,
@@ -11,6 +10,7 @@ import {
 import {
   DEFAULT_EXPENSE_CATEGORIES,
   DEFAULT_INCOME_CATEGORIES,
+  toYmd,
   type FinanceAccountRow,
   type FinanceCategoryRow,
   type FinanceTransactionRow,
@@ -31,6 +31,7 @@ function mapAccount(raw: any): FinanceAccountRow {
     id: Number(raw.id),
     orgId: extractRelationId(raw.organization),
     name: String(raw.name ?? ""),
+    logo: typeof raw.logo === "string" && raw.logo.trim() ? raw.logo.trim() : null,
     type: (raw.type === "bank" || raw.type === "mfs" ? raw.type : "cash") as FinanceAccountType,
     accountNumber: typeof raw.accountNumber === "string" ? raw.accountNumber : null,
     openingBalance: Number(raw.openingBalance ?? 0),
@@ -67,6 +68,10 @@ function mapTransaction(raw: any): FinanceTransactionRow {
     toAccountId: toAcc > 0 ? toAcc : null,
     categoryId: cat > 0 ? cat : null,
     type: (raw.type === "income" || raw.type === "transfer" ? raw.type : "expense") as FinanceTransactionType,
+    sourceApp: typeof raw.sourceApp === "string" && raw.sourceApp.trim() ? raw.sourceApp.trim() : null,
+    sourceId: raw.sourceId != null ? Number(raw.sourceId) : null,
+    sourceRef: typeof raw.sourceRef === "string" && raw.sourceRef.trim() ? raw.sourceRef.trim() : null,
+    paymentMethod: typeof raw.paymentMethod === "string" && raw.paymentMethod.trim() ? raw.paymentMethod.trim() : null,
     amount: Number(raw.amount ?? 0),
     reference: typeof raw.reference === "string" ? raw.reference : null,
     note: typeof raw.note === "string" ? raw.note : null,
@@ -175,6 +180,102 @@ export async function fetchFinanceTransactions(params: {
   return rows.map(mapTransaction);
 }
 
+/**
+ * Returns daily ending balances for each account over the last `days` days,
+ * derived backwards from each account's currentBalance so the final point
+ * always matches the exact live balance.
+ */
+export async function fetchAccountBalanceHistory(
+  orgId: number,
+  accounts: FinanceAccountRow[],
+  days = 14,
+): Promise<Record<number, number[]>> {
+  const result: Record<number, number[]> = {};
+  if (!orgId || accounts.length === 0) return result;
+
+  const safeDays = Math.max(7, Math.min(90, days));
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const start = new Date(today);
+  start.setDate(start.getDate() - (safeDays - 1));
+
+  const dayKeys: string[] = [];
+  for (let i = 0; i < safeDays; i++) {
+    const d = new Date(start);
+    d.setDate(start.getDate() + i);
+    dayKeys.push(toYmd(d));
+  }
+
+  const fromDate = new Date(start);
+  fromDate.setHours(0, 0, 0, 0);
+  const toDate = new Date(today);
+  toDate.setHours(23, 59, 59, 999);
+
+  const txs = await FinanceTransactionModel.find({
+    where: {
+      organization: orgId,
+      occurredAt: { gte: fromDate, lte: toDate },
+    },
+    order: { occurredAt: "asc", id: "asc" },
+  });
+
+  // Map accountId -> dayKey -> net balance delta on that day
+  const deltasByAcc = new Map<number, Map<string, number>>();
+  const addDelta = (accId: number, dayKey: string, delta: number) => {
+    if (!accId || !delta) return;
+    let dayMap = deltasByAcc.get(accId);
+    if (!dayMap) {
+      dayMap = new Map();
+      deltasByAcc.set(accId, dayMap);
+    }
+    dayMap.set(dayKey, (dayMap.get(dayKey) ?? 0) + delta);
+  };
+
+  for (const raw of txs) {
+    const accId = extractRelationId(raw.account);
+    const toAccId = extractRelationId(raw.toAccount);
+    const amount = Number(raw.amount ?? 0);
+    if (!amount) continue;
+    const rawOccurred: unknown = raw.occurredAt ?? raw.createdAt;
+    let dayKey = "";
+    if (rawOccurred instanceof Date && !Number.isNaN(rawOccurred.getTime())) {
+      dayKey = toYmd(rawOccurred);
+    } else if (typeof rawOccurred === "string" && rawOccurred.length >= 10) {
+      if (/^\d{4}-\d{2}-\d{2}/.test(rawOccurred)) {
+        dayKey = rawOccurred.slice(0, 10);
+      } else {
+        const parsed = new Date(rawOccurred);
+        if (!Number.isNaN(parsed.getTime())) dayKey = toYmd(parsed);
+      }
+    }
+    if (!dayKey) continue;
+
+    if (raw.type === "income") {
+      addDelta(accId, dayKey, amount);
+    } else if (raw.type === "expense") {
+      addDelta(accId, dayKey, -amount);
+    } else if (raw.type === "transfer") {
+      addDelta(accId, dayKey, -amount);
+      if (toAccId > 0) addDelta(toAccId, dayKey, amount);
+    }
+  }
+
+  for (const acc of accounts) {
+    const dayMap = deltasByAcc.get(acc.id);
+    const series = new Array<number>(safeDays);
+    let running = round2(acc.currentBalance);
+    for (let i = safeDays - 1; i >= 0; i--) {
+      series[i] = running;
+      const key = dayKeys[i];
+      const delta = key ? (dayMap?.get(key) ?? 0) : 0;
+      running = round2(running - delta);
+    }
+    result[acc.id] = series;
+  }
+
+  return result;
+}
+
 export async function saveFinanceAccount(payload: {
   id?: number;
   orgId: number;
@@ -185,15 +286,38 @@ export async function saveFinanceAccount(payload: {
   isDefault?: boolean;
   note?: string | null;
   status?: "active" | "inactive";
+  logo?: File | null;
+  removeLogo?: boolean;
 }): Promise<FinanceAccountRow> {
+  const isDefault = Boolean(payload.isDefault);
+  if (isDefault) {
+    const existingDefaults = await FinanceAccountModel.find({
+      where: { organization: payload.orgId, isDefault: true },
+    });
+    for (const acc of existingDefaults) {
+      const accId = Number((acc as any)?.id ?? 0);
+      if (accId && accId !== payload.id) {
+        await FinanceAccountModel.update({
+          where: { id: accId },
+          data: { isDefault: false },
+        });
+      }
+    }
+  }
+
   const data = {
     organization: payload.orgId,
     name: payload.name.trim(),
     type: payload.type,
     accountNumber: payload.accountNumber?.trim() || null,
-    isDefault: Boolean(payload.isDefault),
+    isDefault,
     note: payload.note?.trim() || null,
     status: payload.status ?? "active",
+    ...(payload.logo
+      ? { logo: payload.logo }
+      : payload.removeLogo
+        ? { logo: null }
+        : {}),
   };
 
   if (payload.id) {
@@ -360,61 +484,36 @@ export async function fetchProfitAndLoss(params: {
   const { orgId, branchId, from, to } = params;
   const txWhere: Record<string, any> = {
     organization: orgId,
-    occurredAt: { gte: `${from} 00:00:00`, lte: `${to} 23:59:59` },
+    occurredAt: { gte: new Date(`${from}T00:00:00`), lte: new Date(`${to}T23:59:59.999`) },
   };
   if (branchId) txWhere.branch = branchId;
 
   const txs = await FinanceTransactionModel.find({ where: txWhere });
+  let salesRevenue = 0;
+  let salesCount = 0;
   let otherIncome = 0;
   let totalExpenses = 0;
   for (const t of txs) {
     const amt = Number(t.amount ?? 0);
-    if (t.type === "income") otherIncome += amt;
-    else if (t.type === "expense") totalExpenses += amt;
-  }
-
-  // Pull sales revenue & COGS from @xanos/orders (safely ignored if orders app/table has no rows)
-  let salesRevenue = 0;
-  let salesCount = 0;
-  let cogs = 0;
-  try {
-    const orderWhere: Record<string, any> = {
-      organization: orgId,
-      createdAt: { gte: `${from} 00:00:00`, lte: `${to} 23:59:59` },
-    };
-    if (branchId) orderWhere.branch = branchId;
-    const orders = await OrderModel.find({ where: orderWhere });
-    const activeOrders = orders.filter(
-      (o: any) => o.status !== "cancelled" && o.status !== "returned",
-    );
-    salesCount = activeOrders.length;
-    const orderIds: number[] = [];
-    for (const o of activeOrders) {
-      salesRevenue += Number(o.subtotal ?? 0) - Number(o.discountAmount ?? 0);
-      orderIds.push(Number(o.id));
-    }
-
-    for (let i = 0; i < orderIds.length; i += 500) {
-      const chunk = orderIds.slice(i, i + 500);
-      if (chunk.length === 0) continue;
-      const items = await OrderItemModel.find({
-        where: { order: { in: chunk } },
-      });
-      for (const it of items) {
-        cogs += Number(it.unitCost ?? 0) * Number(it.quantity ?? 0);
+    if (t.type === "income") {
+      if (t.sourceApp) {
+        salesRevenue += amt;
+        salesCount += 1;
+      } else {
+        otherIncome += amt;
       }
+    } else if (t.type === "expense") {
+      totalExpenses += amt;
     }
-  } catch {
-    // Orders table may not exist or be empty
   }
 
   salesRevenue = round2(salesRevenue);
-  cogs = round2(cogs);
+  const cogs = 0;
   otherIncome = round2(otherIncome);
   totalExpenses = round2(totalExpenses);
   const grossProfit = round2(salesRevenue - cogs);
   const netProfit = round2(grossProfit + otherIncome - totalExpenses);
-  const netCashflow = round2(otherIncome - totalExpenses);
+  const netCashflow = round2(salesRevenue + otherIncome - totalExpenses);
 
   return {
     salesRevenue,

@@ -13,7 +13,6 @@ Complete business finance management: cash/bank/MFS accounts, operating expenses
 ## Dependencies
 
 - `@xanos/inventory` (reuses `DateRangeFilter`)
-- `@xanos/orders` (reads active order revenue & COGS for Profit & Loss)
 
 ## Routes (`pages/`)
 

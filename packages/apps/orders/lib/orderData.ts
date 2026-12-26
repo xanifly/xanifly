@@ -1,6 +1,7 @@
 import { Notification, extractRelationId } from "xanos";
 import { BranchModel } from "xanos/db";
 import { CustomerLedgerModel, CustomerModel } from "@xanos/customers/db";
+import { Finance } from "@xanos/finance/ledger";
 import {
   InventoryMovementModel,
   InventoryStockModel,
@@ -452,6 +453,7 @@ export async function createOrder({
   source,
   status,
   paymentMethod,
+  financeAccountId,
   paidAmount,
   discountAmount,
   shippingFee,
@@ -467,6 +469,7 @@ export async function createOrder({
   source: OrderSource;
   status: OrderStatus;
   paymentMethod: OrderPaymentMethod;
+  financeAccountId?: number | null;
   paidAmount: number;
   discountAmount: number;
   shippingFee: number;
@@ -632,6 +635,21 @@ export async function createOrder({
   const fresh = await OrderModel.findById(orderId);
   const mappedOrder = mapOrderRow(fresh ?? created);
 
+  if (safePaid > 0) {
+    void Finance.syncPaid({
+      orgId,
+      branchId,
+      sourceApp: "orders",
+      sourceId: mappedOrder.id,
+      sourceRef: mappedOrder.orderNumber,
+      targetAmount: safePaid,
+      accountId: financeAccountId ?? null,
+      paymentMethod: mappedOrder.paymentMethod,
+      note: `Order payment (${mappedOrder.orderNumber})`,
+      userId,
+    }).catch(() => {});
+  }
+
   void Notification.send({
     orgId,
     branchId,
@@ -796,6 +814,24 @@ export async function updateOrderStatus({
 
   const fresh = await OrderModel.findById(order.id);
   const mappedOrder = mapOrderRow(fresh ?? { ...order, status: nextStatus });
+
+  // Keep Finance ledger strictly synced with order's paid amount (0 on cancel/return)
+  const financeTarget =
+    nextStatus === "cancelled" || nextStatus === "returned" ? 0 : nextPaid;
+  void Finance.syncPaid({
+    orgId,
+    branchId: mappedOrder.branchId,
+    sourceApp: "orders",
+    sourceId: mappedOrder.id,
+    sourceRef: mappedOrder.orderNumber,
+    targetAmount: financeTarget,
+    paymentMethod: mappedOrder.paymentMethod,
+    note:
+      nextStatus === "cancelled" || nextStatus === "returned"
+        ? `Reversal: order ${mappedOrder.orderNumber} ${nextStatus}`
+        : `Order payment (${mappedOrder.orderNumber})`,
+    userId,
+  }).catch(() => {});
 
   if (nextStatus !== order.status) {
     const label = nextStatus.replace(/_/g, " ");

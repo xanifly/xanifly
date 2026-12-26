@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { AlertCircle, Loader2 } from "lucide-react";
+import { AlertCircle, Loader2, Upload, Wallet } from "lucide-react";
 import { useSync } from "xansync";
 import { Auth, type AppDrawerComponentProps, type AppDrawerConfig } from "xanos";
 import { useUserBranchWorkspace } from "xanos/hooks";
@@ -350,6 +350,11 @@ function AccountDrawerContent({
   const existing = props.account ?? null;
 
   const [name, setName] = useState(existing?.name ?? "");
+  const [logoFile, setLogoFile] = useState<File | null>(null);
+  const [logoPreview, setLogoPreview] = useState<string | null>(
+    existing?.logo ?? null,
+  );
+  const [removeLogo, setRemoveLogo] = useState(false);
   const [type, setType] = useState<FinanceAccountType>(existing?.type ?? "cash");
   const [accountNumber, setAccountNumber] = useState(
     existing?.accountNumber ?? "",
@@ -386,6 +391,8 @@ function AccountDrawerContent({
         isDefault,
         note: note.trim() || null,
         status,
+        logo: logoFile,
+        removeLogo,
       });
       toast.add({
         title: existing ? `${saved.name} updated.` : `${saved.name} created.`,
@@ -409,6 +416,71 @@ function AccountDrawerContent({
               <AlertDescription>{error}</AlertDescription>
             </Alert>
           )}
+
+          {/* Account Logo Upload (Native Xansql) */}
+          <div className="flex items-center gap-3.5">
+            <div className="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-border/70 bg-muted/50">
+              {logoPreview ? (
+                <img
+                  src={logoPreview}
+                  alt={name || "Account logo"}
+                  className="size-full object-cover"
+                />
+              ) : (
+                <Wallet className="size-5 text-muted-foreground" />
+              )}
+            </div>
+            <div className="flex flex-col gap-1">
+              <div className="flex items-center gap-2">
+                <label className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-input bg-card px-3 text-xs font-medium shadow-xs transition-colors hover:border-foreground/25">
+                  <Upload className="size-3.5" />
+                  Upload logo
+                  <input
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                    className="sr-only"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = "";
+                      if (!file) return;
+                      if (file.size > 2 * 1024 * 1024) {
+                        setError("Logo image must be 2 MB or smaller.");
+                        return;
+                      }
+                      setError(null);
+                      setLogoFile(file);
+                      setRemoveLogo(false);
+                      const reader = new FileReader();
+                      reader.onload = () => {
+                        if (typeof reader.result === "string") {
+                          setLogoPreview(reader.result);
+                        }
+                      };
+                      reader.readAsDataURL(file);
+                    }}
+                  />
+                </label>
+                {logoPreview && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="h-8 px-2 text-xs text-muted-foreground hover:text-destructive"
+                    onClick={() => {
+                      setLogoFile(null);
+                      setLogoPreview(null);
+                      setRemoveLogo(true);
+                    }}
+                  >
+                    Remove
+                  </Button>
+                )}
+              </div>
+              <p className="text-[11px] text-muted-foreground">
+                Optional logo shown on the bank card (PNG, JPG, WebP, SVG).
+              </p>
+            </div>
+          </div>
 
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="acc-name">Account Name</Label>

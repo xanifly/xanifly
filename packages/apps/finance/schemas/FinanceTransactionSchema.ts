@@ -23,6 +23,10 @@ class FinanceTransactionSchema extends Model {
     type: XQL.enum(["income", "expense", "transfer"] as const)
       .default("expense")
       .index(),
+    sourceApp: XQL.string(60).nullable().index(),
+    sourceId: XQL.number().int().nullable().index(),
+    sourceRef: XQL.string(100).nullable(),
+    paymentMethod: XQL.string(40).nullable(),
     amount: XQL.number().decimal(14, 2).min(0.01),
     reference: XQL.string(100).nullable(),
     note: XQL.string(500).nullable(),

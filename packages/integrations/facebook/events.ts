@@ -1,9 +1,13 @@
 import { OrganizationIntegrationModel } from "xanos";
 import { createEventBus } from "xanos/server";
 import {
+  deleteFacebookGraphPost,
   fetchFacebookUserProfile,
+  publishFacebookGraphPost,
+  replyFacebookGraphComment,
   sendFacebookGraphMessage,
   sendFacebookSenderAction,
+  setFacebookGraphCommentHidden,
   type FacebookQuickReplyButton,
   type FacebookReceiptTemplate,
   type FacebookTemplateCard,
@@ -180,6 +184,73 @@ export async function getFacebookUserProfile(params: {
 
   return fetchFacebookUserProfile({
     senderId: params.senderId,
+    accessToken: creds.accessToken,
+  });
+}
+
+/** Outbound helper: publish a text, link, or photo post (or schedule it) to a Facebook Page. */
+export async function publishFacebookPost(params: {
+  orgId: number;
+  pageId?: string | null;
+  message: string;
+  link?: string | null;
+  imageUrl?: string | null;
+  scheduledPublishTime?: number | null;
+}): Promise<{ ok: true; postId: string } | { ok: false; error: string }> {
+  const creds = await resolveFacebookPageCredentials(params.orgId, params.pageId);
+  if (!creds.ok) return creds;
+  return publishFacebookGraphPost({
+    pageId: creds.pageId,
+    accessToken: creds.accessToken,
+    message: params.message,
+    link: params.link,
+    imageUrl: params.imageUrl,
+    scheduledPublishTime: params.scheduledPublishTime,
+  });
+}
+
+/** Outbound helper: reply publicly to a Facebook Page post comment. */
+export async function replyToFacebookComment(params: {
+  orgId: number;
+  pageId?: string | null;
+  commentId: string;
+  message: string;
+}): Promise<{ ok: true; replyId: string } | { ok: false; error: string }> {
+  const creds = await resolveFacebookPageCredentials(params.orgId, params.pageId);
+  if (!creds.ok) return creds;
+  return replyFacebookGraphComment({
+    commentId: params.commentId,
+    accessToken: creds.accessToken,
+    message: params.message,
+  });
+}
+
+/** Outbound helper: hide or unhide a Facebook Page post comment. */
+export async function setFacebookCommentHidden(params: {
+  orgId: number;
+  pageId?: string | null;
+  commentId: string;
+  isHidden: boolean;
+}): Promise<{ ok: true } | { ok: false; error: string }> {
+  const creds = await resolveFacebookPageCredentials(params.orgId, params.pageId);
+  if (!creds.ok) return creds;
+  return setFacebookGraphCommentHidden({
+    commentId: params.commentId,
+    accessToken: creds.accessToken,
+    isHidden: params.isHidden,
+  });
+}
+
+/** Outbound helper: delete a published or scheduled Facebook Page post. */
+export async function deleteFacebookPost(params: {
+  orgId: number;
+  pageId?: string | null;
+  postId: string;
+}): Promise<{ ok: true } | { ok: false; error: string }> {
+  const creds = await resolveFacebookPageCredentials(params.orgId, params.pageId);
+  if (!creds.ok) return creds;
+  return deleteFacebookGraphPost({
+    postId: params.postId,
     accessToken: creds.accessToken,
   });
 }

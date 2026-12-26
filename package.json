@@ -58,6 +58,7 @@
     "@xanos/redx": "*",
     "@xanos/resend": "*",
     "@xanos/shipments": "*",
+    "@xanos/social": "*",
     "@xanos/shippo": "*",
     "@xanos/sms-gateway": "*",
     "@xanos/square": "*",

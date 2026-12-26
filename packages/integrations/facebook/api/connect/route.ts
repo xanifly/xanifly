@@ -91,11 +91,11 @@ export async function GET() {
   authUrl.searchParams.set("redirect_uri", resolveFacebookCallbackUrl(ctx.request));
   authUrl.searchParams.set("state", state);
   authUrl.searchParams.set("response_type", "code");
-  authUrl.searchParams.set("auth_type", "rerequest");
   if (loginConfigId) {
     authUrl.searchParams.set("config_id", loginConfigId);
     authUrl.searchParams.set("override_default_response_type", "true");
   } else {
+    authUrl.searchParams.set("auth_type", "rerequest");
     authUrl.searchParams.set("scope", FACEBOOK_OAUTH_SCOPES.join(","));
   }
 

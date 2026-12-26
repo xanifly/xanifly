@@ -8,6 +8,8 @@ export const FACEBOOK_OAUTH_SCOPES = [
   "pages_show_list",
   "pages_read_engagement",
   "pages_manage_metadata",
+  "pages_manage_posts",
+  "pages_manage_engagement",
   "pages_messaging",
   "business_management",
 ] as const;
@@ -729,6 +731,176 @@ export async function sendFacebookSenderAction(params: {
     return {
       ok: false,
       error: err instanceof Error ? err.message : "Failed to send sender action",
+    };
+  }
+}
+
+export async function publishFacebookGraphPost(params: {
+  pageId: string;
+  accessToken: string;
+  message: string;
+  link?: string | null;
+  imageUrl?: string | null;
+  scheduledPublishTime?: number | null;
+}): Promise<{ ok: true; postId: string } | { ok: false; error: string }> {
+  const { pageId, accessToken, message, link, imageUrl, scheduledPublishTime } = params;
+  if (!accessToken || (!message.trim() && !imageUrl && !link)) {
+    return { ok: false, error: "Post message, link, or image is required." };
+  }
+  try {
+    const isPhoto = Boolean(imageUrl && /^https?:\/\//i.test(imageUrl));
+    const endpoint = isPhoto ? "photos" : "feed";
+    const url = `https://graph.facebook.com/${GRAPH_VERSION}/${encodeURIComponent(pageId || "me")}/${endpoint}`;
+    const body: Record<string, any> = isPhoto
+      ? {
+          url: imageUrl,
+          caption: message.trim() || undefined,
+        }
+      : {
+          message: message.trim() || undefined,
+          ...(link && /^https?:\/\//i.test(link) ? { link } : {}),
+        };
+    if (scheduledPublishTime && scheduledPublishTime > Math.floor(Date.now() / 1000) + 600) {
+      body.published = false;
+      body.scheduled_publish_time = scheduledPublishTime;
+    }
+    const res = await fetch(url, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${accessToken}`,
+      },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(15_000),
+    });
+    const data = (await res.json().catch(() => ({}))) as {
+      id?: string;
+      post_id?: string;
+      error?: { message?: string };
+    };
+    if (!res.ok) {
+      return {
+        ok: false,
+        error: data?.error?.message || `Facebook API error (${res.status})`,
+      };
+    }
+    return { ok: true, postId: String(data.post_id || data.id || "") };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "Failed to publish post",
+    };
+  }
+}
+
+export async function replyFacebookGraphComment(params: {
+  commentId: string;
+  accessToken: string;
+  message: string;
+}): Promise<{ ok: true; replyId: string } | { ok: false; error: string }> {
+  const { commentId, accessToken, message } = params;
+  if (!accessToken || !commentId || !message.trim()) {
+    return { ok: false, error: "commentId, accessToken, and message are required." };
+  }
+  try {
+    const url = `https://graph.facebook.com/${GRAPH_VERSION}/${encodeURIComponent(commentId)}/comments`;
+    const res = await fetch(url, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${accessToken}`,
+      },
+      body: JSON.stringify({ message: message.trim() }),
+      signal: AbortSignal.timeout(10_000),
+    });
+    const data = (await res.json().catch(() => ({}))) as {
+      id?: string;
+      error?: { message?: string };
+    };
+    if (!res.ok) {
+      return {
+        ok: false,
+        error: data?.error?.message || `Facebook API error (${res.status})`,
+      };
+    }
+    return { ok: true, replyId: String(data.id || "") };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "Failed to reply to comment",
+    };
+  }
+}
+
+export async function setFacebookGraphCommentHidden(params: {
+  commentId: string;
+  accessToken: string;
+  isHidden: boolean;
+}): Promise<{ ok: true } | { ok: false; error: string }> {
+  const { commentId, accessToken, isHidden } = params;
+  if (!accessToken || !commentId) {
+    return { ok: false, error: "commentId and accessToken are required." };
+  }
+  try {
+    const url = `https://graph.facebook.com/${GRAPH_VERSION}/${encodeURIComponent(commentId)}`;
+    const res = await fetch(url, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${accessToken}`,
+      },
+      body: JSON.stringify({ is_hidden: Boolean(isHidden) }),
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!res.ok) {
+      const data = (await res.json().catch(() => ({}))) as {
+        error?: { message?: string };
+      };
+      return {
+        ok: false,
+        error: data?.error?.message || `Facebook API error (${res.status})`,
+      };
+    }
+    return { ok: true };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "Failed to update comment visibility",
+    };
+  }
+}
+
+export async function deleteFacebookGraphPost(params: {
+  postId: string;
+  accessToken: string;
+}): Promise<{ ok: true } | { ok: false; error: string }> {
+  const { postId, accessToken } = params;
+  if (!accessToken || !postId) {
+    return { ok: false, error: "postId and accessToken are required." };
+  }
+  try {
+    const url = `https://graph.facebook.com/${GRAPH_VERSION}/${encodeURIComponent(postId)}`;
+    const res = await fetch(url, {
+      method: "DELETE",
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+      },
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!res.ok) {
+      const data = (await res.json().catch(() => ({}))) as {
+        error?: { message?: string };
+      };
+      return {
+        ok: false,
+        error: data?.error?.message || `Facebook API error (${res.status})`,
+      };
+    }
+    return { ok: true };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "Failed to delete post",
     };
   }
 }

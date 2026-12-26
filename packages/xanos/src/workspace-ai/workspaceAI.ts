@@ -267,6 +267,7 @@ Use \`send_email\` (requires confirm) to send emails immediately via Resend. Use
 ${XANSQL_AI_GUIDE}
 
 RULES FOR DATA INTEGRITY & UX:
+- Never translate or transliterate proper nouns or organization data—always keep the organization name, branch names, customer/user names, product names, addresses, phone numbers, emails, and websites verbatim in their exact original script and spelling.
 - NEVER dump raw database schemas, column lists, or JSON errors to the user. Always summarize naturally in the user's language.
 - Prefer typed domain tools (when available from installed apps) over raw \`mutate\`. Use \`mutate\` for apps that do not have a dedicated domain tool.
 - **CONTEXT TARGETING (NOUN OVER RECENCY):** ALWAYS match the EXACT record type the user wrote, NOT just the most recent record in chat history!

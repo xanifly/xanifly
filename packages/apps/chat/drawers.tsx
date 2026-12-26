@@ -1,10 +1,13 @@
 import { useState } from "react";
 import { Loader2, Pencil, Plus, Search, Trash2, Zap } from "lucide-react";
+import { navigate } from "xanix";
 import { useSync } from "xansync";
 import {
   Auth,
   Confirm,
   Drawer,
+  fetchOrgIntegrations,
+  orgBranchHref,
   type AppDrawerComponentProps,
   type AppDrawerConfig,
 } from "xanos";
@@ -30,8 +33,11 @@ import {
   ChatMessageModel,
   type ConversationChannel,
 } from "./db";
-import { CHANNEL_LIST, CHANNEL_META, type CallMeta } from "./lib/chatMeta";
+import { CHANNEL_META, type CallMeta } from "./lib/chatMeta";
+import { normalizePhone } from "./lib/phone";
 import { chatPermission } from "./permission";
+
+const OUTBOUND_CHANNELS: ConversationChannel[] = ["whatsapp", "sms"];
 
 function NewConversationDrawerContent({
   props,
@@ -42,90 +48,106 @@ function NewConversationDrawerContent({
   { conversationId: number } | void
 >) {
   const workspace = useUserBranchWorkspace();
-  const [channel, setChannel] = useState<ConversationChannel>(
-    props.defaultChannel ?? "whatsapp",
+  const user = Auth.data();
+  const orgId = workspace?.org.id ?? 0;
+  const connState = useSync(
+    () => (orgId ? fetchOrgIntegrations(orgId) : Promise.resolve([])),
+    [orgId],
   );
+  const connectedIds = new Set(
+    (Array.isArray(connState.data) ? connState.data : []).map((c: any) =>
+      String(c.integrationId ?? ""),
+    ),
+  );
+  const availableChannels: ConversationChannel[] = OUTBOUND_CHANNELS.filter(
+    (ch) =>
+      ch === "whatsapp"
+        ? connectedIds.has("whatsapp")
+        : connectedIds.has("sms-gateway"),
+  );
+  const hasAnyConnected = availableChannels.length > 0;
+
+  const initialChannel: ConversationChannel =
+    props.defaultChannel === "sms" ? "sms" : "whatsapp";
+  const [channel, setChannel] = useState<ConversationChannel>(initialChannel);
+  const effectiveChannel: ConversationChannel = availableChannels.includes(channel)
+    ? channel
+    : (availableChannels[0] ?? "whatsapp");
   const [contactName, setContactName] = useState("");
   const [contactPhone, setContactPhone] = useState("");
-  const [contactHandle, setContactHandle] = useState("");
-  const [sourceLabel, setSourceLabel] = useState("");
   const [firstMessage, setFirstMessage] = useState("");
-  const [aiEnabled, setAiEnabled] = useState(true);
-  const [isCall, setIsCall] = useState(props.defaultChannel === "call");
-  const [callStatus, setCallStatus] = useState<CallMeta["status"]>("missed");
-  const [callDuration, setCallDuration] = useState("0");
   const [saving, setSaving] = useState(false);
 
   if (!workspace) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!contactName.trim()) return;
+    if (!hasAnyConnected) return;
+    const cleanPhone = normalizePhone(contactPhone) || contactPhone.trim();
+    const cleanName = contactName.trim() || cleanPhone;
+    if (!cleanPhone) {
+      toast.add({ title: "Phone number is required.", type: "error" });
+      return;
+    }
     setSaving(true);
     try {
       const now = new Date();
-      const effectiveChannel: ConversationChannel = isCall ? channel : channel;
-      const preview = isCall
-        ? `${callStatus === "missed" ? "Missed call" : "Incoming call"} · ${CHANNEL_META[effectiveChannel].label}`
-        : firstMessage.trim() || `New ${CHANNEL_META[effectiveChannel].label} conversation`;
+      const body = firstMessage.trim();
 
-      const createdRaw: any = await ChatConversationModel.create({
-        data: {
+      // Reuse existing conversation for same phone + channel if found
+      const existing: any = await ChatConversationModel.findOne({
+        where: {
           organization: workspace.org.id,
-          branch: workspace.branch.id,
           channel: effectiveChannel,
-          sourceLabel: sourceLabel.trim() || null,
-          contactName: contactName.trim(),
-          contactPhone: contactPhone.trim() || null,
-          contactHandle: contactHandle.trim() || null,
-          status: "open",
-          aiEnabled,
-          unreadCount: 1,
-          lastMessagePreview: preview.slice(0, 240),
-          lastMessageAt: now,
+          contactPhone: cleanPhone,
         },
-      });
-      const created = Array.isArray(createdRaw) ? createdRaw[0] : createdRaw;
-      const convId = Number(created?.id ?? 0);
-      if (convId > 0) {
-        if (isCall) {
-          const meta: CallMeta = {
-            direction: "inbound",
-            status: callStatus,
-            durationSec: Math.max(0, Number(callDuration) || 0),
+      }).catch(() => null);
+
+      let convId = Number(existing?.id ?? 0);
+      if (!convId) {
+        const createdRaw: any = await ChatConversationModel.create({
+          data: {
+            organization: workspace.org.id,
+            branch: workspace.branch.id,
             channel: effectiveChannel,
-            phone: contactPhone.trim() || undefined,
-          };
-          await ChatMessageModel.create({
-            data: {
-              organization: workspace.org.id,
-              conversation: convId,
-              direction: "inbound",
-              senderType: "system",
-              senderName: contactName.trim(),
-              type: "call_log",
-              body: preview,
-              metaJson: JSON.stringify(meta),
-            },
-          });
-        } else if (firstMessage.trim()) {
-          await ChatMessageModel.create({
-            data: {
-              organization: workspace.org.id,
-              conversation: convId,
-              direction: "inbound",
-              senderType: "customer",
-              senderName: contactName.trim(),
-              type: "text",
-              body: firstMessage.trim(),
-            },
-          });
-        }
+            contactName: cleanName,
+            contactPhone: cleanPhone,
+            contactHandle: cleanPhone,
+            status: "open",
+            aiEnabled: true,
+            unreadCount: 0,
+            lastMessagePreview:
+              body.slice(0, 240) ||
+              `New ${CHANNEL_META[effectiveChannel].label} chat`,
+            lastMessageAt: now,
+          },
+        });
+        const created = Array.isArray(createdRaw) ? createdRaw[0] : createdRaw;
+        convId = Number(created?.id ?? 0);
       }
-      toast.add({
-        title: `Conversation created (${CHANNEL_META[effectiveChannel].label}).`,
-        type: "success",
-      });
+
+      if (convId > 0 && body) {
+        await ChatMessageModel.create({
+          data: {
+            organization: workspace.org.id,
+            conversation: convId,
+            direction: "outbound",
+            senderType: "agent",
+            senderName: String(user?.name || "Agent"),
+            type: "text",
+            body,
+          },
+        });
+        await ChatConversationModel.update({
+          where: { id: convId },
+          data: {
+            status: "open",
+            lastMessagePreview: body.slice(0, 240),
+            lastMessageAt: now,
+          },
+        });
+      }
+
       success(convId > 0 ? { conversationId: convId } : undefined);
     } finally {
       setSaving(false);
@@ -135,138 +157,99 @@ function NewConversationDrawerContent({
   return (
     <form onSubmit={handleSubmit} className="flex h-full min-h-0 flex-1 flex-col">
       <ScrollArea className="min-h-0 flex-1">
-        <div className="flex flex-col gap-4 p-4 sm:p-6">
-          <div className="flex flex-col gap-1.5">
-            <Label>Source Channel</Label>
-            <Select
-              value={channel}
-              onValueChange={(v) => {
-                const next = (v as ConversationChannel) || "whatsapp";
-                setChannel(next);
-                if (next === "call") setIsCall(true);
+        {connState.isLoading && !connState.data ? (
+          <div className="flex items-center justify-center py-12 text-muted-foreground">
+            <Loader2 className="size-5 animate-spin" />
+          </div>
+        ) : !hasAnyConnected ? (
+          <div className="flex flex-col items-center justify-center gap-3 p-8 text-center">
+            <div className="text-sm font-semibold">
+              No outbound channel connected
+            </div>
+            <p className="max-w-xs text-xs leading-relaxed text-muted-foreground">
+              Connect <strong>WhatsApp</strong> or <strong>SMS Gateway</strong>{" "}
+              in Integrations to start a new outbound conversation.
+            </p>
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => {
+                close();
+                navigate(
+                  `${orgBranchHref(workspace.org.oid, workspace.branch.bid)}/settings/integrations`,
+                );
               }}
             >
+              Open Integrations
+            </Button>
+          </div>
+        ) : (
+        <div className="flex flex-col gap-4 p-4 sm:p-6">
+          <div className="flex flex-col gap-1.5">
+            <Label>Channel</Label>
+            <Select
+              value={effectiveChannel}
+              onValueChange={(v) =>
+                setChannel(v === "sms" ? "sms" : "whatsapp")
+              }
+            >
               <SelectTrigger className="w-full">
-                <SelectValue>{CHANNEL_META[channel].label}</SelectValue>
+                <SelectValue>{CHANNEL_META[effectiveChannel].label}</SelectValue>
               </SelectTrigger>
               <SelectContent>
-                {CHANNEL_LIST.map((ch) => (
-                  <SelectItem key={ch} value={ch}>
-                    {CHANNEL_META[ch].label}
-                  </SelectItem>
-                ))}
+                {availableChannels.map((ch) => {
+                  const Icon = CHANNEL_META[ch].icon;
+                  return (
+                    <SelectItem key={ch} value={ch}>
+                      <span className="flex items-center gap-2">
+                        <Icon className="size-4 shrink-0" />
+                        {CHANNEL_META[ch].label}
+                      </span>
+                    </SelectItem>
+                  );
+                })}
               </SelectContent>
             </Select>
           </div>
 
           <div className="flex flex-col gap-1.5">
-            <Label>Contact Name *</Label>
+            <Label>Phone Number *</Label>
             <Input
-              value={contactName}
-              onChange={(e) => setContactName(e.target.value)}
-              placeholder="e.g. Rahim Ahmed"
+              value={contactPhone}
+              onChange={(e) => setContactPhone(e.target.value)}
+              placeholder="e.g. 017XXXXXXXX"
               required
             />
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="flex flex-col gap-1.5">
-              <Label>Phone Number</Label>
-              <Input
-                value={contactPhone}
-                onChange={(e) => setContactPhone(e.target.value)}
-                placeholder="+880 17XX..."
-              />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label>Handle / Email / ID</Label>
-              <Input
-                value={contactHandle}
-                onChange={(e) => setContactHandle(e.target.value)}
-                placeholder="@username or email"
-              />
-            </div>
-          </div>
-
           <div className="flex flex-col gap-1.5">
-            <Label>Source Account (optional)</Label>
+            <Label>Contact Name</Label>
             <Input
-              value={sourceLabel}
-              onChange={(e) => setSourceLabel(e.target.value)}
-              placeholder="e.g. Main FB Page / SIP +88096..."
+              value={contactName}
+              onChange={(e) => setContactName(e.target.value)}
+              placeholder="e.g. Rahim Uddin"
             />
           </div>
 
-          <div className="flex items-center justify-between rounded-lg border bg-muted/20 px-3 py-2.5">
-            <div>
-              <div className="text-xs font-medium">Log as Incoming Call</div>
-              <div className="text-[11px] text-muted-foreground">
-                Simulate a voice call log inside the inbox
-              </div>
-            </div>
-            <Switch checked={isCall} onCheckedChange={setIsCall} />
-          </div>
-
-          {isCall ? (
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div className="flex flex-col gap-1.5">
-                <Label>Call Status</Label>
-                <Select
-                  value={callStatus}
-                  onValueChange={(v) =>
-                    setCallStatus((v as CallMeta["status"]) || "missed")
-                  }
-                >
-                  <SelectTrigger className="w-full">
-                    <SelectValue>{callStatus}</SelectValue>
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="missed">Missed</SelectItem>
-                    <SelectItem value="answered">Answered</SelectItem>
-                    <SelectItem value="voicemail">Voicemail</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <Label>Duration (seconds)</Label>
-                <Input
-                  type="number"
-                  min="0"
-                  value={callDuration}
-                  onChange={(e) => setCallDuration(e.target.value)}
-                />
-              </div>
-            </div>
-          ) : (
-            <div className="flex flex-col gap-1.5">
-              <Label>Initial Message</Label>
-              <Textarea
-                rows={3}
-                value={firstMessage}
-                onChange={(e) => setFirstMessage(e.target.value)}
-                placeholder="Type incoming customer message to test..."
-              />
-            </div>
-          )}
-
-          <div className="flex items-center justify-between rounded-lg border bg-muted/20 px-3 py-2.5">
-            <div>
-              <div className="text-xs font-medium">AI Auto-Reply Enabled</div>
-              <div className="text-[11px] text-muted-foreground">
-                Agents can toggle AI off anytime to take over
-              </div>
-            </div>
-            <Switch checked={aiEnabled} onCheckedChange={setAiEnabled} />
+          <div className="flex flex-col gap-1.5">
+            <Label>First Message (optional)</Label>
+            <Textarea
+              rows={3}
+              value={firstMessage}
+              onChange={(e) => setFirstMessage(e.target.value)}
+              placeholder="Write a message to start the conversation..."
+            />
           </div>
         </div>
+        )}
       </ScrollArea>
       <div className="flex shrink-0 items-center justify-end gap-2 border-t px-4 py-3.5 sm:px-6 sm:py-4">
         <Button type="button" variant="outline" disabled={saving} onClick={close}>
           Cancel
         </Button>
-        <Button type="submit" disabled={saving}>
+        <Button type="submit" disabled={saving || !hasAnyConnected}>
           {saving && <Loader2 className="mr-1.5 size-4 animate-spin" />}
-          Create Conversation
+          Start Chat
         </Button>
       </div>
     </form>
@@ -512,9 +495,9 @@ function LogCallDrawerContent({
 
 export const chatDrawers: Record<string, AppDrawerConfig<any, any>> = {
   new_conversation: {
-    title: "New / Simulate Conversation",
+    title: "New Chat",
     description:
-      "Start a conversation or simulate an incoming social message or call.",
+      "Start or resume an outbound WhatsApp or SMS conversation by phone number.",
     size: "md",
     permission: "reply",
     component: NewConversationDrawerContent,

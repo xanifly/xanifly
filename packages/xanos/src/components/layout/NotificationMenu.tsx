@@ -1,8 +1,11 @@
-import { useMemo, useState } from "react";
-import { Bell, CheckCheck } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ArrowUpRight, Bell, CheckCheck } from "lucide-react";
 import { navigate } from "xanix";
 import { useSync } from "xansync";
 import { cn } from "cn";
+import { Drawer } from "@/components/layout/DrawerHost";
+import { useUserBranchWorkspace } from "@/hooks";
+import { orgBranchHref } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -25,6 +28,7 @@ import {
 } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { toast } from "@/components/ui/toast";
 import { NotificationModel } from "xanos/db";
 
 function formatRelativeTime(value: string | Date): string {
@@ -42,15 +46,17 @@ function formatRelativeTime(value: string | Date): string {
 }
 
 export function NotificationMenu({ userId }: { userId: number }) {
+  const workspace = useUserBranchWorkspace();
   const [open, setOpen] = useState(false);
   const [filter, setFilter] = useState<"all" | "unread">("all");
   const [markingAll, setMarkingAll] = useState(false);
+  const lastSeenIdRef = useRef<number | null>(null);
 
   const { data: unreadCountRaw, reload: reloadCount } = useSync(
     () =>
       NotificationModel.count(
         { user: userId, readAt: null },
-        { cache: true },
+        { cache: false },
       ),
     [userId],
   );
@@ -66,8 +72,82 @@ export function NotificationMenu({ userId }: { userId: number }) {
       where: { user: userId },
       order: { id: "desc" },
       limit: { take: 40, skip: 0 },
-      cache: true,
+      cache: false,
     });
+  }, [userId, open]);
+
+  // Live poll for brand-new notifications -> fire Toast + optional Browser Push
+  useEffect(() => {
+    if (!userId) return;
+    let active = true;
+
+    const checkLatest = async () => {
+      try {
+        const rows = (await NotificationModel.find({
+          where: { user: userId },
+          order: { id: "desc" },
+          limit: { take: 1, skip: 0 },
+          cache: false,
+        })) as any[];
+        if (!active) return;
+        const latest = rows?.[0];
+        const latestId = Number(latest?.id ?? 0);
+        if (lastSeenIdRef.current === null) {
+          lastSeenIdRef.current = latestId;
+          return;
+        }
+        if (latestId > lastSeenIdRef.current) {
+          lastSeenIdRef.current = latestId;
+          void reloadCount();
+          if (open) void reloadItems();
+          if (!latest.readAt) {
+            const actionLabel = getItemActionLabel(latest);
+            toast.add({
+              title: String(latest.title ?? "New notification"),
+              description: String(latest.message ?? ""),
+              type: "info",
+              ...(actionLabel
+                ? {
+                    actionProps: {
+                      children: actionLabel,
+                      onClick: () => {
+                        void handleOpenItem(latest);
+                      },
+                    },
+                  }
+                : {}),
+            });
+            if (
+              typeof window !== "undefined" &&
+              "Notification" in window &&
+              window.Notification.permission === "granted" &&
+              document.hidden
+            ) {
+              const push = new window.Notification(
+                String(latest.title ?? "New notification"),
+                { body: String(latest.message ?? "") },
+              );
+              push.onclick = () => {
+                window.focus();
+                if (latest.actionUrl) navigate(String(latest.actionUrl));
+              };
+            }
+          }
+        }
+      } catch {
+        // non-blocking poll
+      }
+    };
+
+    void checkLatest();
+    const timer = window.setInterval(() => {
+      void checkLatest();
+    }, 10_000);
+
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
   }, [userId, open]);
 
   const visibleItems = useMemo(() => {
@@ -91,6 +171,26 @@ export function NotificationMenu({ userId }: { userId: number }) {
     }
   };
 
+  const parseMeta = (raw: unknown): Record<string, any> => {
+    if (raw && typeof raw === "object") return raw as Record<string, any>;
+    if (typeof raw === "string" && raw.trim()) {
+      try {
+        return JSON.parse(raw) as Record<string, any>;
+      } catch {
+        return {};
+      }
+    }
+    return {};
+  };
+
+  const getItemActionLabel = (item: any): string | null => {
+    const meta = parseMeta(item?.metadata);
+    if (Number(meta.orderId ?? 0) > 0) return "View Order";
+    if (Number(meta.conversationId ?? 0) > 0) return "Open Chat";
+    if (item?.actionUrl) return "Open";
+    return null;
+  };
+
   const handleOpenItem = async (item: any) => {
     if (!item.readAt) {
       await NotificationModel.update({
@@ -98,6 +198,22 @@ export function NotificationMenu({ userId }: { userId: number }) {
         data: { readAt: new Date() },
       }).catch(() => {});
       void Promise.all([reloadCount(), reloadItems()]);
+    }
+    const meta = parseMeta(item?.metadata);
+    const orderId = Number(meta.orderId ?? 0);
+    const conversationId = Number(meta.conversationId ?? 0);
+
+    if (orderId > 0) {
+      setOpen(false);
+      Drawer.open("orders:view", { orderId });
+      return;
+    }
+    if (conversationId > 0 && workspace) {
+      setOpen(false);
+      navigate(
+        `${orgBranchHref(workspace.org.oid, workspace.branch.bid)}/chat?conv=${conversationId}`,
+      );
+      return;
     }
     if (item.actionUrl) {
       setOpen(false);
@@ -120,7 +236,10 @@ export function NotificationMenu({ userId }: { userId: number }) {
       >
         <Bell className="size-5 md:size-4" />
         {unreadCount > 0 && (
-          <span className="absolute top-2 right-2 size-2 rounded-full bg-primary md:top-1.5 md:right-1.5 md:size-1.5" />
+          <span className="absolute top-1.5 right-1.5 flex size-2 md:size-2">
+            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-rose-400 opacity-75" />
+            <span className="relative inline-flex size-2 rounded-full bg-rose-500 ring-2 ring-background" />
+          </span>
         )}
       </SheetTrigger>
 
@@ -218,7 +337,7 @@ export function NotificationMenu({ userId }: { userId: number }) {
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex min-w-0 items-center gap-2">
                       {!item.readAt && (
-                        <span className="size-2 shrink-0 rounded-full bg-primary" />
+                        <span className="size-2 shrink-0 rounded-full bg-rose-500" />
                       )}
                       <span className="truncate text-sm font-medium text-foreground">
                         {item.title}
@@ -231,13 +350,27 @@ export function NotificationMenu({ userId }: { userId: number }) {
                   <p className="line-clamp-3 text-xs/relaxed text-muted-foreground">
                     {item.message}
                   </p>
-                  {item.type && (
-                    <div className="pt-0.5">
-                      <Badge variant="outline" className="capitalize">
-                        {String(item.type).replace(/[_-]+/g, " ")}
-                      </Badge>
-                    </div>
-                  )}
+                  {(() => {
+                    const actionLabel = getItemActionLabel(item);
+                    if (!item.type && !actionLabel) return null;
+                    return (
+                      <div className="flex items-center justify-between gap-2 pt-0.5">
+                        {item.type ? (
+                          <Badge variant="outline" className="capitalize">
+                            {String(item.type).replace(/[._-]+/g, " ")}
+                          </Badge>
+                        ) : (
+                          <span />
+                        )}
+                        {actionLabel && (
+                          <span className="inline-flex items-center gap-0.5 text-[11px] font-medium text-foreground/80">
+                            {actionLabel}
+                            <ArrowUpRight className="size-3" />
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })()}
                 </button>
               ))}
             </div>

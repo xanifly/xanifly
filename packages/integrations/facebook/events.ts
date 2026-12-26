@@ -58,8 +58,18 @@ export interface FacebookChangeEvent {
   raw: Record<string, any>;
 }
 
+export interface FacebookReadEvent {
+  orgId: number;
+  branchId: number | null;
+  integrationId: number;
+  pageId: string;
+  senderId: string;
+  watermark: number;
+}
+
 export interface FacebookEvents {
   message: FacebookMessageEvent;
+  read: FacebookReadEvent;
   change: FacebookChangeEvent;
 }
 

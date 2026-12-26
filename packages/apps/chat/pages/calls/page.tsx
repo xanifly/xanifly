@@ -100,14 +100,14 @@ export default function ChatCallsPage() {
               size="sm"
               onClick={() =>
                 Drawer.open(
-                  "chat:new_conversation",
-                  { defaultChannel: "call" },
+                  "chat:log_call",
+                  { channel: "call" },
                   { onSuccess: () => void state.reload() },
                 )
               }
             >
               <Plus className="mr-1.5 size-4" />
-              Simulate Call
+              Log Call
             </Button>
           )
         }

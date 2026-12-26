@@ -42,7 +42,7 @@ const config: AppConfig = {
   drawers: chatDrawers,
   contextMenu: [
     {
-      label: "New / Simulate Chat",
+      label: "New Chat",
       icon: Plus,
       drawer: "chat:new_conversation",
       permission: "reply",
@@ -73,7 +73,7 @@ const config: AppConfig = {
       { name: "chat_calls", url: "/chat/calls", description: "SIP and customer call logs" },
     ],
     actions: [
-      { name: "new_chat_conversation", description: "Open the New / Simulate Chat conversation drawer.", drawer: "chat:new_conversation" },
+      { name: "new_chat_conversation", description: "Open the New Chat drawer for WhatsApp or SMS.", drawer: "chat:new_conversation" },
       { name: "create_canned_reply", description: "Open the Canned Reply creation drawer.", drawer: "chat:canned_reply" },
       { name: "log_chat_call", description: "Open the Log Call drawer.", drawer: "chat:log_call" },
     ],

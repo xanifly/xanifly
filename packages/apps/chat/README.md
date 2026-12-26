@@ -29,5 +29,5 @@ All drawers are pure-content global drawers registered via `chatDrawers`:
 ## Routes
 - `/:org/:branch/chat` — 3-column Unified Inbox (conversations, message/call timeline, AI On/Off handoff, contact info & quick actions)
 - `/:org/:branch/chat/calls` — Unified Call Logs & KPI summary
-- `/:org/:branch/chat/canned-replies` — Reusable quick reply templates
-- `/:org/:branch/chat/channels` — Channels status, Web Chat Widget customizer & `<script>` embed code, AI readiness settings
+- `/:org/:branch/chat/settings` — General, Notifications, AI & Automation, Routing & Identity, Channels, Web Chat Widget & Quick Replies
+- `/:org/:branch/chat/calls` — SIP and customer call logs

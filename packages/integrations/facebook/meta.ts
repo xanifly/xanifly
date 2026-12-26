@@ -363,6 +363,7 @@ export async function subscribePageWebhook(
   const primaryFields = [
     "messages",
     "messaging_postbacks",
+    "message_reads",
     "feed",
   ];
 

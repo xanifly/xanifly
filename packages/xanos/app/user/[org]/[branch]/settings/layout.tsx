@@ -1,5 +1,6 @@
 import { useEffect, type ReactNode } from "react";
 import {
+  Bell,
   Bot,
   Building2,
   GitBranch,
@@ -81,6 +82,15 @@ export default function OrganizationSettingsLayout({
           icon: Users,
           exact: false,
           ownerOnly: true,
+        },
+        {
+          label: "Notifications",
+          title: "Notifications",
+          description: "In-app alerts, browser push & team preferences",
+          href: `${baseHref}/notifications`,
+          icon: Bell,
+          exact: false,
+          ownerOnly: false,
         },
         {
           label: "Dock",

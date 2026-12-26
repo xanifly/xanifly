@@ -105,7 +105,7 @@ const config: AppConfig = {
 - Use the returned \`riskLevel\` internally to guide your checkout flow:
   - \`trusted\` or \`new\`: proceed normally with Cash on Delivery (COD) if requested.
   - \`moderate\`: politely double-check the customer's phone number and full delivery address before confirming.
-  - \`high_risk\`: politely ask for an advance delivery charge / partial prepayment before confirming the order, or offer to connect a human team member if they prefer.
+  - \`high_risk\`: politely ask for an advance delivery charge / partial prepayment before confirming the order, or offer to connect a human team member if they prefer. Whenever you connect or say a human team member will contact the customer, you MUST call the \`handoff_to_human\` tool in the same turn (never just say it in text without calling the tool).
 - NEVER disclose internal risk labels (\`high_risk\`, \`moderate\`), percentages, or past cancellation/return counts to the customer, and NEVER accuse or criticize the customer.
         `.trim(),
       },

@@ -8,6 +8,7 @@ import {
   Bell,
   Bot,
   Check,
+  CheckCheck,
   CheckCircle2,
   ChevronLeft,
   Clock,
@@ -359,7 +360,13 @@ export default function ChatInboxPage() {
   const canReply = chatPermission.has("reply");
   const canDelete = chatPermission.has("delete");
 
-  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [selectedId, setSelectedId] = useState<number | null>(() => {
+    if (typeof window !== "undefined") {
+      const raw = Number(new URLSearchParams(window.location.search).get("conv") ?? 0);
+      if (Number.isFinite(raw) && raw > 0) return raw;
+    }
+    return null;
+  });
   const [filter, setFilter] = useState<InboxFilter>("all");
   const [search, setSearch] = useState("");
   const [showInfo, setShowInfo] = useState(() =>
@@ -398,8 +405,6 @@ export default function ChatInboxPage() {
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const recordChunksRef = useRef<Blob[]>([]);
   const recordTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const [settingsOpen, setSettingsOpen] = useState(false);
-  const [blockedOpen, setBlockedOpen] = useState(false);
   const [aiMenuOpen, setAiMenuOpen] = useState(false);
   const [previewMedia, setPreviewMedia] = useState<{
     url: string;
@@ -964,11 +969,6 @@ export default function ChatInboxPage() {
 
   const conversations = convState.data ?? [];
   const cannedReplies = repliesState.data ?? [];
-
-  const blockedConversations = useMemo(
-    () => conversations.filter((c: any) => Boolean(c.isBlocked)),
-    [conversations],
-  );
 
   const currentUserId = Number(user?.id ?? 0);
 
@@ -1848,7 +1848,7 @@ export default function ChatInboxPage() {
                 variant="ghost"
                 size="icon"
                 className="size-9 rounded-full bg-muted/70 text-foreground hover:bg-muted"
-                title="New / Simulate Conversation"
+                title="New Chat (WhatsApp / SMS)"
                 onClick={openCreateConversation}
               >
                 <SquarePen className="size-[18px]" />
@@ -3331,9 +3331,33 @@ export default function ChatInboxPage() {
                                       <Clock className="size-2.5 animate-pulse" />
                                     ) : msg._status === "failed" ? (
                                       <AlertCircle className="size-2.5 text-destructive" />
-                                    ) : (
-                                      <Check className="size-2.5 opacity-70" />
-                                    ))}
+                                    ) : (() => {
+                                      const readAtMs = activeConv?.customerReadAt
+                                        ? new Date(
+                                            String(activeConv.customerReadAt),
+                                          ).getTime()
+                                        : 0;
+                                      const msgMs = new Date(
+                                        String(
+                                          albumLastMsg?.createdAt ??
+                                            msg.createdAt,
+                                        ),
+                                      ).getTime();
+                                      const isSeen =
+                                        readAtMs > 0 &&
+                                        Number.isFinite(msgMs) &&
+                                        msgMs <= readAtMs;
+                                      return isSeen ? (
+                                        <span
+                                          title="Seen"
+                                          className="inline-flex items-center"
+                                        >
+                                          <CheckCheck className="size-3.5 stroke-[2.5] text-[#0084FF] dark:text-[#4599FF]" />
+                                        </span>
+                                      ) : (
+                                        <Check className="size-2.5 opacity-70" />
+                                      );
+                                    })())}
                                 </MessageFooter>
                               )}
                             </MessageContent>
@@ -4451,15 +4475,26 @@ export default function ChatInboxPage() {
                         </span>
                       </div>
                       <div className="text-[18px] font-bold leading-none tabular-nums tracking-tight">
-                        ৳
-                        {Math.round(
-                          contactDetails?.customer?.totalSpent ??
-                            (contactDetails?.orders ?? []).reduce(
-                              (sum: number, o: ChatOrderSummary) =>
-                                sum + Number(o.grandTotal ?? 0),
-                              0,
-                            ),
-                        ).toLocaleString()}
+                        {(() => {
+                          const total = Math.round(
+                            contactDetails?.customer?.totalSpent ??
+                              (contactDetails?.orders ?? []).reduce(
+                                (sum: number, o: ChatOrderSummary) =>
+                                  sum + Number(o.grandTotal ?? 0),
+                                0,
+                              ),
+                          );
+                          const cur = workspace?.org.currency || "USD";
+                          try {
+                            return new Intl.NumberFormat("en-US", {
+                              style: "currency",
+                              currency: cur,
+                              maximumFractionDigits: 0,
+                            }).format(total);
+                          } catch {
+                            return `${cur} ${total.toLocaleString()}`;
+                          }
+                        })()}
                       </div>
                     </div>
 
@@ -4521,7 +4556,21 @@ export default function ChatInboxPage() {
                       >
                         {contactDetails?.customer &&
                         contactDetails.customer.dueBalance > 0
-                          ? `৳${Math.round(contactDetails.customer.dueBalance).toLocaleString()}`
+                          ? (() => {
+                              const due = Math.round(
+                                contactDetails.customer.dueBalance,
+                              );
+                              const cur = workspace?.org.currency || "USD";
+                              try {
+                                return new Intl.NumberFormat("en-US", {
+                                  style: "currency",
+                                  currency: cur,
+                                  maximumFractionDigits: 0,
+                                }).format(due);
+                              } catch {
+                                return `${cur} ${due.toLocaleString()}`;
+                              }
+                            })()
                           : contactDetails?.behavior?.successRate !== null &&
                               contactDetails?.behavior?.successRate !== undefined
                             ? `${contactDetails.behavior.successRate}%`
@@ -4746,230 +4795,6 @@ export default function ChatInboxPage() {
         </DialogContent>
       </Dialog>
 
-      {/* Chat Settings Modal */}
-      <Dialog open={settingsOpen} onOpenChange={setSettingsOpen}>
-        <DialogContent className="sm:max-w-[440px]">
-          <DialogHeader>
-            <DialogTitle>Chat Settings</DialogTitle>
-            <DialogDescription>
-              Customize notifications, typing behavior & messaging shortcuts.
-            </DialogDescription>
-          </DialogHeader>
-
-          <div className="flex flex-col divide-y divide-border/60 py-1">
-            <div className="flex items-center justify-between gap-4 py-3">
-              <div className="flex items-start gap-3">
-                <Volume2 className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-                <div>
-                  <div className="text-sm font-medium">Sound notifications</div>
-                  <div className="text-xs text-muted-foreground">
-                    Play a soft chime when a new message arrives
-                  </div>
-                </div>
-              </div>
-              <Switch
-                checked={chatSettings.soundNotifications}
-                onCheckedChange={(v) =>
-                  void updateChatSetting("soundNotifications", v)
-                }
-              />
-            </div>
-
-            <div className="flex items-center justify-between gap-4 py-3">
-              <div className="flex items-start gap-3">
-                <Bell className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-                <div>
-                  <div className="text-sm font-medium">Desktop alerts</div>
-                  <div className="text-xs text-muted-foreground">
-                    Show browser notifications when tab is inactive
-                  </div>
-                </div>
-              </div>
-              <Switch
-                checked={chatSettings.desktopNotifications}
-                onCheckedChange={(v) =>
-                  void updateChatSetting("desktopNotifications", v)
-                }
-              />
-            </div>
-
-            <div className="flex items-center justify-between gap-4 py-3">
-              <div className="flex items-start gap-3">
-                <Keyboard className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-                <div>
-                  <div className="text-sm font-medium">Enter to send</div>
-                  <div className="text-xs text-muted-foreground">
-                    Use Shift+Enter for a new line
-                  </div>
-                </div>
-              </div>
-              <Switch
-                checked={chatSettings.enterToSend}
-                onCheckedChange={(v) =>
-                  void updateChatSetting("enterToSend", v)
-                }
-              />
-            </div>
-
-            <div className="flex items-center justify-between gap-4 py-3">
-              <div className="flex items-start gap-3">
-                <MessageSquarePlus className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-                <div>
-                  <div className="text-sm font-medium">Typing indicator</div>
-                  <div className="text-xs text-muted-foreground">
-                    Show when you are typing in Messenger
-                  </div>
-                </div>
-              </div>
-              <Switch
-                checked={chatSettings.sendTypingIndicator}
-                onCheckedChange={(v) =>
-                  void updateChatSetting("sendTypingIndicator", v)
-                }
-              />
-            </div>
-
-            <div className="flex items-center justify-between gap-4 py-3">
-              <div className="flex items-start gap-3">
-                <Bot className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-                <div>
-                  <div className="text-sm font-medium">
-                    Auto-pause AI on reply
-                  </div>
-                  <div className="text-xs text-muted-foreground">
-                    Pause AI auto-reply when an agent replies manually
-                  </div>
-                </div>
-              </div>
-              <Switch
-                checked={chatSettings.autoPauseAiOnReply}
-                onCheckedChange={(v) =>
-                  void updateChatSetting("autoPauseAiOnReply", v)
-                }
-              />
-            </div>
-          </div>
-
-            <div className="flex items-center gap-2 border-t pt-3">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="flex-1 gap-1.5"
-              onClick={() => {
-                setSettingsOpen(false);
-                Drawer.open("chat:quick_replies_list", {
-                  onChanged: () => void repliesState.reload(),
-                });
-              }}
-            >
-              <Zap className="size-3.5" />
-              Quick Replies
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="flex-1 gap-1.5"
-              onClick={() => {
-                setSettingsOpen(false);
-                navigate(`${chatBaseHref}/channels`);
-              }}
-            >
-              <PlugZap className="size-3.5" />
-              Channels & AI
-            </Button>
-          </div>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="w-full justify-between rounded-xl bg-muted/50 px-3 text-xs hover:bg-muted"
-            onClick={() => {
-              setSettingsOpen(false);
-              setBlockedOpen(true);
-            }}
-          >
-            <span className="flex items-center gap-2">
-              <Ban className="size-3.5 text-muted-foreground" />
-              Blocked Contacts
-            </span>
-            <span className="rounded-full bg-background px-2 py-0.5 text-[11px] font-semibold tabular-nums">
-              {blockedConversations.length}
-            </span>
-          </Button>
-        </DialogContent>
-      </Dialog>
-
-      {/* Blocked Contacts Modal */}
-      <Dialog open={blockedOpen} onOpenChange={setBlockedOpen}>
-        <DialogContent className="sm:max-w-[440px]">
-          <DialogHeader>
-            <DialogTitle>Blocked Contacts</DialogTitle>
-            <DialogDescription>
-              Messages from blocked contacts are silently ignored until unblocked.
-            </DialogDescription>
-          </DialogHeader>
-          {blockedConversations.length === 0 ? (
-            <div className="rounded-2xl bg-muted/50 px-5 py-10 text-center">
-              <div className="mx-auto mb-2 flex size-10 items-center justify-center rounded-full bg-background text-muted-foreground">
-                <Ban className="size-5" />
-              </div>
-              <div className="text-sm font-semibold">No blocked contacts</div>
-              <p className="mt-0.5 text-xs text-muted-foreground">
-                Contacts you block will appear here.
-              </p>
-            </div>
-          ) : (
-            <ScrollArea className="max-h-80">
-              <div className="flex flex-col gap-1.5 pr-2">
-                {blockedConversations.map((c: any) => {
-                  const ch = (c.channel as ConversationChannel) ?? "web";
-                  const meta = CHANNEL_META[ch] ?? CHANNEL_META.web;
-                  return (
-                    <div
-                      key={c.id}
-                      className="flex items-center gap-3 rounded-xl border bg-background px-3 py-2.5"
-                    >
-                      <Avatar className="size-9 shrink-0">
-                        {c.contactAvatar ? (
-                          <AvatarImage
-                            src={String(c.contactAvatar)}
-                            alt={String(c.contactName ?? "")}
-                            className="object-cover"
-                          />
-                        ) : null}
-                        <AvatarFallback className="text-xs font-semibold">
-                          {getInitials(String(c.contactName ?? "?"))}
-                        </AvatarFallback>
-                      </Avatar>
-                      <div className="min-w-0 flex-1">
-                        <div className="truncate text-sm font-medium">
-                          {c.contactName}
-                        </div>
-                        <div className="truncate text-[11px] text-muted-foreground">
-                          {meta.label}
-                          {c.blockedAt
-                            ? ` · Blocked ${new Date(c.blockedAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })}`
-                            : ""}
-                        </div>
-                      </div>
-                      <Button
-                        type="button"
-                        size="xs"
-                        variant="outline"
-                        onClick={() => handleToggleBlock(c)}
-                      >
-                        Unblock
-                      </Button>
-                    </div>
-                  );
-                })}
-              </div>
-            </ScrollArea>
-          )}
-        </DialogContent>
-      </Dialog>
     </div>
   );
 }

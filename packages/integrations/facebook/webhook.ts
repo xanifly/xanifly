@@ -145,6 +145,21 @@ export async function handleMetaWebhookRequest(
       if (Array.isArray(entry.messaging)) {
         for (const item of entry.messaging) {
           const m = item as Record<string, any>;
+          if (m?.read?.watermark) {
+            const readSenderId = m?.sender?.id ? String(m.sender.id) : "";
+            const watermark = Number(m.read.watermark);
+            if (readSenderId && Number.isFinite(watermark) && watermark > 0) {
+              await Facebook.emit("read", {
+                orgId,
+                branchId,
+                integrationId,
+                pageId,
+                senderId: readSenderId,
+                watermark,
+              });
+            }
+            continue;
+          }
           if (m?.message?.is_echo) continue;
           const mid = typeof m?.message?.mid === "string" ? m.message.mid.trim() : "";
           if (mid && isDuplicateMid(mid)) {

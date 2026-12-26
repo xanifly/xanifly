@@ -1184,6 +1184,80 @@ async function handleLiveChatMessage(msg: LiveChatMessageEvent) {
   });
 }
 
+async function markConversationSeenByCustomer(params: {
+  orgId: number;
+  channel: "messenger" | "whatsapp";
+  contactHandle: string;
+  readAtMs: number;
+}) {
+  if (!params.orgId || !params.contactHandle || !params.readAtMs) return;
+  try {
+    const conv: any = await ChatConversationModel.findOne({
+      where: {
+        organization: params.orgId,
+        channel: params.channel,
+        contactHandle: params.contactHandle,
+      },
+      order: { id: "desc" },
+    });
+    if (!conv?.id) return;
+    const prevMs = conv.customerReadAt
+      ? new Date(conv.customerReadAt).getTime()
+      : 0;
+    if (params.readAtMs <= prevMs) return;
+
+    await ChatConversationModel.update({
+      where: { id: Number(conv.id) },
+      data: { customerReadAt: new Date(params.readAtMs) },
+    });
+    SocketServer.emitToOrg(
+      params.orgId,
+      `chat:conv:${Number(conv.id)}`,
+      "chat:conversation_updated",
+      {
+        conversationId: Number(conv.id),
+        customerReadAt: new Date(params.readAtMs).toISOString(),
+      },
+    );
+    SocketServer.emitToOrg(
+      params.orgId,
+      "chat:inbox",
+      "chat:conversation_updated",
+      {
+        conversationId: Number(conv.id),
+        customerReadAt: new Date(params.readAtMs).toISOString(),
+      },
+    );
+  } catch {
+    // non-blocking
+  }
+}
+
+async function handleFacebookRead(payload: any) {
+  const orgId = Number(payload?.orgId ?? 0);
+  const senderId = String(payload?.senderId ?? "").trim();
+  const watermark = Number(payload?.watermark ?? 0);
+  await markConversationSeenByCustomer({
+    orgId,
+    channel: "messenger",
+    contactHandle: senderId,
+    readAtMs: watermark,
+  });
+}
+
+async function handleWhatsAppStatus(payload: any) {
+  if (String(payload?.status ?? "").toLowerCase() !== "read") return;
+  const orgId = Number(payload?.orgId ?? 0);
+  const recipientId = String(payload?.recipientId ?? "").trim();
+  const ts = Number(payload?.timestamp ?? Date.now());
+  await markConversationSeenByCustomer({
+    orgId,
+    channel: "whatsapp",
+    contactHandle: recipientId,
+    readAtMs: ts,
+  });
+}
+
 /**
  * Registers server-side integration listeners for the Chat app.
  * Idempotent — safe to call multiple times or import once at server startup.
@@ -1193,8 +1267,10 @@ export function registerChatListeners() {
   registered = true;
 
   Facebook.on("message", handleFacebookMessage);
+  Facebook.on("read", handleFacebookRead);
   Instagram.on("message", handleInstagramMessage);
   WhatsApp.on("message", handleWhatsAppMessage);
+  WhatsApp.on("status", handleWhatsAppStatus);
   Telegram.on("message", handleTelegramMessage);
   LiveChat.on("message", handleLiveChatMessage);
   console.info(

@@ -49,6 +49,7 @@ class ChatConversationSchema extends Model {
     unreadCount: XQL.number().int().default(0),
     lastMessagePreview: XQL.string(250).nullable(),
     lastMessageAt: XQL.date().nullable().index(),
+    customerReadAt: XQL.date().nullable(),
     notes: XQL.string(2000).nullable(),
     createdAt: XQL.createdAt(),
     updatedAt: XQL.updatedAt(),

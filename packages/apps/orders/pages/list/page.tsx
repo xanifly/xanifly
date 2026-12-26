@@ -548,7 +548,7 @@ export default function OrdersListPage({
     <div className="flex flex-col gap-5">
       <SectionPageHeader
         title="All Orders"
-        description={`Browse and manage POS, online, phone & social orders for ${orgName}.`}
+        description="Browse and manage POS, online, phone & social orders."
         actions={
           <>
             <DropdownMenu>

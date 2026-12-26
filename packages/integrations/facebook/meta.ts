@@ -482,13 +482,27 @@ export async function sendFacebookGraphMessage(params: {
   cards?: FacebookTemplateCard[];
   buttons?: FacebookTemplateCardButton[];
   receipt?: FacebookReceiptTemplate;
+  attachmentUrl?: string | null;
+  attachmentType?: "image" | "audio" | "video" | "file" | null;
 }): Promise<{ ok: true; messageId?: string } | { ok: false; error: string }> {
-  const { pageId, accessToken, recipientId, text, quickReplies, cards, buttons, receipt } = params;
+  const {
+    pageId,
+    accessToken,
+    recipientId,
+    text,
+    quickReplies,
+    cards,
+    buttons,
+    receipt,
+    attachmentUrl,
+    attachmentType,
+  } = params;
   const hasCards = Array.isArray(cards) && cards.length > 0;
   const hasButtons = Array.isArray(buttons) && buttons.length > 0;
   const hasReceipt = Boolean(receipt && Array.isArray(receipt.elements) && receipt.elements.length > 0);
   const hasQuickReplies = Array.isArray(quickReplies) && quickReplies.length > 0;
-  if (!accessToken || !recipientId || (!text.trim() && !hasCards && !hasReceipt)) {
+  const hasAttachment = Boolean(attachmentUrl && /^https?:\/\//i.test(attachmentUrl));
+  if (!accessToken || !recipientId || (!text.trim() && !hasCards && !hasReceipt && !hasAttachment)) {
     return { ok: false, error: "Missing accessToken, recipientId, or message content." };
   }
 
@@ -585,7 +599,17 @@ export async function sendFacebookGraphMessage(params: {
               },
             },
           }
-        : { text: text.trim() };
+        : hasAttachment
+          ? {
+              attachment: {
+                type: attachmentType || "file",
+                payload: {
+                  url: attachmentUrl,
+                  is_reusable: true,
+                },
+              },
+            }
+          : { text: text.trim() };
 
   if (hasQuickReplies) {
     messagePayload.quick_replies = quickReplies!.slice(0, 13).map((qr) => ({
@@ -901,6 +925,90 @@ export async function deleteFacebookGraphPost(params: {
     return {
       ok: false,
       error: err instanceof Error ? err.message : "Failed to delete post",
+    };
+  }
+}
+
+export interface FacebookMessengerProfileItem {
+  title: string;
+  payload: string;
+}
+
+export async function setFacebookGraphMessengerProfile(params: {
+  pageId: string;
+  accessToken: string;
+  greeting?: string | null;
+  iceBreakers?: FacebookMessengerProfileItem[];
+  persistentMenu?: FacebookMessengerProfileItem[];
+}): Promise<{ ok: true } | { ok: false; error: string }> {
+  const { pageId, accessToken, greeting, iceBreakers, persistentMenu } = params;
+  if (!accessToken) {
+    return { ok: false, error: "Page access token is required." };
+  }
+
+  const body: Record<string, any> = {
+    get_started: { payload: "GET_STARTED" },
+  };
+  const cleanGreeting = String(greeting ?? "").trim();
+  if (cleanGreeting) {
+    body.greeting = [{ locale: "default", text: cleanGreeting.slice(0, 160) }];
+  }
+  const cleanIce = (iceBreakers ?? [])
+    .map((item) => ({
+      question: String(item.title ?? "").trim().slice(0, 80),
+      payload: String(item.payload ?? item.title ?? "").trim().slice(0, 1000),
+    }))
+    .filter((i) => i.question)
+    .slice(0, 4);
+  if (cleanIce.length > 0) {
+    body.ice_breakers = [{ locale: "default", call_to_actions: cleanIce }];
+  }
+  const cleanMenu = (persistentMenu ?? [])
+    .map((item) => ({
+      type: "postback" as const,
+      title: String(item.title ?? "").trim().slice(0, 30),
+      payload: String(item.payload ?? item.title ?? "").trim().slice(0, 1000),
+    }))
+    .filter((i) => i.title)
+    .slice(0, 5);
+  if (cleanMenu.length > 0) {
+    body.persistent_menu = [
+      {
+        locale: "default",
+        composer_input_disabled: false,
+        call_to_actions: cleanMenu,
+      },
+    ];
+  }
+
+  try {
+    const url = `https://graph.facebook.com/${GRAPH_VERSION}/${encodeURIComponent(pageId || "me")}/messenger_profile`;
+    const res = await fetch(url, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${accessToken}`,
+      },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(12_000),
+    });
+    if (!res.ok) {
+      const data = (await res.json().catch(() => ({}))) as {
+        error?: { message?: string };
+      };
+      return {
+        ok: false,
+        error: data?.error?.message || `Facebook API error (${res.status})`,
+      };
+    }
+    return { ok: true };
+  } catch (err) {
+    return {
+      ok: false,
+      error:
+        err instanceof Error
+          ? err.message
+          : "Failed to update Messenger profile",
     };
   }
 }

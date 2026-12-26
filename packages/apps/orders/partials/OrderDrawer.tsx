@@ -62,6 +62,9 @@ type OrderDrawerProps = {
   userId: number;
   currency: string;
   meta: OrderMetaBundle;
+  initialCustomer?: OrderCustomerOption | null;
+  initialCustomerId?: number | null;
+  initialSource?: OrderSource;
   onSaved: (order: OrderRow) => void;
 };
 
@@ -81,6 +84,9 @@ export function OrderDrawer({
   userId,
   currency,
   meta,
+  initialCustomer,
+  initialCustomerId,
+  initialSource,
   onSaved,
 }: OrderDrawerProps) {
   const [step, setStep] = useState<"cart" | "details">("cart");
@@ -119,12 +125,45 @@ export function OrderDrawer({
   const [note, setNote] = useState("");
   const [saving, setSaving] = useState(false);
 
+  const didPrefillCustomerRef = useRef(false);
+
   useEffect(() => {
     if (open) {
+      didPrefillCustomerRef.current = false;
+      if (initialSource) {
+        setSource(initialSource);
+      }
+      if (initialCustomer && initialCustomer.id > 0) {
+        setSelectedCustomer(initialCustomer);
+        didPrefillCustomerRef.current = true;
+      } else if (initialCustomerId && initialCustomerId > 0) {
+        const match = meta.customers.find((c) => c.id === initialCustomerId);
+        if (match) {
+          setSelectedCustomer(match);
+          didPrefillCustomerRef.current = true;
+        }
+      }
       const id = requestAnimationFrame(() => productSearchRef.current?.focus());
       return () => cancelAnimationFrame(id);
     }
-  }, [open]);
+  }, [open, initialCustomer, initialCustomerId, initialSource]);
+
+  useEffect(() => {
+    if (
+      open &&
+      !didPrefillCustomerRef.current &&
+      !initialCustomer &&
+      initialCustomerId &&
+      initialCustomerId > 0 &&
+      meta.customers.length > 0
+    ) {
+      const match = meta.customers.find((c) => c.id === initialCustomerId);
+      if (match) {
+        setSelectedCustomer(match);
+        didPrefillCustomerRef.current = true;
+      }
+    }
+  }, [open, initialCustomer, initialCustomerId, meta.customers]);
 
   useEffect(() => {
     if (custOpen) {
@@ -152,13 +191,21 @@ export function OrderDrawer({
   };
 
   const allCustomers = useMemo(() => {
-    if (localAddedCustomers.length === 0) return meta.customers;
-    const seen = new Set(meta.customers.map((c) => c.id));
-    return [
-      ...localAddedCustomers.filter((c) => !seen.has(c.id)),
-      ...meta.customers,
+    const extra: OrderCustomerOption[] = [
+      ...(initialCustomer && initialCustomer.id > 0 ? [initialCustomer] : []),
+      ...localAddedCustomers,
     ];
-  }, [meta.customers, localAddedCustomers]);
+    if (extra.length === 0) return meta.customers;
+    const seen = new Set(meta.customers.map((c) => c.id));
+    const uniqueExtra: OrderCustomerOption[] = [];
+    for (const c of extra) {
+      if (!seen.has(c.id)) {
+        seen.add(c.id);
+        uniqueExtra.push(c);
+      }
+    }
+    return [...uniqueExtra, ...meta.customers];
+  }, [meta.customers, localAddedCustomers, initialCustomer]);
 
   const filteredCustomers = useMemo(() => {
     const q = custQuery.trim().toLowerCase();

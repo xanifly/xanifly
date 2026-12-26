@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { ArrowLeft, Inbox, PlugZap, Zap } from "lucide-react";
+import { ArrowLeft, Inbox } from "lucide-react";
 import { navigate, pathname } from "xanix";
 import { orgBranchHref } from "xanos";
 import { useUserBranchWorkspace } from "xanos/hooks";
@@ -11,18 +11,6 @@ const SUB_PAGE_META: Array<{
   description: string;
   icon: typeof Inbox;
 }> = [
-  {
-    suffix: "/canned-replies",
-    title: "Quick Replies",
-    description: "Reusable /slash reply templates for agents",
-    icon: Zap,
-  },
-  {
-    suffix: "/channels",
-    title: "Channels & AI",
-    description: "Connect social accounts, web widget & AI settings",
-    icon: PlugZap,
-  },
   {
     suffix: "/calls",
     title: "Call Logs",
@@ -40,9 +28,10 @@ export default function ChatLayout({ children }: { children: ReactNode }) {
   const { org, branch } = workspace;
   const baseHref = `${orgBranchHref(org.oid, branch.bid)}/chat`;
   const isInbox = currentPath.is(baseHref, { exact: true });
+  const isSettings = currentPath.is(`${baseHref}/settings`, { exact: false });
 
-  // Full-bleed Messenger-style Inbox (zero app sidebar)
-  if (isInbox) {
+  // Full-bleed Messenger-style Inbox & Settings (zero app sidebar)
+  if (isInbox || isSettings) {
     return (
       <div className="flex h-full min-h-0 w-full flex-col overflow-hidden bg-background">
         {children}

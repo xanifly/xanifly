@@ -15,23 +15,31 @@ import {
   FileText,
   Info,
   Keyboard,
+  Link2,
   Loader2,
   Mail,
   MapPin,
   MessageSquarePlus,
+  Mic,
   MoreHorizontal,
   Package,
+  Paperclip,
   Phone,
   PhoneMissed,
   PlugZap,
   Plus,
+  ReceiptText,
   Search,
   Send,
   Settings,
   ShoppingBag,
+  Smile,
   Sparkles,
+  Square,
   SquarePen,
+  StickyNote,
   Trash2,
+  Unlink2,
   UserPlus,
   Volume2,
   X,
@@ -62,6 +70,10 @@ import {
   CarouselNext,
   CarouselPrevious,
   Dialog,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
   DialogContent,
   DialogDescription,
   DialogHeader,
@@ -103,12 +115,29 @@ import {
 } from "xanos/ui";
 import {
   DEFAULT_CHAT_SETTINGS,
+  deleteChatUploadedMedia,
+  draftCustomerAiReplyForChat,
   getChatContactDetails,
+  getChatUserSettings,
+  linkConversationCustomer,
+  searchCustomersForChatLink,
+  unlinkConversationCustomer,
+  type ChatLinkableCustomer,
   getChatIntegrationSources,
+  listChatOrgMembers,
   saveChatUserSettings,
+  searchChatOrders,
+  searchChatProducts,
+  sendChatOrderReceipt,
+  sendChatProductCard,
   sendChatTypingAction,
+  sendChatUploadedMedia,
   sendOutboundChatMessage,
+  uploadChatMedia,
+  type ChatCatalogOrder,
+  type ChatCatalogProduct,
   type ChatOrderSummary,
+  type ChatOrgMember,
   type ChatPurchasedProduct,
   type ChatUserSettings,
 } from "../actions";
@@ -134,7 +163,7 @@ import {
 } from "../components/ChatMediaPlayers";
 import { chatPermission } from "../permission";
 
-type InboxFilter = "all" | "unread" | "pending" | "resolved";
+type InboxFilter = "all" | "mine" | "unread" | "pending" | "resolved" | "blocked";
 
 type OptimisticMessage = {
   id: string;
@@ -142,8 +171,10 @@ type OptimisticMessage = {
   direction: "inbound" | "outbound";
   senderType: MessageSenderType;
   senderName: string;
-  type: "text";
-  body: string;
+  type: "text" | "image" | "file";
+  body: string | null;
+  attachmentUrl?: string;
+  metaJson?: string;
   createdAt: Date;
   _status: "sending" | "failed";
   _realId?: number;
@@ -331,11 +362,42 @@ export default function ChatInboxPage() {
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [filter, setFilter] = useState<InboxFilter>("all");
   const [search, setSearch] = useState("");
-  const [showInfo, setShowInfo] = useState(true);
+  const [showInfo, setShowInfo] = useState(() =>
+    typeof window !== "undefined" ? window.innerWidth >= 1280 : true,
+  );
   const [composer, setComposer] = useState("");
   const [sending, setSending] = useState(false);
   const [quickOpen, setQuickOpen] = useState(false);
-  const [moreOpen, setMoreOpen] = useState(false);
+  const [quickSearch, setQuickSearch] = useState("");
+  const [productPickerOpen, setProductPickerOpen] = useState(false);
+  const [productQuery, setProductQuery] = useState("");
+  const [sendingProductId, setSendingProductId] = useState<number | null>(null);
+  const [orderPickerOpen, setOrderPickerOpen] = useState(false);
+  const [orderQuery, setOrderQuery] = useState("");
+  const [sendingOrderId, setSendingOrderId] = useState<number | null>(null);
+  const [noteMode, setNoteMode] = useState(false);
+  const [emojiOpen, setEmojiOpen] = useState(false);
+  const [draftingAi, setDraftingAi] = useState(false);
+  const [slashDismissed, setSlashDismissed] = useState(false);
+  const [uploadingMedia, setUploadingMedia] = useState(false);
+  const [recordingVoice, setRecordingVoice] = useState(false);
+  const [recordSec, setRecordSec] = useState(0);
+  const [pendingAttachments, setPendingAttachments] = useState<
+    Array<{
+      id: string;
+      fileName: string;
+      mimeType: string;
+      previewUrl: string | null;
+      status: "uploading" | "ready" | "error";
+      uploadedUrl?: string;
+      attachmentType?: "image" | "audio" | "video" | "file";
+    }>
+  >([]);
+  const cancelRecordRef = useRef(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const recordChunksRef = useRef<Blob[]>([]);
+  const recordTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [blockedOpen, setBlockedOpen] = useState(false);
   const [aiMenuOpen, setAiMenuOpen] = useState(false);
@@ -358,12 +420,27 @@ export default function ChatInboxPage() {
       : DEFAULT_CHAT_SETTINGS;
   });
 
+  const profileIdForSettings = Number((workspace as any)?.profileId ?? 0);
+  const freshSettingsState = useSync(
+    () =>
+      profileIdForSettings > 0
+        ? getChatUserSettings({ profileId: profileIdForSettings })
+        : Promise.resolve(null),
+    [profileIdForSettings],
+  );
+
+  useEffect(() => {
+    if (freshSettingsState.data) {
+      setChatSettings({ ...DEFAULT_CHAT_SETTINGS, ...freshSettingsState.data });
+    }
+  }, [freshSettingsState.data]);
+
   useEffect(() => {
     const saved = (workspace?.preferences as any)?.chat;
-    if (saved && typeof saved === "object") {
+    if (saved && typeof saved === "object" && !freshSettingsState.data) {
       setChatSettings({ ...DEFAULT_CHAT_SETTINGS, ...saved });
     }
-  }, [workspace?.preferences]);
+  }, [workspace?.preferences, freshSettingsState.data]);
 
   const updateChatSetting = async <K extends keyof ChatUserSettings>(
     key: K,
@@ -440,6 +517,305 @@ export default function ChatInboxPage() {
     });
   }, [orgId]);
 
+  const slashQuery =
+    composer.startsWith("/") && !composer.includes(" ") && !composer.includes("\n")
+      ? composer.slice(1).toLowerCase()
+      : null;
+  const slashMatches = useMemo(() => {
+    if (slashQuery === null || slashDismissed) return [];
+    const list = Array.isArray(repliesState.data) ? repliesState.data : [];
+    if (!slashQuery) return list.slice(0, 8);
+    return list
+      .filter((r: any) => {
+        const sc = String(r.shortcut ?? "").replace(/^\//, "").toLowerCase();
+        const title = String(r.title ?? "").toLowerCase();
+        const body = String(r.body ?? "").toLowerCase();
+        return (
+          sc.includes(slashQuery) ||
+          title.includes(slashQuery) ||
+          body.includes(slashQuery)
+        );
+      })
+      .slice(0, 8);
+  }, [slashQuery, slashDismissed, repliesState.data]);
+
+  const orgMembersState = useSync(
+    () => listChatOrgMembers({ orgId }),
+    [orgId],
+  );
+  const orgMembers: ChatOrgMember[] = Array.isArray(orgMembersState.data)
+    ? orgMembersState.data
+    : [];
+
+  const chatProductsState = useSync(
+    () => searchChatProducts({ orgId, query: productQuery }),
+    [orgId, productQuery],
+  );
+  const hasProductsApp = Boolean(chatProductsState.data?.hasProductsApp);
+  const chatCatalogProducts: ChatCatalogProduct[] = Array.isArray(
+    chatProductsState.data?.items,
+  )
+    ? chatProductsState.data.items
+    : [];
+
+  const chatOrdersState = useSync(
+    () =>
+      selectedId
+        ? searchChatOrders({
+            orgId,
+            conversationId: selectedId,
+            query: orderQuery,
+          })
+        : Promise.resolve({ hasOrdersApp: false, items: [] }),
+    [orgId, selectedId, orderQuery],
+  );
+  const hasOrdersApp = Boolean(chatOrdersState.data?.hasOrdersApp);
+  const chatCatalogOrders: ChatCatalogOrder[] = Array.isArray(
+    chatOrdersState.data?.items,
+  )
+    ? chatOrdersState.data.items
+    : [];
+
+  const handleSendOrderReceipt = async (ord: ChatCatalogOrder) => {
+    if (!activeConv || sendingOrderId) return;
+    setSendingOrderId(ord.id);
+    try {
+      const res = await sendChatOrderReceipt({
+        orgId,
+        conversationId: Number(activeConv.id),
+        orderId: ord.id,
+        senderName: user?.name || "Agent",
+      });
+      if (!res.ok) {
+        toast.add({
+          title: res.error || "Could not send order receipt.",
+          type: "error",
+        });
+      } else {
+        setOrderPickerOpen(false);
+        await Promise.all([msgState.reload(), convState.reload()]);
+      }
+    } finally {
+      setSendingOrderId(null);
+    }
+  };
+
+  const handleDraftAiReply = async () => {
+    if (!activeConv || draftingAi) return;
+    setDraftingAi(true);
+    try {
+      const res = await draftCustomerAiReplyForChat({
+        orgId,
+        conversationId: Number(activeConv.id),
+      });
+      if (!res.ok || !res.reply) {
+        toast.add({
+          title: res.error || "Could not generate AI reply.",
+          type: "error",
+        });
+      } else {
+        setComposer(res.reply);
+      }
+    } finally {
+      setDraftingAi(false);
+    }
+  };
+
+  const handleSendProductCard = async (prod: ChatCatalogProduct) => {
+    if (!activeConv || sendingProductId) return;
+    setSendingProductId(prod.id);
+    try {
+      const res = await sendChatProductCard({
+        orgId,
+        conversationId: Number(activeConv.id),
+        productId: prod.id,
+        senderName: user?.name || "Agent",
+      });
+      if (!res.ok) {
+        toast.add({
+          title: res.error || "Could not send product card.",
+          type: "error",
+        });
+      } else {
+        setProductPickerOpen(false);
+        await Promise.all([msgState.reload(), convState.reload()]);
+      }
+    } finally {
+      setSendingProductId(null);
+    }
+  };
+
+  const hasUploadingAttachment = pendingAttachments.some(
+    (a) => a.status === "uploading",
+  );
+  const hasReadyAttachment = pendingAttachments.some(
+    (a) => a.status === "ready" && Boolean(a.uploadedUrl),
+  );
+
+  const stageAndUploadBlob = async (
+    fileName: string,
+    mimeType: string,
+    blob: Blob,
+  ) => {
+    const id = `att-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const isMediaPreview = /^image\/|^audio\//i.test(mimeType);
+    const previewUrl = isMediaPreview ? URL.createObjectURL(blob) : null;
+    const attachmentType: "image" | "audio" | "video" | "file" = /^image\//i.test(
+      mimeType,
+    )
+      ? "image"
+      : /^audio\//i.test(mimeType)
+        ? "audio"
+        : /^video\//i.test(mimeType)
+          ? "video"
+          : "file";
+
+    setPendingAttachments((prev) => [
+      ...prev,
+      { id, fileName, mimeType, previewUrl, status: "uploading", attachmentType },
+    ]);
+
+    try {
+      const buf = await blob.arrayBuffer();
+      let binary = "";
+      const bytes = new Uint8Array(buf);
+      const chunk = 0x8000;
+      for (let i = 0; i < bytes.length; i += chunk) {
+        binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+      }
+      const base64Data = btoa(binary);
+      const res = await uploadChatMedia({
+        orgId,
+        fileName,
+        mimeType,
+        base64Data,
+      });
+      if (!res.ok || !res.url) {
+        setPendingAttachments((prev) =>
+          prev.map((a) => (a.id === id ? { ...a, status: "error" } : a)),
+        );
+        toast.add({
+          title: res.error || "Could not upload attachment.",
+          type: "error",
+        });
+        return;
+      }
+      setPendingAttachments((prev) =>
+        prev.map((a) =>
+          a.id === id
+            ? {
+                ...a,
+                status: "ready",
+                uploadedUrl: res.url,
+                attachmentType: res.attachmentType ?? attachmentType,
+              }
+            : a,
+        ),
+      );
+    } catch {
+      setPendingAttachments((prev) =>
+        prev.map((a) => (a.id === id ? { ...a, status: "error" } : a)),
+      );
+      toast.add({ title: "Upload failed.", type: "error" });
+    }
+  };
+
+  const removePendingAttachment = (id: string) => {
+    setPendingAttachments((prev) => {
+      const target = prev.find((a) => a.id === id);
+      if (target?.previewUrl) URL.revokeObjectURL(target.previewUrl);
+      if (target?.uploadedUrl) {
+        void deleteChatUploadedMedia({ orgId, url: target.uploadedUrl });
+      }
+      return prev.filter((a) => a.id !== id);
+    });
+  };
+
+  const handleFilePicked = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    if (file.size > 15 * 1024 * 1024) {
+      toast.add({ title: "Max file size is 15 MB.", type: "error" });
+      return;
+    }
+    await stageAndUploadBlob(
+      file.name || "attachment",
+      file.type || "application/octet-stream",
+      file,
+    );
+  };
+
+  const stopVoiceRecording = (discard: boolean) => {
+    cancelRecordRef.current = discard;
+    if (recordTimerRef.current) {
+      clearInterval(recordTimerRef.current);
+      recordTimerRef.current = null;
+    }
+    mediaRecorderRef.current?.stop();
+    setRecordingVoice(false);
+  };
+
+  const handleToggleVoiceRecord = async () => {
+    if (!activeConv || uploadingMedia) return;
+    if (recordingVoice) {
+      stopVoiceRecording(false);
+      return;
+    }
+    if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
+      toast.add({
+        title: "Voice recording is not supported in this browser.",
+        type: "error",
+      });
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const preferredMime = MediaRecorder.isTypeSupported("audio/mp4")
+        ? "audio/mp4"
+        : MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
+          ? "audio/webm;codecs=opus"
+          : "audio/webm";
+      const recorder = new MediaRecorder(stream, { mimeType: preferredMime });
+      recordChunksRef.current = [];
+      cancelRecordRef.current = false;
+      recorder.ondataavailable = (ev) => {
+        if (ev.data.size > 0) recordChunksRef.current.push(ev.data);
+      };
+      recorder.onstop = () => {
+        stream.getTracks().forEach((t) => t.stop());
+        const discard = cancelRecordRef.current;
+        cancelRecordRef.current = false;
+        const blob = new Blob(recordChunksRef.current, { type: preferredMime });
+        recordChunksRef.current = [];
+        setRecordSec(0);
+        if (!discard && blob.size > 0) {
+          const ext = preferredMime.includes("mp4") ? "m4a" : "webm";
+          void stageAndUploadBlob(`voice-${Date.now()}.${ext}`, preferredMime, blob);
+        }
+      };
+      mediaRecorderRef.current = recorder;
+      recorder.start();
+      setRecordSec(0);
+      setRecordingVoice(true);
+      recordTimerRef.current = setInterval(() => {
+        setRecordSec((s) => s + 1);
+      }, 1000);
+    } catch {
+      toast.add({
+        title: "Microphone permission denied.",
+        type: "error",
+      });
+    }
+  };
+
+  const QUICK_EMOJIS = [
+    "😊", "🙏", "👍", "❤️", "🎉", "✅",
+    "🔥", "💯", "😍", "🤝", "👋", "📦",
+    "🚚", "💳", "⭐", "✨", "😄", "🥰",
+    "👌", "📞", "💬", "🛍️", "⏰", "🙏",
+  ];
+
   const sourcesState = useSync(async () => {
     if (!orgId) return [];
     return getChatIntegrationSources({ orgId });
@@ -450,6 +826,111 @@ export default function ChatInboxPage() {
     return getChatContactDetails({ orgId, conversationId: selectedId });
   }, [orgId, selectedId]);
   const contactDetails = contactDetailsState.data;
+
+  // Customer link/unlink state for active conversation
+  const [linkCustomerOpen, setLinkCustomerOpen] = useState(false);
+  const [linkCustomerQuery, setLinkCustomerQuery] = useState("");
+  const [linkCustomerResults, setLinkCustomerResults] = useState<
+    ChatLinkableCustomer[]
+  >([]);
+  const [linkCustomerLoading, setLinkCustomerLoading] = useState(false);
+  const [linkCustomerBusy, setLinkCustomerBusy] = useState(false);
+
+  useEffect(() => {
+    setLinkCustomerOpen(false);
+    setLinkCustomerQuery("");
+  }, [selectedId]);
+
+  useEffect(() => {
+    if (!linkCustomerOpen || !orgId) return;
+    let active = true;
+    setLinkCustomerLoading(true);
+    const timer = window.setTimeout(() => {
+      searchCustomersForChatLink({ orgId, query: linkCustomerQuery })
+        .then((rows) => {
+          if (active) setLinkCustomerResults(rows ?? []);
+        })
+        .catch(() => {
+          if (active) setLinkCustomerResults([]);
+        })
+        .finally(() => {
+          if (active) setLinkCustomerLoading(false);
+        });
+    }, 180);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [linkCustomerOpen, linkCustomerQuery, orgId]);
+
+  const handleLinkCustomer = async (customerId: number) => {
+    if (!orgId || !activeConv || !customerId) return;
+    setLinkCustomerBusy(true);
+    try {
+      const res = await linkConversationCustomer({
+        orgId,
+        conversationId: Number(activeConv.id),
+        customerId,
+      });
+      if (!res?.ok) {
+        toast.add({
+          title: res?.error || "Failed to link customer.",
+          type: "error",
+        });
+        return;
+      }
+      setLinkCustomerOpen(false);
+      await Promise.all([convState.reload(), contactDetailsState.reload()]);
+    } finally {
+      setLinkCustomerBusy(false);
+    }
+  };
+
+  const handleUnlinkCustomer = async () => {
+    if (!orgId || !activeConv || !contactDetails?.customer) return;
+    const confirmed = await Confirm.danger({
+      title: "Unlink customer?",
+      description: `Unlink ${contactDetails.customer.name} from this conversation? The customer profile and orders will not be deleted.`,
+      confirmText: "Unlink",
+    });
+    if (!confirmed) return;
+    setLinkCustomerBusy(true);
+    try {
+      const res = await unlinkConversationCustomer({
+        orgId,
+        conversationId: Number(activeConv.id),
+      });
+      if (!res?.ok) {
+        toast.add({
+          title: res?.error || "Failed to unlink customer.",
+          type: "error",
+        });
+        return;
+      }
+      await Promise.all([convState.reload(), contactDetailsState.reload()]);
+    } finally {
+      setLinkCustomerBusy(false);
+    }
+  };
+
+  const handleCreateAndLinkCustomer = () => {
+    if (!activeConv) return;
+    Drawer.open(
+      "customers:create",
+      {
+        initialName: activeConv.contactName,
+        initialPhone: activeConv.contactPhone ?? "",
+      },
+      {
+        onSuccess: (saved: any) => {
+          const newId = Number(saved?.id ?? 0);
+          if (newId > 0) {
+            void handleLinkCustomer(newId);
+          }
+        },
+      },
+    );
+  };
 
   const sourceMap = useMemo(() => {
     const map = new Map<string, { label: string; logo: string | null }>();
@@ -489,28 +970,55 @@ export default function ChatInboxPage() {
     [conversations],
   );
 
+  const currentUserId = Number(user?.id ?? 0);
+
   const filterCounts = useMemo(() => {
     let all = 0;
+    let mine = 0;
     let unread = 0;
     let pending = 0;
     let resolved = 0;
+    let blocked = 0;
     for (const c of conversations) {
-      if (c.isBlocked) continue;
+      if (c.isBlocked) {
+        blocked++;
+        continue;
+      }
       const status = String(c.status ?? "open");
       if (status !== "resolved") all++;
+      if (
+        currentUserId > 0 &&
+        Number(c.assignedUserId ?? 0) === currentUserId &&
+        status !== "resolved"
+      ) {
+        mine++;
+      }
       if (Number(c.unreadCount ?? 0) > 0 && status !== "resolved") unread++;
       if (status === "pending") pending++;
       if (status === "resolved") resolved++;
     }
-    return { all, unread, pending, resolved };
-  }, [conversations]);
+    return { all, mine, unread, pending, resolved, blocked };
+  }, [conversations, currentUserId]);
 
   const filteredConversations = useMemo(() => {
     const q = search.trim().toLowerCase();
     return conversations.filter((c: any) => {
-      if (c.isBlocked) return false;
+      const isBlocked = Boolean(c.isBlocked);
+      if (filter === "blocked") {
+        if (!isBlocked) return false;
+      } else if (isBlocked) {
+        return false;
+      }
       const status = String(c.status ?? "open");
       if (!q && filter === "all" && status === "resolved") return false;
+      if (
+        filter === "mine" &&
+        (currentUserId <= 0 ||
+          Number(c.assignedUserId ?? 0) !== currentUserId ||
+          status === "resolved")
+      ) {
+        return false;
+      }
       if (
         filter === "unread" &&
         (Number(c.unreadCount ?? 0) <= 0 || status === "resolved")
@@ -525,7 +1033,7 @@ export default function ChatInboxPage() {
         `${c.contactName ?? ""} ${c.contactPhone ?? ""} ${c.contactHandle ?? ""} ${src.label ?? ""} ${c.lastMessagePreview ?? ""}`.toLowerCase();
       return hay.includes(q);
     });
-  }, [conversations, filter, search, sourceMap]);
+  }, [conversations, filter, search, sourceMap, currentUserId]);
 
   const activeConv = useMemo(
     () => conversations.find((c: any) => Number(c.id) === selectedId) ?? null,
@@ -750,14 +1258,26 @@ export default function ChatInboxPage() {
     const unsubStatus = Socket.onStatusChange(setRtStatus);
     Socket.join("chat:inbox");
 
-    const unsubConv = Socket.on("chat:conversation_updated", () => {
-      void convState.reload();
-    });
+    const unsubConv = Socket.on<{ conversationId?: number }>(
+      "chat:conversation_updated",
+      (payload) => {
+        void convState.reload();
+        if (
+          payload?.conversationId &&
+          Number(payload.conversationId) === Number(selectedId)
+        ) {
+          void msgState.reload();
+        }
+      },
+    );
     const unsubMsg = Socket.on<{ conversationId?: number }>(
       "chat:message_new",
       (payload) => {
         void convState.reload();
-        if (payload?.conversationId && payload.conversationId === selectedId) {
+        if (
+          payload?.conversationId &&
+          Number(payload.conversationId) === Number(selectedId)
+        ) {
           setTypingLabel(null);
           void msgState.reload();
         }
@@ -862,6 +1382,7 @@ export default function ChatInboxPage() {
 
   const handleComposerChange = (value: string) => {
     setComposer(value);
+    setSlashDismissed(false);
     if (!activeConv || !canReply) return;
 
     if (!value.trim()) {
@@ -907,9 +1428,84 @@ export default function ChatInboxPage() {
   };
 
   const handleSend = async (overrideSender?: MessageSenderType) => {
-    if (!activeConv || !composer.trim() || sending || !canReply) return;
-    emitTypingOff(activeConv);
+    if (!activeConv || !canReply || hasUploadingAttachment) return;
+    const readyAtts = pendingAttachments.filter(
+      (a) => a.status === "ready" && Boolean(a.uploadedUrl),
+    );
     const body = composer.trim();
+    if (!body && readyAtts.length === 0) return;
+    emitTypingOff(activeConv);
+    if (readyAtts.length > 0 && !noteMode && (!overrideSender || overrideSender === "agent")) {
+      const toSend = [...readyAtts];
+      const convId = Number(activeConv.id);
+      const senderName = user?.name ?? "Agent";
+      setSending(true);
+      try {
+        let allOk = true;
+        for (let idx = 0; idx < toSend.length; idx++) {
+          const att = toSend[idx]!;
+          const res = await sendChatUploadedMedia({
+            orgId,
+            conversationId: convId,
+            senderName,
+            url: att.uploadedUrl,
+            fileName: att.fileName,
+            mimeType: att.mimeType,
+            attachmentType: att.attachmentType,
+            caption: idx === 0 && body ? body : undefined,
+            autoPauseAi: chatSettings.autoPauseAiOnReply,
+            autoPauseMinutes: chatSettings.autoResumeAiMinutes,
+          });
+          if (!res.ok) {
+            allOk = false;
+            toast.add({
+              title: res.error || "Could not send attachment.",
+              type: "error",
+            });
+          }
+        }
+        // Only clear input & attachments AFTER server confirms send
+        if (allOk) {
+          setComposer("");
+          setPendingAttachments((prev) => {
+            for (const a of prev) {
+              if (a.previewUrl && toSend.some((s) => s.id === a.id)) {
+                URL.revokeObjectURL(a.previewUrl);
+              }
+            }
+            return prev.filter((a) => !toSend.some((s) => s.id === a.id));
+          });
+        }
+        await Promise.all([msgState.reload(), convState.reload()]);
+        requestAnimationFrame(() => scrollTimelineToBottom("smooth"));
+      } finally {
+        setSending(false);
+      }
+      return;
+    }
+    if (!body) return;
+    if (noteMode && (!overrideSender || overrideSender === "agent")) {
+      setSending(true);
+      setComposer("");
+      try {
+        await ChatMessageModel.create({
+          data: {
+            organization: orgId,
+            conversation: Number(activeConv.id),
+            direction: "outbound",
+            senderType: "system",
+            senderName: user?.name || "Agent",
+            type: "text",
+            body: `[Internal Note] ${body}`,
+            metaJson: JSON.stringify({ internalNote: true }),
+          },
+        });
+        await msgState.reload();
+      } finally {
+        setSending(false);
+      }
+      return;
+    }
     const senderType: MessageSenderType = overrideSender ?? "agent";
     const convId = Number(activeConv.id);
     const senderName =
@@ -963,14 +1559,22 @@ export default function ChatInboxPage() {
         data: {
           lastMessagePreview: body.slice(0, 240),
           lastMessageAt: new Date(),
-          // Rolling 5-minute pause whenever a human agent replies (resets to 5 min on each reply)
+          // Rolling pause whenever a human agent replies (uses configured Auto-resume AI minutes; 0 = manual resume)
           ...(senderType === "agent" &&
           (activeConv.aiEnabled || activeConv.aiPausedUntil) &&
           chatSettings.autoPauseAiOnReply
-            ? {
-                aiEnabled: true,
-                aiPausedUntil: new Date(Date.now() + 5 * 60_000),
-              }
+            ? Number(chatSettings.autoResumeAiMinutes ?? 5) > 0
+              ? {
+                  aiEnabled: true,
+                  aiPausedUntil: new Date(
+                    Date.now() +
+                      Number(chatSettings.autoResumeAiMinutes ?? 5) * 60_000,
+                  ),
+                }
+              : {
+                  aiEnabled: false,
+                  aiPausedUntil: null,
+                }
             : {}),
         },
       });
@@ -1106,6 +1710,26 @@ export default function ChatInboxPage() {
     });
   };
 
+  const handleAssignUser = async (value: string) => {
+    if (!activeConv || !canReply) return;
+    const isUnassigned = !value || value === "unassigned";
+    const member = isUnassigned
+      ? null
+      : orgMembers.find((m) => String(m.id) === value) ?? null;
+    await ChatConversationModel.update({
+      where: { id: Number(activeConv.id) },
+      data: {
+        assignedUserId: member ? member.id : null,
+        assignedUserName: member ? member.name : null,
+      },
+    });
+    toast.add({
+      title: member ? `Assigned to ${member.name}.` : "Unassigned.",
+      type: "success",
+    });
+    await convState.reload();
+  };
+
   const handleSaveNotes = async () => {
     if (!activeConv || !canReply) return;
     const trimmed = notesDraft.trim();
@@ -1213,18 +1837,8 @@ export default function ChatInboxPage() {
               variant="ghost"
               size="icon"
               className="size-9 rounded-full bg-muted/70 text-foreground hover:bg-muted"
-              title="Quick Replies"
-              onClick={() => navigate(`${chatBaseHref}/canned-replies`)}
-            >
-              <Zap className="size-[18px]" />
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              className="size-9 rounded-full bg-muted/70 text-foreground hover:bg-muted"
               title="Chat Settings"
-              onClick={() => setSettingsOpen(true)}
+              onClick={() => navigate(`${chatBaseHref}/settings`)}
             >
               <Settings className="size-[18px]" />
             </Button>
@@ -1256,14 +1870,14 @@ export default function ChatInboxPage() {
           </div>
         </div>
 
-        {/* Messenger-style Filter Pills (4 clean tabs, no scroll) */}
-        <div className="flex shrink-0 items-center justify-between gap-1 px-4 pb-3">
+        {/* Messenger-style Filter Pills (4 clean tabs + More menu for Resolved & Blocked) */}
+        <div className="flex shrink-0 items-center gap-1 px-4 pb-3">
           {(
             [
               { key: "all", label: "All" },
+              { key: "mine", label: "Mine" },
               { key: "unread", label: "Unread" },
               { key: "pending", label: "Pending" },
-              { key: "resolved", label: "Resolved" },
             ] as Array<{ key: InboxFilter; label: string }>
           ).map((f) => {
             const count = filterCounts[f.key];
@@ -1294,6 +1908,50 @@ export default function ChatInboxPage() {
               </button>
             );
           })}
+
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={
+                <button
+                  type="button"
+                  title="More views"
+                  className={`flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors ${
+                    filter === "resolved" || filter === "blocked"
+                      ? "bg-[#0084FF]/15 text-[#0084FF] dark:bg-[#0084FF]/25 dark:text-[#4599FF]"
+                      : "text-muted-foreground hover:bg-muted/80 hover:text-foreground"
+                  }`}
+                >
+                  <MoreHorizontal className="size-4" />
+                </button>
+              }
+            />
+            <DropdownMenuContent align="end" className="w-44">
+              <DropdownMenuItem
+                onClick={() => setFilter("resolved")}
+                className="flex items-center justify-between gap-2 text-xs"
+              >
+                <span className="flex items-center gap-2">
+                  <CheckCircle2 className="size-3.5 text-emerald-600" />
+                  Resolved
+                </span>
+                <span className="rounded-full bg-muted px-1.5 py-0.5 text-[10px] tabular-nums text-muted-foreground">
+                  {filterCounts.resolved}
+                </span>
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                onClick={() => setFilter("blocked")}
+                className="flex items-center justify-between gap-2 text-xs"
+              >
+                <span className="flex items-center gap-2">
+                  <Ban className="size-3.5 text-destructive" />
+                  Blocked
+                </span>
+                <span className="rounded-full bg-muted px-1.5 py-0.5 text-[10px] tabular-nums text-muted-foreground">
+                  {filterCounts.blocked}
+                </span>
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
 
         <div ref={inboxWrapRef} className="min-h-0 flex-1">
@@ -1328,8 +1986,12 @@ export default function ChatInboxPage() {
                     ? "No unread messages"
                     : filter === "pending"
                       ? "No pending chats"
-                      : filter === "resolved"
-                        ? "No resolved chats"
+                      : filter === "mine"
+                        ? "No chats assigned to you"
+                        : filter === "resolved"
+                          ? "No resolved chats"
+                          : filter === "blocked"
+                            ? "No blocked contacts"
                         : "No conversations yet"}
                 </div>
                 <p className="mt-1 text-[12px] text-muted-foreground">
@@ -1376,45 +2038,45 @@ export default function ChatInboxPage() {
                           </AvatarFallback>
                         </Avatar>
                         <span
-                          className={`absolute -bottom-0.5 -right-0.5 flex size-[17px] items-center justify-center rounded-full ring-2 ring-background ${meta.avatarBadgeClass}`}
+                          className={`absolute -bottom-0.5 -right-0.5 flex size-[18px] items-center justify-center overflow-hidden rounded-full ring-2 ring-background ${meta.avatarBadgeClass}`}
                           title={meta.label}
                         >
-                          <Icon className="size-2.5" />
+                          <Icon className="size-full" />
                         </span>
                       </div>
 
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center justify-between gap-2">
-                          <span
-                            className={`truncate text-[14px] leading-snug ${
-                              isUnread
-                                ? "font-bold text-foreground"
-                                : "font-semibold text-foreground/95"
-                            }`}
-                          >
-                            {conv.contactName}
-                          </span>
-                          <div className="flex shrink-0 items-center gap-1.5">
+                          <div className="flex min-w-0 items-center gap-1.5">
+                            <span
+                              className={`truncate text-[14px] leading-snug ${
+                                isUnread
+                                  ? "font-bold text-foreground"
+                                  : "font-semibold text-foreground/95"
+                              }`}
+                            >
+                              {conv.contactName}
+                            </span>
                             {convSource.logo ? (
                               <img
                                 src={convSource.logo}
                                 alt={convSource.label ?? ""}
                                 title={convSource.label ?? undefined}
-                                className="size-3.5 rounded-full object-cover ring-1 ring-border/60"
+                                className="size-3.5 shrink-0 rounded-full object-cover opacity-85 ring-1 ring-border/50"
                               />
                             ) : null}
-                            <span
-                              className={`text-[11px] ${
-                                isUnread
-                                  ? "font-semibold text-[#0084FF]"
-                                  : "text-muted-foreground"
-                              }`}
-                            >
-                              {formatRelativeTime(
-                                conv.lastMessageAt ?? conv.createdAt,
-                              )}
-                            </span>
                           </div>
+                          <span
+                            className={`shrink-0 text-[11px] ${
+                              isUnread
+                                ? "font-semibold text-[#0084FF]"
+                                : "text-muted-foreground"
+                            }`}
+                          >
+                            {formatRelativeTime(
+                              conv.lastMessageAt ?? conv.createdAt,
+                            )}
+                          </span>
                         </div>
 
                         <div className="mt-0.5 flex items-center gap-1.5">
@@ -1427,6 +2089,36 @@ export default function ChatInboxPage() {
                           >
                             {conv.lastMessagePreview || "No messages yet"}
                           </p>
+                          {conv.assignedUserName && (() => {
+                            const assignedMember = orgMembers.find(
+                              (m) => m.id === Number(conv.assignedUserId ?? 0),
+                            );
+                            const assignedAvatar = assignedMember?.avatar || null;
+                            if (assignedAvatar) {
+                              return (
+                                <img
+                                  src={assignedAvatar}
+                                  alt={String(conv.assignedUserName)}
+                                  title={`Assigned to ${String(conv.assignedUserName)}`}
+                                  className="size-4 shrink-0 rounded-full object-cover"
+                                />
+                              );
+                            }
+                            return (
+                              <span
+                                title={`Assigned to ${String(conv.assignedUserName)}`}
+                                className={`flex size-4 shrink-0 items-center justify-center rounded-full text-[8px] font-bold leading-none ${
+                                  currentUserId > 0 &&
+                                  Number(conv.assignedUserId ?? 0) ===
+                                    currentUserId
+                                    ? "bg-[#0084FF]/15 text-[#0084FF] dark:bg-[#0084FF]/25 dark:text-[#4599FF]"
+                                    : "bg-muted text-muted-foreground"
+                                }`}
+                              >
+                                {getInitials(String(conv.assignedUserName))}
+                              </span>
+                            );
+                          })()}
                           {isUnread && (
                             <span className="size-2.5 shrink-0 rounded-full bg-[#0084FF]" />
                           )}
@@ -1535,10 +2227,10 @@ export default function ChatInboxPage() {
                   </Avatar>
                   {activeMeta && ActiveChannelIcon && (
                     <span
-                      className={`absolute -bottom-0.5 -right-0.5 flex size-4 items-center justify-center rounded-full ring-2 ring-background ${activeMeta.avatarBadgeClass}`}
+                      className={`absolute -bottom-0.5 -right-0.5 flex size-[18px] items-center justify-center overflow-hidden rounded-full ring-2 ring-background ${activeMeta.avatarBadgeClass}`}
                       title={activeMeta.label}
                     >
-                      <ActiveChannelIcon className="size-2.5" />
+                      <ActiveChannelIcon className="size-full" />
                     </span>
                   )}
                 </div>
@@ -2119,16 +2811,69 @@ export default function ChatInboxPage() {
                                   : countOnlyEmojis(bodyStr);
 
                                 if (media?.kind === "audio") {
+                                  const audioCaption = String(
+                                    parseJsonSafe<{ caption?: string }>(
+                                      msg.metaJson,
+                                      {},
+                                    ).caption ?? "",
+                                  ).trim();
+                                  if (!audioCaption) {
+                                    return (
+                                      <VoiceMessagePlayer
+                                        src={media.url}
+                                        isOutbound={!isInbound}
+                                      />
+                                    );
+                                  }
                                   return (
-                                    <VoiceMessagePlayer
-                                      src={media.url}
-                                      isOutbound={!isInbound}
-                                    />
+                                    <div
+                                      className={`overflow-hidden rounded-2xl shadow-sm ${
+                                        isInbound
+                                          ? "border border-border/70 bg-muted text-foreground"
+                                          : "bg-primary text-primary-foreground"
+                                      }`}
+                                    >
+                                      <VoiceMessagePlayer
+                                        src={media.url}
+                                        isOutbound={!isInbound}
+                                      />
+                                      <div
+                                        className={`whitespace-pre-wrap break-words border-t px-3.5 py-2 text-[13.5px] leading-snug ${
+                                          isInbound
+                                            ? "border-border/60"
+                                            : "border-primary-foreground/20"
+                                        }`}
+                                      >
+                                        {audioCaption}
+                                      </div>
+                                    </div>
                                   );
                                 }
 
                                 if (media?.kind === "video") {
-                                  return <ChatVideoPlayer src={media.url} />;
+                                  const videoCaption = String(
+                                    parseJsonSafe<{ caption?: string }>(
+                                      msg.metaJson,
+                                      {},
+                                    ).caption ?? "",
+                                  ).trim();
+                                  if (!videoCaption) {
+                                    return <ChatVideoPlayer src={media.url} />;
+                                  }
+                                  return (
+                                    <div
+                                      className={`max-w-[300px] overflow-hidden rounded-2xl shadow-sm ${
+                                        isInbound
+                                          ? "border border-border/70 bg-muted text-foreground"
+                                          : "bg-primary text-primary-foreground"
+                                      }`}
+                                    >
+                                      <ChatVideoPlayer src={media.url} />
+                                      <div className="whitespace-pre-wrap break-words px-3.5 py-2 text-[13.5px] leading-snug">
+                                        {videoCaption}
+                                      </div>
+                                    </div>
+                                  );
                                 }
 
                                 if (media?.kind === "location") {
@@ -2155,12 +2900,18 @@ export default function ChatInboxPage() {
                                 }
 
                                 if (media?.kind === "file") {
-                                  return (
+                                  const fileCaption = String(
+                                    parseJsonSafe<{ caption?: string }>(
+                                      msg.metaJson,
+                                      {},
+                                    ).caption ?? "",
+                                  ).trim();
+                                  const fileCard = (
                                     <a
                                       href={media.url}
                                       target="_blank"
                                       rel="noopener noreferrer"
-                                      className="flex max-w-[280px] items-center gap-2.5 rounded-2xl border bg-muted/50 px-3.5 py-2.5 transition-colors hover:bg-muted"
+                                      className="flex max-w-[280px] items-center gap-2.5 px-3.5 py-2.5 transition-colors hover:bg-muted/70"
                                     >
                                       <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
                                         <FileText className="size-4" />
@@ -2176,16 +2927,37 @@ export default function ChatInboxPage() {
                                       <Download className="size-4 shrink-0 text-muted-foreground" />
                                     </a>
                                   );
+                                  if (!fileCaption) {
+                                    return (
+                                      <div className="overflow-hidden rounded-2xl border bg-muted/50">
+                                        {fileCard}
+                                      </div>
+                                    );
+                                  }
+                                  return (
+                                    <div className="max-w-[280px] overflow-hidden rounded-2xl border bg-muted/50">
+                                      {fileCard}
+                                      <div className="border-t border-border/60 bg-background/60 px-3.5 py-2 text-[13px] leading-snug">
+                                        {fileCaption}
+                                      </div>
+                                    </div>
+                                  );
                                 }
 
                                 if (media) {
+                                  const mediaCaption = String(
+                                    parseJsonSafe<{ caption?: string }>(
+                                      msg.metaJson,
+                                      {},
+                                    ).caption ?? "",
+                                  ).trim();
                                   const altLabel =
                                     media.kind === "sticker"
                                       ? "Sticker"
                                       : media.kind === "gif"
                                         ? "GIF"
                                         : "Image";
-                                  return (
+                                  const imgNode = (
                                     <button
                                       type="button"
                                       onClick={() => {
@@ -2196,7 +2968,9 @@ export default function ChatInboxPage() {
                                           });
                                         }
                                       }}
-                                      className={`block overflow-hidden rounded-2xl text-left ${
+                                      className={`block overflow-hidden text-left ${
+                                        mediaCaption ? "w-full" : "rounded-2xl"
+                                      } ${
                                         media.kind !== "sticker"
                                           ? "cursor-zoom-in transition-opacity hover:opacity-95"
                                           : "cursor-default"
@@ -2223,7 +2997,9 @@ export default function ChatInboxPage() {
                                                   ? "opacity-75"
                                                   : ""
                                               }`
-                                            : `block h-auto w-auto max-h-72 max-w-[300px] rounded-2xl object-contain ${
+                                            : `block h-auto w-auto max-h-72 max-w-[300px] object-contain ${
+                                                mediaCaption ? "w-full" : "rounded-2xl"
+                                              } ${
                                                 msg._status === "sending"
                                                   ? "opacity-75"
                                                   : ""
@@ -2231,6 +3007,21 @@ export default function ChatInboxPage() {
                                         }
                                       />
                                     </button>
+                                  );
+                                  if (!mediaCaption) return imgNode;
+                                  return (
+                                    <div
+                                      className={`max-w-[300px] overflow-hidden rounded-2xl shadow-sm ${
+                                        isInbound
+                                          ? "border border-border/70 bg-muted text-foreground"
+                                          : "bg-primary text-primary-foreground"
+                                      }`}
+                                    >
+                                      {imgNode}
+                                      <div className="whitespace-pre-wrap break-words px-3.5 py-2 text-[13.5px] leading-snug">
+                                        {mediaCaption}
+                                      </div>
+                                    </div>
                                   );
                                 }
 
@@ -2394,72 +3185,92 @@ export default function ChatInboxPage() {
                                       </button>
                                     )}
 
-                                    {richCards.length > 0 && (
-                                      <Carousel
-                                        opts={{ align: "start", dragFree: true }}
-                                        className="w-full max-w-full"
-                                      >
-                                        <CarouselContent className="-ml-2 pb-1">
-                                          {richCards.slice(0, 6).map((c, ci) => {
-                                            const cardProductId =
-                                              extractProductIdFromCard(c);
-                                            return (
-                                              <CarouselItem
-                                                key={ci}
-                                                className="basis-[188px] pl-2"
-                                              >
-                                                <button
-                                                  type="button"
-                                                  disabled={!cardProductId}
-                                                  onClick={() => {
-                                                    if (cardProductId) {
-                                                      Drawer.open("products:view", {
-                                                        productId: cardProductId,
-                                                      });
+                                    {richCards.length > 0 &&
+                                      (() => {
+                                        const renderCard = (
+                                          c: (typeof richCards)[number],
+                                          ci: number,
+                                          single = false,
+                                        ) => {
+                                          const cardProductId =
+                                            extractProductIdFromCard(c);
+                                          return (
+                                            <button
+                                              key={ci}
+                                              type="button"
+                                              disabled={!cardProductId}
+                                              onClick={() => {
+                                                if (cardProductId) {
+                                                  Drawer.open("products:view", {
+                                                    productId: cardProductId,
+                                                  });
+                                                }
+                                              }}
+                                              className={`${
+                                                single ? "w-[220px] max-w-full" : "h-full w-full"
+                                              } overflow-hidden rounded-2xl border border-border/70 bg-card text-left text-card-foreground shadow-sm transition-all ${
+                                                cardProductId
+                                                  ? "cursor-pointer hover:border-primary/50 hover:shadow-md"
+                                                  : "cursor-default"
+                                              }`}
+                                            >
+                                              {c.imageUrl && (
+                                                <img
+                                                  src={c.imageUrl}
+                                                  alt={c.title || "Item"}
+                                                  onLoad={() => {
+                                                    if (isNearBottomRef.current) {
+                                                      scrollTimelineToBottom("auto");
                                                     }
                                                   }}
-                                                  className={`h-full w-full overflow-hidden rounded-2xl border border-border/70 bg-card text-left text-card-foreground shadow-sm transition-all ${
-                                                    cardProductId
-                                                      ? "cursor-pointer hover:border-primary/50 hover:shadow-md"
-                                                      : "cursor-default"
-                                                  }`}
-                                                >
-                                                  {c.imageUrl && (
-                                                    <img
-                                                      src={c.imageUrl}
-                                                      alt={c.title || "Item"}
-                                                      onLoad={() => {
-                                                        if (isNearBottomRef.current) {
-                                                          scrollTimelineToBottom("auto");
-                                                        }
-                                                      }}
-                                                      className="h-24 w-full object-cover"
-                                                    />
-                                                  )}
-                                                  <div className="flex flex-col gap-1 p-2.5">
-                                                    <div className="line-clamp-2 text-xs font-semibold leading-snug">
-                                                      {c.title}
-                                                    </div>
-                                                    {c.subtitle && (
-                                                      <div className="line-clamp-1 text-[10.5px] text-muted-foreground">
-                                                        {c.subtitle}
-                                                      </div>
-                                                    )}
-                                                    {cardProductId && (
-                                                      <span className="mt-0.5 text-[10.5px] font-medium text-primary">
-                                                        View product
-                                                      </span>
-                                                    )}
+                                                  className={`${
+                                                    single ? "h-32" : "h-24"
+                                                  } w-full object-cover`}
+                                                />
+                                              )}
+                                              <div className="flex flex-col gap-1 p-2.5">
+                                                <div className="line-clamp-2 text-xs font-semibold leading-snug">
+                                                  {c.title}
+                                                </div>
+                                                {c.subtitle && (
+                                                  <div className="line-clamp-1 text-[10.5px] text-muted-foreground">
+                                                    {c.subtitle}
                                                   </div>
-                                                </button>
-                                              </CarouselItem>
-                                            );
-                                          })}
-                                        </CarouselContent>
-                                        <CarouselPrevious className="left-1.5 top-1/2 size-7 -translate-y-1/2 border-border/60 bg-background/90 shadow-md backdrop-blur-sm disabled:pointer-events-none disabled:opacity-0" />
-                                        <CarouselNext className="right-1.5 top-1/2 size-7 -translate-y-1/2 border-border/60 bg-background/90 shadow-md backdrop-blur-sm disabled:pointer-events-none disabled:opacity-0" />
-                                      </Carousel>
-                                    )}
+                                                )}
+                                                {cardProductId && (
+                                                  <span className="mt-0.5 text-[10.5px] font-medium text-primary">
+                                                    View product
+                                                  </span>
+                                                )}
+                                              </div>
+                                            </button>
+                                          );
+                                        };
+
+                                        if (richCards.length === 1) {
+                                          return renderCard(richCards[0]!, 0, true);
+                                        }
+
+                                        return (
+                                          <Carousel
+                                            opts={{ align: "start", dragFree: true }}
+                                            className="w-full max-w-full"
+                                          >
+                                            <CarouselContent className="-ml-2 pb-1">
+                                              {richCards.slice(0, 6).map((c, ci) => (
+                                                <CarouselItem
+                                                  key={ci}
+                                                  className="basis-[188px] pl-2"
+                                                >
+                                                  {renderCard(c, ci, false)}
+                                                </CarouselItem>
+                                              ))}
+                                            </CarouselContent>
+                                            <CarouselPrevious className="left-1.5 top-1/2 size-7 -translate-y-1/2 border-border/60 bg-background/90 shadow-md backdrop-blur-sm disabled:pointer-events-none disabled:opacity-0" />
+                                            <CarouselNext className="right-1.5 top-1/2 size-7 -translate-y-1/2 border-border/60 bg-background/90 shadow-md backdrop-blur-sm disabled:pointer-events-none disabled:opacity-0" />
+                                          </Carousel>
+                                        );
+                                      })()}
 
                                     {msg.body && (
                                       <Bubble
@@ -2613,15 +3424,162 @@ export default function ChatInboxPage() {
               </div>
             ) : canReply ? (
               <div className="shrink-0 border-t border-border/60 bg-card px-4 pb-4 pt-2 sm:px-6">
-                <div className="w-full">
-                  <InputGroup className="rounded-3xl border border-border/60 bg-muted/50 shadow-none focus-within:border-[#0084FF]/50 focus-within:bg-background">
-                    <InputGroupTextarea
+                <div className="relative w-full">
+                  {slashMatches.length > 0 && (
+                    <div className="absolute bottom-full left-0 right-0 z-30 mb-2 max-h-64 overflow-y-auto rounded-2xl border border-border/70 bg-popover p-1.5 shadow-lg">
+                      <div className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                        Quick Replies
+                      </div>
+                      {slashMatches.map((r: any) => (
+                        <button
+                          key={r.id}
+                          type="button"
+                          onClick={() => {
+                            setComposer(String(r.body ?? ""));
+                            setSlashDismissed(true);
+                          }}
+                          className="flex w-full items-center justify-between gap-3 rounded-xl px-2.5 py-2 text-left transition-colors hover:bg-muted"
+                        >
+                          <div className="min-w-0">
+                            <div className="truncate text-xs font-medium">
+                              {r.title}
+                            </div>
+                            <div className="truncate text-[11px] text-muted-foreground">
+                              {r.body}
+                            </div>
+                          </div>
+                          <code className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-foreground/80">
+                            {String(r.shortcut ?? "").startsWith("/")
+                              ? r.shortcut
+                              : `/${r.shortcut}`}
+                          </code>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  <InputGroup
+                    className={`rounded-3xl border shadow-none ${
+                      noteMode
+                        ? "border-amber-400/70 bg-amber-50/70 focus-within:border-amber-500 dark:bg-amber-950/25"
+                        : "border-border/60 bg-muted/50 focus-within:border-[#0084FF]/50 focus-within:bg-background"
+                    }`}
+                  >
+                    {/* Messenger-style Attachment & Voice Preview Strip */}
+                    {pendingAttachments.length > 0 && (
+                      <div className="flex w-full flex-wrap items-center gap-3 px-3.5 pt-3">
+                        {pendingAttachments.map((att) => (
+                          <div key={att.id} className="relative">
+                            {att.attachmentType === "image" && att.previewUrl ? (
+                              <div className="relative overflow-hidden rounded-xl border border-border/70 bg-background shadow-sm">
+                                <img
+                                  src={att.previewUrl}
+                                  alt={att.fileName}
+                                  className={`size-14 object-cover transition-opacity ${
+                                    att.status === "uploading" ? "opacity-50" : "opacity-100"
+                                  }`}
+                                />
+                                {att.status === "uploading" && (
+                                  <div className="absolute inset-0 flex items-center justify-center bg-black/20">
+                                    <Loader2 className="size-4 animate-spin text-white" />
+                                  </div>
+                                )}
+                              </div>
+                            ) : att.attachmentType === "audio" && att.previewUrl ? (
+                              <div className="flex items-center gap-2 rounded-2xl border border-border/70 bg-background p-1.5 shadow-sm">
+                                <VoiceMessagePlayer
+                                  src={att.previewUrl}
+                                  isOutbound
+                                />
+                                {att.status === "uploading" && (
+                                  <Loader2 className="mr-1 size-3.5 shrink-0 animate-spin text-muted-foreground" />
+                                )}
+                              </div>
+                            ) : (
+                              <div className="flex items-center gap-2 rounded-xl border border-border/70 bg-background px-3 py-2 shadow-sm">
+                                <FileText className="size-4 shrink-0 text-primary" />
+                                <span className="max-w-40 truncate text-xs font-medium">
+                                  {att.fileName}
+                                </span>
+                                {att.status === "uploading" && (
+                                  <Loader2 className="size-3.5 shrink-0 animate-spin text-muted-foreground" />
+                                )}
+                              </div>
+                            )}
+                            {att.status === "error" && (
+                              <span className="mt-0.5 block text-[10px] font-medium text-destructive">
+                                Upload failed
+                              </span>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => removePendingAttachment(att.id)}
+                              className="absolute -right-2 -top-2 z-10 flex size-5 items-center justify-center rounded-full border border-border bg-card text-foreground shadow-md transition-colors hover:border-destructive hover:bg-destructive hover:text-white"
+                              title="Remove & delete file"
+                            >
+                              <X className="size-3" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {/* Messenger-style Active Recording Bar */}
+                    {recordingVoice ? (
+                      <div className="flex w-full items-center justify-between gap-3 px-3.5 py-3">
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => stopVoiceRecording(true)}
+                            className="flex size-8 items-center justify-center rounded-full text-destructive hover:bg-destructive/10"
+                            title="Discard recording"
+                          >
+                            <Trash2 className="size-4" />
+                          </button>
+                          <span className="size-2.5 animate-pulse rounded-full bg-red-500" />
+                          <span className="font-mono text-xs font-semibold tabular-nums">
+                            {Math.floor(recordSec / 60)}:
+                            {String(recordSec % 60).padStart(2, "0")}
+                          </span>
+                          <span className="text-xs text-muted-foreground">
+                            Recording voice note…
+                          </span>
+                        </div>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="secondary"
+                          className="h-8 gap-1.5 rounded-full px-3 text-xs"
+                          onClick={() => stopVoiceRecording(false)}
+                        >
+                          <Square className="size-3 fill-current" />
+                          Stop &amp; Preview
+                        </Button>
+                      </div>
+                    ) : (
+                      <InputGroupTextarea
                       rows={1}
                       value={composer}
                       onChange={(e) => handleComposerChange(e.target.value)}
-                      placeholder="Aa"
+                      placeholder={
+                        noteMode
+                          ? "Write a private internal note (not sent to customer)…"
+                          : "Aa (type / for quick replies)"
+                      }
                       className="min-h-[44px] max-h-36 resize-none px-4 pt-3 pb-1 text-[13.5px] placeholder:text-muted-foreground/70"
                       onKeyDown={(e) => {
+                        if (slashMatches.length > 0) {
+                          if (e.key === "Escape") {
+                            e.preventDefault();
+                            setSlashDismissed(true);
+                            return;
+                          }
+                          if (e.key === "Tab" || (e.key === "Enter" && !e.shiftKey)) {
+                            e.preventDefault();
+                            setComposer(String(slashMatches[0]?.body ?? ""));
+                            setSlashDismissed(true);
+                            return;
+                          }
+                        }
                         if (chatSettings.enterToSend) {
                           if (e.key === "Enter" && !e.shiftKey) {
                             e.preventDefault();
@@ -2636,107 +3594,394 @@ export default function ChatInboxPage() {
                         }
                       }}
                     />
+                    )}
                     <InputGroupAddon
                       align="block-end"
                       className="justify-between px-2.5 pb-2 pt-1"
                     >
-                      <div className="flex items-center gap-1">
-                        <Popover open={quickOpen} onOpenChange={setQuickOpen}>
-                          <PopoverTrigger
-                            render={
-                              <InputGroupButton
-                                size="sm"
-                                variant="ghost"
-                                className="h-7 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground"
-                              />
-                            }
-                          >
-                            <Zap className="size-3.5" />
-                            <span>Replies</span>
-                          </PopoverTrigger>
-                          <PopoverContent
-                            align="start"
-                            side="top"
-                            className="w-72 gap-1 rounded-xl p-1.5"
-                          >
-                            {cannedReplies.length === 0 ? (
-                              <div className="p-3 text-center text-[11px] text-muted-foreground">
-                                No templates yet. Add them in Quick Replies.
-                              </div>
-                            ) : (
-                              cannedReplies.map((r: any) => (
-                                <button
-                                  key={r.id}
-                                  type="button"
-                                  className="flex w-full flex-col rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-muted"
-                                  onClick={() => {
-                                    setComposer((prev) =>
-                                      prev
-                                        ? `${prev}\n${r.body}`
-                                        : String(r.body),
-                                    );
-                                    setQuickOpen(false);
-                                  }}
-                                >
-                                  <div className="flex items-center justify-between gap-2">
-                                    <span className="text-xs font-medium">
-                                      {r.title}
-                                    </span>
-                                    <code className="text-[10px] text-muted-foreground">
-                                      {r.shortcut}
-                                    </code>
-                                  </div>
-                                  <span className="line-clamp-1 text-[11px] text-muted-foreground">
-                                    {r.body}
-                                  </span>
-                                </button>
-                              ))
-                            )}
-                          </PopoverContent>
-                        </Popover>
+                      <div className="flex items-center gap-0.5">
+                        {/* Hidden file picker input */}
+                        <input
+                          ref={fileInputRef}
+                          type="file"
+                          className="hidden"
+                          accept="image/*,audio/*,video/*,.pdf,.doc,.docx,.xls,.xlsx,.txt"
+                          onChange={(e) => void handleFilePicked(e)}
+                        />
 
-                        <Popover open={moreOpen} onOpenChange={setMoreOpen}>
+                        {/* Attach File / Image */}
+                        <InputGroupButton
+                          size="icon-sm"
+                          variant="ghost"
+                          disabled={uploadingMedia || recordingVoice}
+                          onClick={() => fileInputRef.current?.click()}
+                          title="Attach File or Image"
+                          className="size-7 text-muted-foreground hover:text-foreground"
+                        >
+                          {uploadingMedia ? (
+                            <Loader2 className="size-4 animate-spin text-primary" />
+                          ) : (
+                            <Paperclip className="size-4" />
+                          )}
+                        </InputGroupButton>
+
+                        {/* Voice Note Recorder */}
+                        <InputGroupButton
+                          size={recordingVoice ? "sm" : "icon-sm"}
+                          variant={recordingVoice ? "destructive" : "ghost"}
+                          disabled={uploadingMedia}
+                          onClick={() => void handleToggleVoiceRecord()}
+                          title={
+                            recordingVoice
+                              ? "Stop & Send Voice Note"
+                              : "Record Voice Note"
+                          }
+                          className={
+                            recordingVoice
+                              ? "h-7 gap-1 rounded-full px-2 text-[11px] font-medium"
+                              : "size-7 text-muted-foreground hover:text-foreground"
+                          }
+                        >
+                          {recordingVoice ? (
+                            <>
+                              <Square className="size-3 fill-current" />
+                              <span className="tabular-nums">
+                                {Math.floor(recordSec / 60)}:
+                                {String(recordSec % 60).padStart(2, "0")}
+                              </span>
+                            </>
+                          ) : (
+                            <Mic className="size-4" />
+                          )}
+                        </InputGroupButton>
+
+                        {/* Quick Replies */}
+                        <Popover
+                          open={quickOpen}
+                          onOpenChange={(open) => {
+                            setQuickOpen(open);
+                            if (!open) setQuickSearch("");
+                          }}
+                        >
                           <PopoverTrigger
                             render={
                               <InputGroupButton
                                 size="icon-sm"
                                 variant="ghost"
-                                title="More options"
+                                title="Quick Replies (/)"
                                 className="size-7 text-muted-foreground hover:text-foreground"
                               />
                             }
                           >
-                            <MoreHorizontal className="size-4" />
+                            <Zap className="size-4" />
                           </PopoverTrigger>
                           <PopoverContent
                             align="start"
                             side="top"
-                            className="w-48 gap-1 rounded-xl p-1.5"
+                            className="w-72 gap-1.5 rounded-xl p-1.5"
                           >
-                            <button
-                              type="button"
-                              disabled={!composer.trim() || sending}
-                              onClick={() => {
-                                setMoreOpen(false);
-                                void handleSend("ai");
-                              }}
-                              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-medium transition-colors hover:bg-muted disabled:opacity-40"
+                            <Input
+                              value={quickSearch}
+                              onChange={(e) => setQuickSearch(e.target.value)}
+                              placeholder="Search /shortcut or message…"
+                              className="h-8 text-xs"
+                            />
+                            {(() => {
+                              const q = quickSearch
+                                .trim()
+                                .replace(/^\//, "")
+                                .toLowerCase();
+                              const filtered = q
+                                ? cannedReplies.filter((r: any) => {
+                                    const sc = String(r.shortcut ?? "")
+                                      .replace(/^\//, "")
+                                      .toLowerCase();
+                                    return (
+                                      sc.includes(q) ||
+                                      String(r.title ?? "")
+                                        .toLowerCase()
+                                        .includes(q) ||
+                                      String(r.body ?? "")
+                                        .toLowerCase()
+                                        .includes(q)
+                                    );
+                                  })
+                                : cannedReplies;
+                              if (filtered.length === 0) {
+                                return (
+                                  <div className="p-3 text-center text-[11px] text-muted-foreground">
+                                    {q
+                                      ? "No matching quick replies."
+                                      : "No quick replies yet."}
+                                  </div>
+                                );
+                              }
+                              return (
+                                <div className="flex max-h-60 flex-col gap-0.5 overflow-y-auto">
+                                  {filtered.map((r: any) => (
+                                    <button
+                                      key={r.id}
+                                      type="button"
+                                      className="flex w-full flex-col rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-muted"
+                                      onClick={() => {
+                                        setComposer((prev) =>
+                                          prev
+                                            ? `${prev}\n${r.body}`
+                                            : String(r.body),
+                                        );
+                                        setQuickOpen(false);
+                                        setQuickSearch("");
+                                      }}
+                                    >
+                                      <div className="flex items-center justify-between gap-2">
+                                        <span className="text-xs font-medium">
+                                          {r.title}
+                                        </span>
+                                        <code className="text-[10px] text-muted-foreground">
+                                          {r.shortcut}
+                                        </code>
+                                      </div>
+                                      <span className="line-clamp-1 text-[11px] text-muted-foreground">
+                                        {r.body}
+                                      </span>
+                                    </button>
+                                  ))}
+                                </div>
+                              );
+                            })()}
+                            <div className="mt-0.5 border-t border-border/60 pt-1">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setQuickOpen(false);
+                                  Drawer.open(
+                                    "chat:canned_reply",
+                                    { item: null },
+                                    { onSuccess: () => void repliesState.reload() },
+                                  );
+                                }}
+                                className="flex w-full items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-primary transition-colors hover:bg-primary/10"
+                              >
+                                <Plus className="size-3.5" />
+                                Add New
+                              </button>
+                            </div>
+                          </PopoverContent>
+                        </Popover>
+
+                        {/* Product Card Picker — only shown when `products` app is installed */}
+                        {hasProductsApp && (
+                          <Popover
+                            open={productPickerOpen}
+                            onOpenChange={setProductPickerOpen}
+                          >
+                            <PopoverTrigger
+                              render={
+                                <InputGroupButton
+                                  size="icon-sm"
+                                  variant="ghost"
+                                  title="Send Product Card"
+                                  className="size-7 text-muted-foreground hover:text-foreground"
+                                />
+                              }
                             >
-                              <Sparkles className="size-3.5 text-primary" />
-                              Send as AI (test)
-                            </button>
-                            <button
-                              type="button"
-                              disabled={!composer.trim() || sending}
-                              onClick={() => {
-                                setMoreOpen(false);
-                                void handleSend("customer");
-                              }}
-                              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-medium transition-colors hover:bg-muted disabled:opacity-40"
+                              <ShoppingBag className="size-4" />
+                            </PopoverTrigger>
+                            <PopoverContent
+                              align="start"
+                              side="top"
+                              className="w-80 gap-2 rounded-xl p-2"
                             >
-                              <MessageSquarePlus className="size-3.5 text-muted-foreground" />
-                              Simulate Customer
-                            </button>
+                              <Input
+                                value={productQuery}
+                                onChange={(e) => setProductQuery(e.target.value)}
+                                placeholder="Search products…"
+                                className="h-8 text-xs"
+                              />
+                              <div className="flex max-h-60 flex-col gap-1 overflow-y-auto pt-1">
+                                {chatCatalogProducts.length === 0 ? (
+                                  <div className="py-4 text-center text-[11px] text-muted-foreground">
+                                    No products found.
+                                  </div>
+                                ) : (
+                                  chatCatalogProducts.map((p) => (
+                                    <button
+                                      key={p.id}
+                                      type="button"
+                                      disabled={sendingProductId === p.id}
+                                      onClick={() => void handleSendProductCard(p)}
+                                      className="flex w-full items-center gap-2.5 rounded-lg p-1.5 text-left transition-colors hover:bg-muted disabled:opacity-50"
+                                    >
+                                      {p.imageUrl ? (
+                                        <img
+                                          src={p.imageUrl}
+                                          alt={p.name}
+                                          className="size-9 shrink-0 rounded-md object-cover"
+                                        />
+                                      ) : (
+                                        <div className="flex size-9 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
+                                          <Package className="size-4" />
+                                        </div>
+                                      )}
+                                      <div className="min-w-0 flex-1">
+                                        <div className="truncate text-xs font-medium">
+                                          {p.name}
+                                        </div>
+                                        <div className="text-[10.5px] text-muted-foreground">
+                                          {p.currency} {p.price}
+                                        </div>
+                                      </div>
+                                      {sendingProductId === p.id ? (
+                                        <Loader2 className="size-3.5 animate-spin text-muted-foreground" />
+                                      ) : (
+                                        <Send className="size-3.5 text-primary" />
+                                      )}
+                                    </button>
+                                  ))
+                                )}
+                              </div>
+                            </PopoverContent>
+                          </Popover>
+                        )}
+
+                        {/* Order Receipt Picker — only shown when `orders` app is installed */}
+                        {hasOrdersApp && (
+                          <Popover
+                            open={orderPickerOpen}
+                            onOpenChange={setOrderPickerOpen}
+                          >
+                            <PopoverTrigger
+                              render={
+                                <InputGroupButton
+                                  size="icon-sm"
+                                  variant="ghost"
+                                  title="Send Order Receipt"
+                                  className="size-7 text-muted-foreground hover:text-foreground"
+                                />
+                              }
+                            >
+                              <ReceiptText className="size-4" />
+                            </PopoverTrigger>
+                            <PopoverContent
+                              align="start"
+                              side="top"
+                              className="w-80 gap-2 rounded-xl p-2"
+                            >
+                              <Input
+                                value={orderQuery}
+                                onChange={(e) => setOrderQuery(e.target.value)}
+                                placeholder="Search order number, name, phone…"
+                                className="h-8 text-xs"
+                              />
+                              <div className="flex max-h-60 flex-col gap-1 overflow-y-auto pt-1">
+                                {chatCatalogOrders.length === 0 ? (
+                                  <div className="py-4 text-center text-[11px] text-muted-foreground">
+                                    No orders found.
+                                  </div>
+                                ) : (
+                                  chatCatalogOrders.map((o) => (
+                                    <button
+                                      key={o.id}
+                                      type="button"
+                                      disabled={sendingOrderId === o.id}
+                                      onClick={() => void handleSendOrderReceipt(o)}
+                                      className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-muted disabled:opacity-50"
+                                    >
+                                      <div className="min-w-0">
+                                        <div className="truncate font-mono text-xs font-semibold">
+                                          {o.orderNumber}
+                                        </div>
+                                        <div className="truncate text-[10.5px] text-muted-foreground">
+                                          {o.customerName} · {o.status}
+                                        </div>
+                                      </div>
+                                      <div className="flex shrink-0 items-center gap-1.5">
+                                        <span className="text-xs font-medium tabular-nums">
+                                          {o.currency} {o.grandTotal}
+                                        </span>
+                                        {sendingOrderId === o.id ? (
+                                          <Loader2 className="size-3.5 animate-spin text-muted-foreground" />
+                                        ) : (
+                                          <Send className="size-3.5 text-primary" />
+                                        )}
+                                      </div>
+                                    </button>
+                                  ))
+                                )}
+                              </div>
+                            </PopoverContent>
+                          </Popover>
+                        )}
+
+                        {/* Private Internal Note Toggle */}
+                        <InputGroupButton
+                          size="icon-sm"
+                          variant={noteMode ? "default" : "ghost"}
+                          onClick={() => setNoteMode((v) => !v)}
+                          title={
+                            noteMode
+                              ? "Exit Private Note Mode"
+                              : "Private Internal Note Mode"
+                          }
+                          className={`size-7 ${
+                            noteMode
+                              ? "bg-amber-500 text-white hover:bg-amber-600"
+                              : "text-muted-foreground hover:text-amber-600"
+                          }`}
+                        >
+                          <StickyNote className="size-4" />
+                        </InputGroupButton>
+
+                        {/* AI Draft Reply — generates answer directly into input */}
+                        <InputGroupButton
+                          size="icon-sm"
+                          variant="ghost"
+                          disabled={draftingAi}
+                          onClick={() => void handleDraftAiReply()}
+                          title="Draft AI Reply"
+                          className="size-7 text-muted-foreground hover:text-primary"
+                        >
+                          {draftingAi ? (
+                            <Loader2 className="size-4 animate-spin text-primary" />
+                          ) : (
+                            <Sparkles className="size-4" />
+                          )}
+                        </InputGroupButton>
+
+                        {/* Emoji Picker */}
+                        <Popover open={emojiOpen} onOpenChange={setEmojiOpen}>
+                          <PopoverTrigger
+                            render={
+                              <InputGroupButton
+                                size="icon-sm"
+                                variant="ghost"
+                                title="Insert Emoji"
+                                className="size-7 text-muted-foreground hover:text-foreground"
+                              />
+                            }
+                          >
+                            <Smile className="size-4" />
+                          </PopoverTrigger>
+                          <PopoverContent
+                            align="start"
+                            side="top"
+                            className="w-56 rounded-xl p-2"
+                          >
+                            <div className="grid grid-cols-6 gap-1">
+                              {QUICK_EMOJIS.map((em, idx) => (
+                                <button
+                                  key={`${em}-${idx}`}
+                                  type="button"
+                                  onClick={() => {
+                                    setComposer((prev) => `${prev}${em}`);
+                                    setEmojiOpen(false);
+                                  }}
+                                  className="flex size-8 items-center justify-center rounded-md text-base transition-colors hover:bg-muted"
+                                >
+                                  {em}
+                                </button>
+                              ))}
+                            </div>
                           </PopoverContent>
                         </Popover>
                       </div>
@@ -2750,7 +3995,12 @@ export default function ChatInboxPage() {
                         <InputGroupButton
                           size="icon-sm"
                           variant="default"
-                          disabled={!composer.trim() || sending}
+                          disabled={
+                            sending ||
+                            recordingVoice ||
+                            hasUploadingAttachment ||
+                            (!composer.trim() && !hasReadyAttachment)
+                          }
                           onClick={() => void handleSend("agent")}
                           className="size-9 rounded-full bg-[#0084FF] text-white hover:bg-[#0073E6]"
                           aria-label="Send message"
@@ -2771,23 +4021,16 @@ export default function ChatInboxPage() {
         )}
       </div>
 
-      {/* COLUMN 3: Clean Messenger-style Contact Info Sidebar */}
+      {/* COLUMN 3: Clean Messenger-style Contact Info Sidebar (overlay drawer on small screens) */}
       {activeConv && showInfo && (
-        <div className="hidden h-full min-h-0 w-[320px] shrink-0 flex-col border-l border-border/70 bg-card xl:flex xl:w-[340px]">
-          <div className="flex h-16 shrink-0 items-center justify-between px-4">
-            <span className="text-[14px] font-semibold">Contact Info</span>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              className="size-8 rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
-              onClick={() => setShowInfo(false)}
-            >
-              <X className="size-4" />
-            </Button>
-          </div>
+        <>
+          <div
+            className="fixed inset-0 z-30 bg-black/30 xl:hidden"
+            onClick={() => setShowInfo(false)}
+          />
+          <div className="fixed inset-y-0 right-0 z-40 flex h-full min-h-0 w-[min(320px,92vw)] shrink-0 flex-col border-l border-border/50 bg-card shadow-2xl xl:relative xl:inset-auto xl:z-auto xl:w-[320px] xl:shadow-none">
           <ScrollArea className="min-h-0 flex-1">
-            <div className="flex flex-col gap-5 px-4 pb-6 pt-1">
+            <div className="flex flex-col gap-4 px-4 pb-6 pt-6">
               {/* Centered Profile Header */}
               <div className="flex flex-col items-center text-center">
                 <div className="relative">
@@ -2803,14 +4046,64 @@ export default function ChatInboxPage() {
                       {getInitials(String(activeConv.contactName ?? "?"))}
                     </AvatarFallback>
                   </Avatar>
-                  {activeMeta && ActiveChannelIcon && (
-                    <span
-                      className={`absolute bottom-0 right-0 flex size-6 items-center justify-center rounded-full ring-[3px] ring-background ${activeMeta.avatarBadgeClass}`}
-                      title={activeMeta.label}
-                    >
-                      <ActiveChannelIcon className="size-3" />
-                    </span>
-                  )}
+                  {(() => {
+                    const activeCh = String(activeConv.channel ?? "");
+                    const linkedList: Array<{ id: number; channel: string }> =
+                      contactDetails?.linkedConversations ?? [];
+                    const otherLinked = linkedList.filter(
+                      (c) => c.channel !== activeCh && c.id !== Number(activeConv.id),
+                    );
+
+                    if (otherLinked.length === 0) {
+                      return activeMeta && ActiveChannelIcon ? (
+                        <span
+                          className={`absolute bottom-0 right-0 flex size-6 items-center justify-center overflow-hidden rounded-full ring-[2.5px] ring-background ${activeMeta.avatarBadgeClass}`}
+                          title={activeMeta.label}
+                        >
+                          <ActiveChannelIcon className="size-full" />
+                        </span>
+                      ) : null;
+                    }
+
+                    return (
+                      <div className="absolute -bottom-0.5 right-0 flex translate-x-2 items-center -space-x-1.5">
+                        {activeMeta && ActiveChannelIcon && (
+                          <span
+                            className={`relative z-20 flex size-6 items-center justify-center overflow-hidden rounded-full ring-[2.5px] ring-background ${activeMeta.avatarBadgeClass}`}
+                            title={`${activeMeta.label} (Active)`}
+                          >
+                            <ActiveChannelIcon className="size-full" />
+                          </span>
+                        )}
+                        {otherLinked.map((linked) => {
+                          const lMeta =
+                            CHANNEL_META[linked.channel as ConversationChannel] ??
+                            CHANNEL_META.web;
+                          const LIcon = lMeta.icon;
+                          return (
+                            <button
+                              key={linked.id}
+                              type="button"
+                              onClick={() => {
+                                const found = conversations.find(
+                                  (c: any) => Number(c.id) === linked.id,
+                                );
+                                if (found) {
+                                  void handleSelectConv(found);
+                                } else {
+                                  setSelectedId(linked.id);
+                                }
+                              }}
+                              title={`Open ${lMeta.label} conversation`}
+                              className={`relative z-10 flex size-6 cursor-pointer items-center justify-center overflow-hidden rounded-full ring-[2.5px] ring-background transition-transform hover:z-30 hover:scale-110 ${lMeta.avatarBadgeClass}`}
+                            >
+                              <LIcon className="size-full" />
+                            </button>
+                          );
+                        })}
+                      </div>
+                    );
+                  })()}
                 </div>
 
                 <div className="mt-3 text-[16px] font-bold leading-snug">
@@ -2867,7 +4160,40 @@ export default function ChatInboxPage() {
                 <div className="mt-4 flex items-start justify-center gap-4">
                   <button
                     type="button"
-                    onClick={() => Drawer.open("orders:create", {})}
+                    onClick={() => {
+                      const ch = String(activeConv.channel ?? "").toLowerCase();
+                      const initialSource =
+                        ch === "messenger" || ch === "facebook"
+                          ? "facebook"
+                          : ch === "instagram"
+                            ? "instagram"
+                            : ch === "whatsapp" || ch === "sms" || ch === "phone"
+                              ? "phone"
+                              : "online";
+                      const cust = contactDetails?.customer;
+                      const cType =
+                        cust?.customerType === "wholesale" ||
+                        cust?.customerType === "vip"
+                          ? cust.customerType
+                          : "retail";
+                      Drawer.open("orders:create", {
+                        initialSource,
+                        initialCustomerId:
+                          cust?.id ?? activeConv.customerId ?? null,
+                        initialCustomer: cust
+                          ? {
+                              id: cust.id,
+                              name: cust.name,
+                              phone: cust.phone ?? null,
+                              address: cust.address ?? null,
+                              city: cust.city ?? null,
+                              customerType: cType,
+                              dueBalance: Number(cust.dueBalance ?? 0),
+                              creditLimit: 0,
+                            }
+                          : null,
+                      });
+                    }}
                     className="group flex flex-col items-center gap-1.5"
                   >
                     <span className="flex size-10 items-center justify-center rounded-full bg-muted/80 text-foreground transition-colors group-hover:bg-muted">
@@ -2878,25 +4204,114 @@ export default function ChatInboxPage() {
                     </span>
                   </button>
 
-                  {!contactDetails?.customer && (
+                  {contactDetailsState.isLoading && !contactDetails ? (
+                    <div className="flex flex-col items-center gap-1.5">
+                      <Skeleton className="size-10 rounded-full" />
+                      <Skeleton className="h-3 w-8 rounded-full" />
+                    </div>
+                  ) : contactDetails?.customer ? (
                     <button
                       type="button"
-                      onClick={() =>
-                        Drawer.open("customers:create", {
-                          initialName: activeConv.contactName,
-                          initialPhone: activeConv.contactPhone ?? "",
-                        })
-                      }
-                      className="group flex flex-col items-center gap-1.5"
+                      disabled={linkCustomerBusy}
+                      onClick={() => void handleUnlinkCustomer()}
+                      title="Unlink customer from this conversation"
+                      className="group flex flex-col items-center gap-1.5 disabled:opacity-50"
                     >
-                      <span className="flex size-10 items-center justify-center rounded-full bg-muted/80 text-foreground transition-colors group-hover:bg-muted">
-                        <UserPlus className="size-4" />
+                      <span className="flex size-10 items-center justify-center rounded-full bg-muted/80 text-foreground transition-colors group-hover:bg-destructive/15 group-hover:text-destructive">
+                        <Unlink2 className="size-4" />
                       </span>
-                      <span className="text-[11px] font-medium text-muted-foreground group-hover:text-foreground">
-                        Save
+                      <span className="text-[11px] font-medium text-muted-foreground group-hover:text-destructive">
+                        Unlink
                       </span>
                     </button>
-                  )}
+                  ) : contactDetails?.hasCustomersApp ? (
+                    <Popover
+                      open={linkCustomerOpen}
+                      onOpenChange={setLinkCustomerOpen}
+                    >
+                      <PopoverTrigger
+                        render={
+                          <button
+                            type="button"
+                            className="group flex flex-col items-center gap-1.5"
+                          >
+                            <span className="flex size-10 items-center justify-center rounded-full bg-muted/80 text-foreground transition-colors group-hover:bg-muted">
+                              <Link2 className="size-4" />
+                            </span>
+                            <span className="text-[11px] font-medium text-muted-foreground group-hover:text-foreground">
+                              Link
+                            </span>
+                          </button>
+                        }
+                      />
+                      <PopoverContent
+                        align="center"
+                        className="w-[270px] overflow-hidden p-0"
+                      >
+                        <div className="border-b border-border/60 p-2">
+                          <div className="relative">
+                            <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                            <input
+                              type="text"
+                              autoFocus
+                              value={linkCustomerQuery}
+                              onChange={(e) =>
+                                setLinkCustomerQuery(e.target.value)
+                              }
+                              placeholder="Search name or phone..."
+                              className="h-8 w-full rounded-md bg-muted/60 pl-8 pr-2.5 text-xs outline-none placeholder:text-muted-foreground focus:ring-1 focus:ring-ring"
+                            />
+                          </div>
+                        </div>
+                        <div className="max-h-56 overflow-y-auto p-1">
+                          {linkCustomerLoading ? (
+                            <div className="flex items-center justify-center py-6 text-muted-foreground">
+                              <Loader2 className="size-4 animate-spin" />
+                            </div>
+                          ) : linkCustomerResults.length === 0 ? (
+                            <div className="px-3 py-5 text-center text-xs text-muted-foreground">
+                              No matching customers found.
+                            </div>
+                          ) : (
+                            linkCustomerResults.map((c) => (
+                              <button
+                                key={c.id}
+                                type="button"
+                                disabled={linkCustomerBusy}
+                                onClick={() => void handleLinkCustomer(c.id)}
+                                className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-muted/70 disabled:opacity-50"
+                              >
+                                <div className="min-w-0">
+                                  <div className="truncate text-xs font-medium text-foreground">
+                                    {c.name}
+                                  </div>
+                                  <div className="truncate text-[10.5px] text-muted-foreground">
+                                    {c.phone || c.code || "No phone"}
+                                  </div>
+                                </div>
+                                <span className="shrink-0 rounded-full bg-primary/10 px-1.5 py-0.5 text-[9.5px] font-medium capitalize text-primary">
+                                  {c.customerType}
+                                </span>
+                              </button>
+                            ))
+                          )}
+                        </div>
+                        <div className="border-t border-border/60 p-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setLinkCustomerOpen(false);
+                              handleCreateAndLinkCustomer();
+                            }}
+                            className="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-primary/10 py-1.5 text-xs font-medium text-primary transition-colors hover:bg-primary/15"
+                          >
+                            <UserPlus className="size-3.5" />
+                            Create New Customer
+                          </button>
+                        </div>
+                      </PopoverContent>
+                    </Popover>
+                  ) : null}
 
                   {contactDetails?.hasCallsApp && (
                     <button
@@ -2951,87 +4366,224 @@ export default function ChatInboxPage() {
                 </div>
               </div>
 
-              {/* Customer & Orders Skeleton while loading */}
+              {/* Customer Snapshot Skeleton while loading */}
               {contactDetailsState.isLoading && !contactDetails && (
-                <div className="flex flex-col gap-2.5 rounded-2xl bg-muted/40 p-3.5">
-                  <div className="grid grid-cols-3 gap-2">
-                    <Skeleton className="h-12 rounded-xl" />
-                    <Skeleton className="h-12 rounded-xl" />
-                    <Skeleton className="h-12 rounded-xl" />
+                <div className="flex flex-col gap-3 border-t border-border/50 pt-4">
+                  <div className="flex items-center justify-between">
+                    <Skeleton className="h-3.5 w-28 rounded-full" />
+                    <Skeleton className="h-5 w-16 rounded-full" />
                   </div>
-                  <Skeleton className="h-3 w-3/4 rounded-full" />
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <Skeleton className="h-[72px] rounded-xl" />
+                    <Skeleton className="h-[72px] rounded-xl" />
+                    <Skeleton className="h-[72px] rounded-xl" />
+                    <Skeleton className="h-[72px] rounded-xl" />
+                  </div>
+                  <Skeleton className="h-8 w-full rounded-lg" />
                 </div>
               )}
 
-              {/* Customer Details (when Customers app is installed & matched) */}
-              {contactDetails?.customer && (
-                <div className="flex flex-col gap-2.5 rounded-2xl bg-muted/40 p-3.5">
-                  <div className="grid grid-cols-3 gap-2 text-center">
-                    <div className="rounded-xl bg-background/90 py-2">
-                      <div className="text-[14px] font-bold tabular-nums">
-                        {contactDetails.customer.ordersCount}
+              {/* Compact Customer Snapshot (single source of truth — zero duplicates) */}
+              {(contactDetails?.behavior || contactDetails?.customer) && (
+                <div className="flex flex-col gap-3 border-t border-border/50 pt-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                      Customer Snapshot
+                    </span>
+                    {contactDetails?.behavior && (
+                      <span
+                        className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
+                          contactDetails.behavior.riskLevel === "trusted"
+                            ? "border-emerald-500/25 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+                            : contactDetails.behavior.riskLevel === "moderate"
+                              ? "border-amber-500/25 bg-amber-500/10 text-amber-600 dark:text-amber-400"
+                              : contactDetails.behavior.riskLevel === "high_risk"
+                                ? "border-destructive/25 bg-destructive/10 text-destructive"
+                                : "border-border bg-muted/60 text-muted-foreground"
+                        }`}
+                      >
+                        <span
+                          className={`size-1.5 rounded-full ${
+                            contactDetails.behavior.riskLevel === "trusted"
+                              ? "bg-emerald-500"
+                              : contactDetails.behavior.riskLevel === "moderate"
+                                ? "bg-amber-500"
+                                : contactDetails.behavior.riskLevel === "high_risk"
+                                  ? "bg-destructive"
+                                  : "bg-muted-foreground/60"
+                          }`}
+                        />
+                        {contactDetails.behavior.riskLevel === "trusted"
+                          ? "Good Buyer"
+                          : contactDetails.behavior.riskLevel === "moderate"
+                            ? "Moderate"
+                            : contactDetails.behavior.riskLevel === "high_risk"
+                              ? "High Risk"
+                              : "New Buyer"}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div className="flex flex-col gap-2 rounded-xl border border-border/60 bg-gradient-to-br from-blue-500/[0.06] to-transparent p-3 transition-colors hover:border-blue-500/30">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[10.5px] font-medium text-muted-foreground">
+                          Orders
+                        </span>
+                        <span className="flex size-6 items-center justify-center rounded-lg bg-blue-500/12 text-blue-600 dark:text-blue-400">
+                          <ShoppingBag className="size-3.5" />
+                        </span>
                       </div>
-                      <div className="text-[10.5px] text-muted-foreground">
-                        Orders
+                      <div className="text-[18px] font-bold leading-none tabular-nums tracking-tight">
+                        {contactDetails?.behavior?.totalOrders ??
+                          contactDetails?.customer?.ordersCount ??
+                          0}
                       </div>
                     </div>
-                    <div className="rounded-xl bg-background/90 py-2">
-                      <div className="text-[14px] font-bold tabular-nums">
+
+                    <div className="flex flex-col gap-2 rounded-xl border border-border/60 bg-gradient-to-br from-emerald-500/[0.06] to-transparent p-3 transition-colors hover:border-emerald-500/30">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[10.5px] font-medium text-muted-foreground">
+                          Total Spent
+                        </span>
+                        <span className="flex size-6 items-center justify-center rounded-lg bg-emerald-500/12 text-emerald-600 dark:text-emerald-400">
+                          <CheckCircle2 className="size-3.5" />
+                        </span>
+                      </div>
+                      <div className="text-[18px] font-bold leading-none tabular-nums tracking-tight">
                         ৳
                         {Math.round(
-                          contactDetails.customer.totalSpent,
+                          contactDetails?.customer?.totalSpent ??
+                            (contactDetails?.orders ?? []).reduce(
+                              (sum: number, o: ChatOrderSummary) =>
+                                sum + Number(o.grandTotal ?? 0),
+                              0,
+                            ),
                         ).toLocaleString()}
                       </div>
-                      <div className="text-[10.5px] text-muted-foreground">
-                        Spent
+                    </div>
+
+                    <div className="flex flex-col gap-2 rounded-xl border border-border/60 bg-gradient-to-br from-violet-500/[0.06] to-transparent p-3 transition-colors hover:border-violet-500/30">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[10.5px] font-medium text-muted-foreground">
+                          Delivered / Cancel
+                        </span>
+                        <span className="flex size-6 items-center justify-center rounded-lg bg-violet-500/12 text-violet-600 dark:text-violet-400">
+                          <Package className="size-3.5" />
+                        </span>
+                      </div>
+                      <div className="text-[16px] font-bold leading-none tabular-nums">
+                        <span className="text-emerald-600 dark:text-emerald-400">
+                          {contactDetails?.behavior?.deliveredCount ?? 0}
+                        </span>
+                        <span className="mx-1 text-xs font-normal text-muted-foreground">
+                          /
+                        </span>
+                        <span className="text-amber-600 dark:text-amber-400">
+                          {contactDetails?.behavior?.cancelledCount ?? 0}
+                        </span>
                       </div>
                     </div>
-                    <div className="rounded-xl bg-background/90 py-2">
+
+                    <div
+                      className={`flex flex-col gap-2 rounded-xl border border-border/60 bg-gradient-to-br p-3 transition-colors ${
+                        contactDetails?.customer &&
+                        contactDetails.customer.dueBalance > 0
+                          ? "from-amber-500/[0.08] to-transparent hover:border-amber-500/30"
+                          : "from-sky-500/[0.06] to-transparent hover:border-sky-500/30"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="text-[10.5px] font-medium text-muted-foreground">
+                          {contactDetails?.customer &&
+                          contactDetails.customer.dueBalance > 0
+                            ? "Due Balance"
+                            : "Success Rate"}
+                        </span>
+                        <span
+                          className={`flex size-6 items-center justify-center rounded-lg ${
+                            contactDetails?.customer &&
+                            contactDetails.customer.dueBalance > 0
+                              ? "bg-amber-500/12 text-amber-600 dark:text-amber-400"
+                              : "bg-sky-500/12 text-sky-600 dark:text-sky-400"
+                          }`}
+                        >
+                          <Sparkles className="size-3.5" />
+                        </span>
+                      </div>
                       <div
-                        className={`text-[14px] font-bold tabular-nums ${
+                        className={`text-[18px] font-bold leading-none tabular-nums tracking-tight ${
+                          contactDetails?.customer &&
                           contactDetails.customer.dueBalance > 0
                             ? "text-amber-600 dark:text-amber-400"
                             : ""
                         }`}
                       >
-                        ৳
-                        {Math.round(
-                          contactDetails.customer.dueBalance,
-                        ).toLocaleString()}
-                      </div>
-                      <div className="text-[10.5px] text-muted-foreground">
-                        Due
+                        {contactDetails?.customer &&
+                        contactDetails.customer.dueBalance > 0
+                          ? `৳${Math.round(contactDetails.customer.dueBalance).toLocaleString()}`
+                          : contactDetails?.behavior?.successRate !== null &&
+                              contactDetails?.behavior?.successRate !== undefined
+                            ? `${contactDetails.behavior.successRate}%`
+                            : "—"}
                       </div>
                     </div>
                   </div>
-                  {(contactDetails.customer.email ||
-                    contactDetails.customer.address ||
-                    contactDetails.customer.city) && (
-                    <div className="flex flex-col gap-1.5 pt-1 text-[12px] text-muted-foreground">
-                      {contactDetails.customer.email && (
-                        <div className="flex items-center gap-2 truncate">
-                          <Mail className="size-3.5 shrink-0" />
-                          <span className="truncate">
-                            {contactDetails.customer.email}
-                          </span>
+
+                  {contactDetails?.behavior &&
+                    contactDetails.behavior.successRate !== null && (() => {
+                      const b = contactDetails.behavior!;
+                      const totalFinal =
+                        b.deliveredCount + b.cancelledCount + b.returnedCount;
+                      const dPct =
+                        totalFinal > 0
+                          ? (b.deliveredCount / totalFinal) * 100
+                          : 0;
+                      const cPct =
+                        totalFinal > 0
+                          ? (b.cancelledCount / totalFinal) * 100
+                          : 0;
+                      const rPct =
+                        totalFinal > 0
+                          ? (b.returnedCount / totalFinal) * 100
+                          : 0;
+                      return (
+                        <div className="flex flex-col gap-1 px-0.5">
+                          <div className="flex items-center justify-between text-[10.5px]">
+                            <span className="text-muted-foreground">
+                              Delivery reliability
+                            </span>
+                            <span className="font-semibold tabular-nums">
+                              {b.successRate}%
+                            </span>
+                          </div>
+                          <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-muted">
+                            {dPct > 0 && (
+                              <div
+                                className="h-full bg-emerald-500 transition-all"
+                                style={{ width: `${dPct}%` }}
+                                title={`Delivered: ${b.deliveredCount} (${Math.round(dPct)}%)`}
+                              />
+                            )}
+                            {cPct > 0 && (
+                              <div
+                                className="h-full bg-amber-500 transition-all"
+                                style={{ width: `${cPct}%` }}
+                                title={`Cancelled: ${b.cancelledCount} (${Math.round(cPct)}%)`}
+                              />
+                            )}
+                            {rPct > 0 && (
+                              <div
+                                className="h-full bg-rose-500 transition-all"
+                                style={{ width: `${rPct}%` }}
+                                title={`Returned: ${b.returnedCount} (${Math.round(rPct)}%)`}
+                              />
+                            )}
+                          </div>
                         </div>
-                      )}
-                      {(contactDetails.customer.address ||
-                        contactDetails.customer.city) && (
-                        <div className="flex items-start gap-2">
-                          <MapPin className="mt-0.5 size-3.5 shrink-0" />
-                          <span className="line-clamp-2">
-                            {[
-                              contactDetails.customer.address,
-                              contactDetails.customer.city,
-                            ]
-                              .filter(Boolean)
-                              .join(", ")}
-                          </span>
-                        </div>
-                      )}
-                    </div>
-                  )}
+                      );
+                    })()}
+
                   {contactDetails?.customer && (
                     <button
                       type="button"
@@ -3040,227 +4592,110 @@ export default function ChatInboxPage() {
                           customerId: contactDetails.customer!.id,
                         })
                       }
-                      className="mt-1 w-full rounded-xl bg-background/90 py-1.5 text-[11.5px] font-semibold text-primary transition-colors hover:bg-background"
+                      className="w-full rounded-lg border border-border/70 bg-background py-1.5 text-[12px] font-medium text-foreground transition-colors hover:bg-muted/60"
                     >
-                      View full 360° profile
+                      Customer Overview
                     </button>
                   )}
                 </div>
               )}
 
-              {/* Customer Behavior & Cancellation Ratio (when Orders app installed & has orders) */}
-              {contactDetails?.behavior && (
-                <div className="flex flex-col gap-2.5 rounded-2xl bg-muted/40 p-3.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[12px] font-semibold">
-                      Customer Behavior
-                    </span>
-                    <span
-                      className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                        contactDetails.behavior.riskLevel === "trusted"
-                          ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
-                          : contactDetails.behavior.riskLevel === "moderate"
-                            ? "bg-amber-500/15 text-amber-600 dark:text-amber-400"
-                            : contactDetails.behavior.riskLevel === "high_risk"
-                              ? "bg-destructive/15 text-destructive"
-                              : "bg-muted text-muted-foreground"
-                      }`}
-                    >
-                      {contactDetails.behavior.riskLevel === "trusted"
-                        ? "Trusted"
-                        : contactDetails.behavior.riskLevel === "moderate"
-                          ? "Moderate"
-                          : contactDetails.behavior.riskLevel === "high_risk"
-                            ? "High Risk"
-                            : "New Buyer"}
-                    </span>
-                  </div>
-
-                  {contactDetails.behavior.successRate !== null && (
-                    <div className="flex flex-col gap-1">
-                      <div className="flex items-center justify-between text-[11px]">
-                        <span className="text-muted-foreground">
-                          Delivery success
-                        </span>
-                        <span className="font-semibold tabular-nums">
-                          {contactDetails.behavior.successRate}%
-                        </span>
-                      </div>
-                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-background">
-                        <div
-                          className={`h-full rounded-full transition-all ${
-                            contactDetails.behavior.riskLevel === "trusted"
-                              ? "bg-emerald-500"
-                              : contactDetails.behavior.riskLevel === "moderate"
-                                ? "bg-amber-500"
-                                : "bg-destructive"
-                          }`}
-                          style={{
-                            width: `${contactDetails.behavior.successRate}%`,
-                          }}
-                        />
-                      </div>
-                    </div>
-                  )}
-
-                  <div className="grid grid-cols-3 gap-1.5 text-center">
-                    <div className="rounded-xl bg-background/90 py-1.5">
-                      <div className="text-[12.5px] font-bold tabular-nums text-emerald-600 dark:text-emerald-400">
-                        {contactDetails.behavior.deliveredCount}
-                      </div>
-                      <div className="text-[10px] text-muted-foreground">
-                        Delivered
-                      </div>
-                    </div>
-                    <div className="rounded-xl bg-background/90 py-1.5">
-                      <div className="text-[12.5px] font-bold tabular-nums text-amber-600 dark:text-amber-400">
-                        {contactDetails.behavior.cancelledCount}
-                      </div>
-                      <div className="text-[10px] text-muted-foreground">
-                        Cancelled
-                      </div>
-                    </div>
-                    <div className="rounded-xl bg-background/90 py-1.5">
-                      <div className="text-[12.5px] font-bold tabular-nums text-destructive">
-                        {contactDetails.behavior.returnedCount}
-                      </div>
-                      <div className="text-[10px] text-muted-foreground">
-                        Returned
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* Top Purchased Products */}
-              {contactDetails?.topProducts &&
-                contactDetails.topProducts.length > 0 && (
-                  <div className="flex flex-col gap-2 rounded-2xl bg-muted/40 p-3.5">
-                    <div className="flex items-center gap-1.5 text-[12px] font-semibold">
-                      <ShoppingBag className="size-3.5 text-muted-foreground" />
-                      <span>Products Purchased</span>
-                    </div>
-                    <div className="flex flex-col gap-1.5">
-                      {contactDetails.topProducts.map(
-                        (prod: ChatPurchasedProduct) => (
-                          <div
-                            key={prod.name}
-                            className="flex items-center justify-between gap-2 rounded-xl bg-background/90 px-3 py-2"
-                          >
-                            <span className="min-w-0 flex-1 truncate text-[12px] font-medium">
-                              {prod.name}
-                            </span>
-                            <div className="flex shrink-0 items-center gap-2 text-[11px] tabular-nums">
-                              <span className="rounded-full bg-muted px-2 py-0 text-[10px] font-semibold">
-                                {prod.qty}×
-                              </span>
-                              <span className="text-muted-foreground">
-                                ৳{Math.round(prod.totalSpent).toLocaleString()}
-                              </span>
-                            </div>
-                          </div>
-                        ),
-                      )}
-                    </div>
-                  </div>
-                )}
-
-              {/* Previous Orders (ONLY when Orders app is installed) */}
-              {contactDetails?.hasOrdersApp && (
-                <div className="flex flex-col gap-2 rounded-2xl bg-muted/40 p-3.5">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-1.5 text-[12px] font-semibold">
-                      <Package className="size-3.5 text-muted-foreground" />
-                      <span>Previous Orders</span>
-                    </div>
-                    {contactDetails.orders.length > 0 && (
-                      <button
-                        type="button"
-                        className="text-[11px] font-medium text-primary hover:underline"
-                        onClick={() =>
-                          navigate(
-                            `${orgBranchHref(workspace.org.oid, workspace.branch.bid)}/orders`,
-                          )
-                        }
-                      >
-                        View all
-                      </button>
-                    )}
-                  </div>
-                  {contactDetails.orders.length === 0 ? (
-                    <div className="rounded-xl bg-background/80 px-3 py-3 text-center text-[11.5px] text-muted-foreground">
-                      No previous orders yet.
-                    </div>
-                  ) : (
-                    <div className="flex flex-col gap-1.5">
-                      {contactDetails.orders.map((ord: ChatOrderSummary) => (
-                        <button
-                          key={ord.id}
-                          type="button"
-                          onClick={() =>
-                            Drawer.open("orders:view", {
-                              orderId: ord.id,
-                              orderNumber: ord.orderNumber,
-                            })
+              {/* Professional 2-Column Assignee & Status Controls */}
+              <div className="grid grid-cols-2 gap-2.5 border-t border-border/50 pt-4">
+                <div className="flex min-w-0 flex-col gap-1.5">
+                  <span className="text-[10.5px] font-semibold uppercase tracking-wide text-muted-foreground">
+                    Assignee
+                  </span>
+                  <Select
+                    value={
+                      activeConv.assignedUserId
+                        ? String(activeConv.assignedUserId)
+                        : "unassigned"
+                    }
+                    disabled={!canReply}
+                    onValueChange={(v) =>
+                      void handleAssignUser(String(v ?? "unassigned"))
+                    }
+                  >
+                    <SelectTrigger className="h-9 w-full rounded-lg border border-border/70 bg-background px-2.5 text-xs font-medium shadow-none transition-colors hover:bg-muted/40">
+                      <span className="flex min-w-0 items-center gap-1.5">
+                        {(() => {
+                          const assignedMember = orgMembers.find(
+                            (m) =>
+                              m.id === Number(activeConv.assignedUserId ?? 0),
+                          );
+                          if (assignedMember?.avatar) {
+                            return (
+                              <img
+                                src={assignedMember.avatar}
+                                alt={String(activeConv.assignedUserName ?? "")}
+                                className="size-5 shrink-0 rounded-full object-cover"
+                              />
+                            );
                           }
-                          className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl border border-transparent bg-background/90 px-3 py-2 text-left transition-all hover:border-primary/40 hover:bg-background"
-                        >
-                          <div className="min-w-0">
-                            <div className="truncate text-[12px] font-semibold">
-                              {ord.orderNumber}
-                            </div>
-                            <div className="text-[10.5px] text-muted-foreground">
-                              {ord.itemsCount} item
-                              {ord.itemsCount === 1 ? "" : "s"} ·{" "}
-                              {ord.createdAt
-                                ? new Date(ord.createdAt).toLocaleDateString(
-                                    "en-US",
-                                    { month: "short", day: "numeric" },
-                                  )
+                          return (
+                            <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-primary/10 text-[9.5px] font-bold text-primary">
+                              {activeConv.assignedUserName
+                                ? getInitials(String(activeConv.assignedUserName))
                                 : "—"}
-                            </div>
-                          </div>
-                          <div className="shrink-0 text-right">
-                            <div className="text-[12px] font-semibold tabular-nums">
-                              ৳{Math.round(ord.grandTotal).toLocaleString()}
-                            </div>
-                            <span className="inline-block rounded-full bg-muted px-2 py-0 text-[9.5px] font-medium capitalize text-muted-foreground">
-                              {ord.status.replace(/_/g, " ")}
                             </span>
-                          </div>
-                        </button>
+                          );
+                        })()}
+                        <span className="truncate">
+                          {activeConv.assignedUserName || "Unassigned"}
+                        </span>
+                      </span>
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="unassigned">Unassigned</SelectItem>
+                      {orgMembers.map((m) => (
+                        <SelectItem key={m.id} value={String(m.id)}>
+                          {m.name}
+                        </SelectItem>
                       ))}
-                    </div>
-                  )}
+                    </SelectContent>
+                  </Select>
                 </div>
-              )}
 
-              {/* Clean Status Selector */}
-              <div className="flex flex-col gap-1.5">
-                <span className="px-1 text-[11.5px] font-semibold text-muted-foreground">
-                  Status
-                </span>
-                <Select
-                  value={String(activeConv.status ?? "open")}
-                  disabled={!canReply}
-                  onValueChange={(v) =>
-                    void handleStatusChange((v as ConversationStatus) || "open")
-                  }
-                >
-                  <SelectTrigger className="h-9 w-full rounded-xl border-0 bg-muted/50 text-xs font-medium capitalize hover:bg-muted/80">
-                    <SelectValue>{activeConv.status}</SelectValue>
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="open">Open</SelectItem>
-                    <SelectItem value="pending">Pending</SelectItem>
-                    <SelectItem value="resolved">Resolved</SelectItem>
-                  </SelectContent>
-                </Select>
+                <div className="flex min-w-0 flex-col gap-1.5">
+                  <span className="text-[10.5px] font-semibold uppercase tracking-wide text-muted-foreground">
+                    Status
+                  </span>
+                  <Select
+                    value={String(activeConv.status ?? "open")}
+                    disabled={!canReply}
+                    onValueChange={(v) =>
+                      void handleStatusChange(
+                        (v as ConversationStatus) || "open",
+                      )
+                    }
+                  >
+                    <SelectTrigger className="h-9 w-full rounded-lg border border-border/70 bg-background px-2.5 text-xs font-medium capitalize shadow-none transition-colors hover:bg-muted/40">
+                      <span className="flex min-w-0 items-center gap-1.5">
+                        <span
+                          className={`size-2 shrink-0 rounded-full ${
+                            activeConv.status === "resolved"
+                              ? "bg-muted-foreground/60"
+                              : activeConv.status === "pending"
+                                ? "bg-amber-500"
+                                : "bg-emerald-500"
+                          }`}
+                        />
+                        <span className="truncate">{activeConv.status}</span>
+                      </span>
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="open">Open</SelectItem>
+                      <SelectItem value="pending">Pending</SelectItem>
+                      <SelectItem value="resolved">Resolved</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
               </div>
 
               {/* Clean Internal Notes */}
-              <div className="flex flex-col gap-1.5">
-                <span className="px-1 text-[11.5px] font-semibold text-muted-foreground">
+              <div className="flex flex-col gap-1.5 border-t border-border/50 pt-4">
+                <span className="text-[10.5px] font-semibold uppercase tracking-wide text-muted-foreground">
                   Internal Notes
                 </span>
                 <Textarea
@@ -3270,12 +4705,13 @@ export default function ChatInboxPage() {
                   onChange={(e) => setNotesDraft(e.target.value)}
                   onBlur={() => void handleSaveNotes()}
                   placeholder="Write a private note about this customer…"
-                  className="resize-none rounded-xl border-0 bg-muted/50 text-xs focus-visible:bg-muted/70"
+                  className="resize-none rounded-lg border border-border/70 bg-background text-xs shadow-none focus-visible:border-primary/60"
                 />
               </div>
             </div>
           </ScrollArea>
-        </div>
+          </div>
+        </>
       )}
 
       {/* Image / GIF Fullscreen Preview Modal */}
@@ -3422,7 +4858,9 @@ export default function ChatInboxPage() {
               className="flex-1 gap-1.5"
               onClick={() => {
                 setSettingsOpen(false);
-                navigate(`${chatBaseHref}/canned-replies`);
+                Drawer.open("chat:quick_replies_list", {
+                  onChanged: () => void repliesState.reload(),
+                });
               }}
             >
               <Zap className="size-3.5" />

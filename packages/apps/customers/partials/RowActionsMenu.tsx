@@ -59,7 +59,7 @@ export function RowActionsMenu({
             {onOverview && (
               <DropdownMenuItem onClick={onOverview}>
                 <BarChart3 />
-                <span className="whitespace-nowrap">360° Overview</span>
+                <span className="whitespace-nowrap">Customer Overview</span>
               </DropdownMenuItem>
             )}
             {onAdjustBalance && (

@@ -114,65 +114,63 @@ export function VoiceMessagePlayer({
         )}
       </button>
 
-      <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <div
-          className="flex h-7 cursor-pointer items-center gap-[2px]"
-          role="slider"
-          aria-label="Seek voice message"
-          aria-valuemin={0}
-          aria-valuemax={Math.round(duration)}
-          aria-valuenow={Math.round(currentTime)}
-          tabIndex={0}
-          onClick={(e) => {
-            const rect = e.currentTarget.getBoundingClientRect();
-            if (rect.width <= 0) return;
-            handleSeek((e.clientX - rect.left) / rect.width);
-          }}
-        >
-          {bars.map((height, idx) => {
-            const barRatio = (idx + 1) / bars.length;
-            const active = barRatio <= progress;
-            return (
-              <span
-                key={idx}
-                style={{ height: `${height}%` }}
-                className={`flex-1 rounded-full transition-colors duration-100 ${
-                  active
-                    ? isOutbound
-                      ? "bg-primary-foreground"
-                      : "bg-[#0084FF]"
-                    : isOutbound
-                      ? "bg-primary-foreground/35"
-                      : "bg-foreground/20"
-                }`}
-              />
-            );
-          })}
-        </div>
+      <div
+        className="flex h-8 min-w-0 flex-1 cursor-pointer items-center gap-[2px]"
+        role="slider"
+        aria-label="Seek voice message"
+        aria-valuemin={0}
+        aria-valuemax={Math.round(duration)}
+        aria-valuenow={Math.round(currentTime)}
+        tabIndex={0}
+        onClick={(e) => {
+          const rect = e.currentTarget.getBoundingClientRect();
+          if (rect.width <= 0) return;
+          handleSeek((e.clientX - rect.left) / rect.width);
+        }}
+      >
+        {bars.map((height, idx) => {
+          const barRatio = (idx + 1) / bars.length;
+          const active = barRatio <= progress;
+          return (
+            <span
+              key={idx}
+              style={{ height: `${height}%` }}
+              className={`flex-1 rounded-full transition-colors duration-100 ${
+                active
+                  ? isOutbound
+                    ? "bg-primary-foreground"
+                    : "bg-[#0084FF]"
+                  : isOutbound
+                    ? "bg-primary-foreground/35"
+                    : "bg-foreground/20"
+              }`}
+            />
+          );
+        })}
+      </div>
 
-        <div className="flex items-center justify-between text-[10.5px] font-medium tabular-nums">
-          <span
-            className={
-              isOutbound ? "text-primary-foreground/80" : "text-muted-foreground"
-            }
-          >
-            {isPlaying || currentTime > 0
-              ? formatMediaClock(currentTime)
-              : formatMediaClock(duration)}
-          </span>
-          <button
-            type="button"
-            onClick={cycleSpeed}
-            className={`rounded-full px-1.5 py-0 text-[10px] font-semibold transition-colors ${
-              isOutbound
-                ? "bg-primary-foreground/20 text-primary-foreground hover:bg-primary-foreground/30"
-                : "bg-background/80 text-foreground/80 hover:bg-background"
-            }`}
-            title="Playback speed"
-          >
-            {speed}x
-          </button>
-        </div>
+      <div className="flex shrink-0 items-center gap-1.5 text-[10.5px] font-medium tabular-nums">
+        <span
+          className={
+            isOutbound ? "text-primary-foreground/90" : "text-muted-foreground"
+          }
+        >
+          {isPlaying || currentTime > 0
+            ? formatMediaClock(currentTime)
+            : formatMediaClock(duration)}
+        </span>
+        <button
+          type="button"
+          onClick={cycleSpeed}
+          className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold leading-none transition-colors ${
+            isOutbound
+              ? "bg-primary-foreground/20 text-primary-foreground hover:bg-primary-foreground/30"
+              : "bg-background/80 text-foreground/80 hover:bg-background"
+          }`}
+          title="Playback speed"
+        >
+          {speed}x
+        </button>
       </div>
     </div>
   );

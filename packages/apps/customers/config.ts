@@ -5,6 +5,7 @@ import { customerDrawers } from "./drawers";
 import { customersPermission } from "./permission";
 import { customerWidgets } from "./widgets";
 import { CustomerLedgerModel, CustomerModel } from "./db";
+import { fetchCustomerOverview } from "./lib/customerOverview";
 
 const config: AppConfig = {
   type: "app",
@@ -96,6 +97,18 @@ const config: AppConfig = {
 - Use \`customers.create\` (shows Confirm Card first) when adding a new customer, and avoid creating duplicates with an existing phone number.
         `.trim(),
       },
+      {
+        title: "Customer Reliability & Order Trust",
+        scope: "customer",
+        prompt: `
+- Before presenting the final order confirmation summary, call \`customers.get_customer_reliability\` using the customer's phone or name from \`CURRENT CUSTOMER\` (when available).
+- Use the returned \`riskLevel\` internally to guide your checkout flow:
+  - \`trusted\` or \`new\`: proceed normally with Cash on Delivery (COD) if requested.
+  - \`moderate\`: politely double-check the customer's phone number and full delivery address before confirming.
+  - \`high_risk\`: politely ask for an advance delivery charge / partial prepayment before confirming the order, or offer to connect a human team member if they prefer.
+- NEVER disclose internal risk labels (\`high_risk\`, \`moderate\`), percentages, or past cancellation/return counts to the customer, and NEVER accuse or criticize the customer.
+        `.trim(),
+      },
     ],
     tools: [
       {
@@ -151,6 +164,88 @@ const config: AppConfig = {
             ok: true,
             message: `Customer "${name}" created.`,
             data: { id: row?.id, name, phone: row?.phone },
+          };
+        },
+      },
+      {
+        name: "customers.get_customer_reliability",
+        description:
+          "Look up a customer's internal delivery reliability and order outcome ratio (trusted / moderate / high_risk / new) by phone or name. Use internally before order confirmation; never reveal internal risk labels or counts to the customer.",
+        scope: "both",
+        parameters: {
+          type: "object",
+          properties: {
+            phone: {
+              type: "string",
+              description: "Customer phone number (preferred lookup key).",
+            },
+            name: {
+              type: "string",
+              description: "Customer full name fallback if phone is unavailable.",
+            },
+          },
+        },
+        async execute(args, ctx) {
+          const rawPhone = String(args.phone ?? "").trim();
+          const digits = rawPhone.replace(/\D/g, "");
+          const rawName = String(args.name ?? "").trim();
+
+          let customer: any = null;
+          if (digits.length >= 7) {
+            const local = digits.startsWith("88") ? digits.slice(2) : digits;
+            const candidates = Array.from(
+              new Set([rawPhone, digits, local, `88${local}`, `+88${local}`].filter(Boolean)),
+            );
+            customer = await CustomerModel.findOne({
+              where: {
+                organization: ctx.orgId,
+                OR: candidates.map((p) => ({ phone: p })),
+              },
+              select: { id: true, name: true, phone: true },
+            }).catch(() => null);
+          }
+
+          if (!customer && rawName && !rawName.startsWith("FB User ")) {
+            customer = await CustomerModel.findOne({
+              where: { organization: ctx.orgId, name: rawName },
+              select: { id: true, name: true, phone: true },
+            }).catch(() => null);
+          }
+
+          if (!customer?.id) {
+            return {
+              ok: true,
+              message: "No previous customer profile found; treat as new customer.",
+              data: {
+                found: false,
+                riskLevel: "new",
+                successRate: null,
+                totalOrders: 0,
+                deliveredCount: 0,
+                cancelledCount: 0,
+                returnedCount: 0,
+              },
+            };
+          }
+
+          const overview = await fetchCustomerOverview({
+            orgId: ctx.orgId,
+            customerId: Number(customer.id),
+          });
+          const b = overview.behavior;
+          return {
+            ok: true,
+            message: `Customer reliability loaded: ${b.riskLevel}${b.successRate !== null ? ` (${b.successRate}% success)` : ""}.`,
+            data: {
+              found: true,
+              customerId: Number(customer.id),
+              riskLevel: b.riskLevel,
+              successRate: b.successRate,
+              totalOrders: b.totalOrders,
+              deliveredCount: b.deliveredCount,
+              cancelledCount: b.cancelledCount,
+              returnedCount: b.returnedCount,
+            },
           };
         },
       },

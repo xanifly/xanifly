@@ -1,4 +1,14 @@
 export { IntegrationLogo } from "./components/brand/IntegrationLogo";
+export {
+  FacebookLogo,
+  InstagramLogo,
+  LiveChatLogo,
+  MessengerLogo,
+  PbxLogo,
+  SmsGatewayLogo,
+  TelegramLogo,
+  WhatsAppLogo,
+} from "./components/brand/PlatformLogos";
 export * from "./components/layout/SectionSidebarLayout";
 export * from "./components/ui/alert";
 export * from "./components/ui/attachment";

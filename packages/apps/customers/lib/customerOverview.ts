@@ -17,6 +17,7 @@ export type CustomerOverviewOrder = {
 
 export type CustomerOverviewProduct = {
   key: string;
+  productId: number | null;
   name: string;
   variantTitle: string | null;
   qty: number;
@@ -40,6 +41,7 @@ export type CustomerOverviewData = {
   customer: {
     id: number;
     name: string;
+    avatar: string | null;
     code: string | null;
     phone: string | null;
     email: string | null;
@@ -118,10 +120,10 @@ export async function fetchCustomerOverview(args?: {
     let hasOrdersApp = false;
     try {
       const installedApps = (await OrganizationAppModel.find({
-        where: { organization: orgId, status: "installed" },
+        where: { organization: orgId },
       })) as any[];
       const installedSet = new Set(
-        (installedApps ?? []).map((a: any) => String(a.appId ?? "")),
+        (installedApps ?? []).map((a: any) => String(a.app ?? a.appId ?? "")),
       );
       hasOrdersApp = installedSet.has("orders");
     } catch {
@@ -227,6 +229,8 @@ export async function fetchCustomerOverview(args?: {
           for (const item of items ?? []) {
             const name = String(item.productName ?? "").trim();
             if (!name) continue;
+            const productId =
+              Number(item.product?.id ?? item.product ?? 0) || null;
             const variantTitle =
               item.variantTitle && String(item.variantTitle) !== "Default"
                 ? String(item.variantTitle)
@@ -236,6 +240,9 @@ export async function fetchCustomerOverview(args?: {
             const lineTotal = Number(item.lineTotal ?? 0);
             const existing = prodMap.get(key);
             if (existing) {
+              if (!existing.productId && productId) {
+                existing.productId = productId;
+              }
               existing.qty += qty;
               existing.totalSpent += lineTotal;
               existing._orderIds.add(oid);
@@ -246,6 +253,7 @@ export async function fetchCustomerOverview(args?: {
             } else {
               prodMap.set(key, {
                 key,
+                productId,
                 name,
                 variantTitle,
                 qty,
@@ -266,10 +274,36 @@ export async function fetchCustomerOverview(args?: {
       }
     }
 
+    let resolvedAvatar: string | null = customerRow.avatar
+      ? String(customerRow.avatar)
+      : null;
+    if (!resolvedAvatar) {
+      try {
+        const { ChatConversationModel } = await import("@xanos/chat/db");
+        const convRows = (await ChatConversationModel.find({
+          where: { organization: orgId, customerId: Number(customerRow.id) },
+          select: { contactAvatar: true },
+          order: { lastMessageAt: "desc" },
+          limit: { take: 10, skip: 0 },
+        })) as any[];
+        const withPhoto = (convRows ?? []).find(
+          (r: any) =>
+            typeof r?.contactAvatar === "string" &&
+            r.contactAvatar.trim().length > 0,
+        );
+        if (withPhoto) {
+          resolvedAvatar = String(withPhoto.contactAvatar).trim();
+        }
+      } catch {
+        // chat package unavailable
+      }
+    }
+
     return {
       customer: {
         id: Number(customerRow.id),
         name: String(customerRow.name ?? ""),
+        avatar: resolvedAvatar,
         code: customerRow.code ? String(customerRow.code) : null,
         phone: customerRow.phone ? String(customerRow.phone) : null,
         email: customerRow.email ? String(customerRow.email) : null,

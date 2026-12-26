@@ -1,5 +1,10 @@
 import { Model, XQL } from "xansql";
-import { BranchSchema, OrganizationSchema, UserSchema } from "xanos/db";
+import {
+  BranchSchema,
+  OrganizationSchema,
+  UserSchema,
+  toPublicUploadUrl,
+} from "xanos/db";
 
 export type CustomerType = "retail" | "wholesale" | "vip";
 export type CustomerStatus = "active" | "blocked" | "inactive";
@@ -12,6 +17,7 @@ class CustomerSchema extends Model {
     branch: XQL.one(BranchSchema).onDelete("SET NULL").nullable().index(),
     code: XQL.string(40).nullable().index(),
     name: XQL.string(180).min(1).index(),
+    avatar: XQL.photo().nullable().transform(toPublicUploadUrl),
     phone: XQL.string(40).nullable().index(),
     email: XQL.string(180).nullable().index(),
     company: XQL.string(180).nullable(),

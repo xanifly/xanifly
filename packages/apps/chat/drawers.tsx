@@ -1,12 +1,16 @@
 import { useState } from "react";
-import { Loader2 } from "lucide-react";
+import { Loader2, Pencil, Plus, Search, Trash2, Zap } from "lucide-react";
+import { useSync } from "xansync";
 import {
   Auth,
+  Confirm,
+  Drawer,
   type AppDrawerComponentProps,
   type AppDrawerConfig,
 } from "xanos";
 import { useUserBranchWorkspace } from "xanos/hooks";
 import {
+  Badge,
   Button,
   Input,
   Label,
@@ -27,6 +31,7 @@ import {
   type ConversationChannel,
 } from "./db";
 import { CHANNEL_LIST, CHANNEL_META, type CallMeta } from "./lib/chatMeta";
+import { chatPermission } from "./permission";
 
 function NewConversationDrawerContent({
   props,

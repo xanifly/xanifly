@@ -14,6 +14,12 @@ export {
   type DrawerOpenOptions,
 } from "./components/layout/DrawerHost";
 export {
+  Notification,
+  type NotificationSendInput,
+  type NotificationSendResult,
+  type NotificationType,
+} from "./notifications";
+export {
   Socket,
   type SocketEmitOptions,
   type SocketEventMeta,

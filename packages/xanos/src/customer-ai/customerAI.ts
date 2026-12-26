@@ -75,7 +75,7 @@ async function buildShopContext(orgId: number): Promise<{
         limit: { take: 10, skip: 0 },
       }),
       OrganizationAppModel.find({
-        where: { organization: orgId, status: "active" },
+        where: { organization: orgId },
         select: { app: true },
         limit: { take: 50, skip: 0 },
       }).catch(() => []),
@@ -228,6 +228,7 @@ type CustomerRunExtras = {
   history?: XanosAIHistoryMessage[];
   customerName?: string | null;
   customerPhone?: string | null;
+  customerAddress?: string | null;
   channel?: string | null;
 };
 const RUN_EXTRAS = new Map<string, CustomerRunExtras>();
@@ -302,8 +303,11 @@ export const customerAI = new XanosAI({
         : undefined;
 
     const customerLine =
-      extras?.customerName || extras?.customerPhone || extras?.channel
-        ? `CURRENT CUSTOMER: Name="${String(extras?.customerName ?? "").trim() || "Unknown"}"${extras?.customerPhone ? ` | Phone="${String(extras.customerPhone).trim()}"` : ""}${extras?.channel ? ` | Channel="${String(extras.channel).trim()}"` : ""}`
+      extras?.customerName ||
+      extras?.customerPhone ||
+      extras?.customerAddress ||
+      extras?.channel
+        ? `CURRENT CUSTOMER: Name="${String(extras?.customerName ?? "").trim() || "Unknown"}"${extras?.customerPhone ? ` | Phone="${String(extras.customerPhone).trim()}"` : ""}${extras?.customerAddress ? ` | Saved Address="${String(extras.customerAddress).trim()}"` : ""}${extras?.channel ? ` | Channel="${String(extras.channel).trim()}"` : ""}`
         : "";
 
     const appCustomerTools: XanosAITool[] = getAiToolsForRole(
@@ -418,6 +422,7 @@ export interface RunCustomerAIInput {
   history?: XanosAIHistoryMessage[];
   customerName?: string | null;
   customerPhone?: string | null;
+  customerAddress?: string | null;
   channel?: string | null;
 }
 
@@ -433,6 +438,7 @@ export async function runCustomerAI(
     history: input.history,
     customerName: input.customerName,
     customerPhone: input.customerPhone,
+    customerAddress: input.customerAddress,
     channel: input.channel,
   });
   try {

@@ -54,9 +54,9 @@ const config: AppConfig = {
       permission: "view",
     },
     {
-      label: "Channels & AI",
+      label: "Settings",
       icon: PlugZap,
-      href: "/channels",
+      href: "/settings",
       permission: "manage",
     },
   ],
@@ -69,8 +69,7 @@ const config: AppConfig = {
     },
     navigate: [
       { name: "chat_inbox", url: "/chat", description: "Unified omnichannel chat inbox" },
-      { name: "chat_channels", url: "/chat/channels", description: "Chat channels and AI auto-reply settings" },
-      { name: "chat_canned_replies", url: "/chat/canned-replies", description: "Saved canned replies" },
+      { name: "chat_settings", url: "/chat/settings", description: "Chat settings, notifications, AI, routing, and channels" },
       { name: "chat_calls", url: "/chat/calls", description: "SIP and customer call logs" },
     ],
     actions: [

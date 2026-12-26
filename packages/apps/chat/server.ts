@@ -33,6 +33,88 @@ import { BranchModel, OrganizationModel } from "xanos/db";
 import { SocketServer } from "xanos/server";
 import { runCustomerAI } from "xanos/customer-ai";
 import { ChatConversationModel, ChatMessageModel } from "./db";
+import { DEFAULT_CHAT_SETTINGS, type ChatUserSettings } from "./actions";
+import { extractPhoneFromText, normalizePhone } from "./lib/phone";
+
+async function loadOrgChatSettings(orgId: number): Promise<ChatUserSettings> {
+  try {
+    const { OrganizationModel, UserProfileModel } = await import("xanos/db");
+    const org: any = await OrganizationModel.findById(orgId);
+    const ownerId = Number(
+      typeof org?.owner === "object" ? org?.owner?.id : org?.owner ?? 0,
+    );
+    if (!ownerId) return DEFAULT_CHAT_SETTINGS;
+    const profiles = (await UserProfileModel.find({
+      where: { user: ownerId },
+      limit: { take: 1, skip: 0 },
+    }).catch(() => [])) as any[];
+    const profile = profiles?.[0];
+    if (!profile) return DEFAULT_CHAT_SETTINGS;
+    let prefs: Record<string, any> = {};
+    if (typeof profile.preferences === "string" && profile.preferences.trim()) {
+      try {
+        prefs = JSON.parse(profile.preferences) as Record<string, any>;
+      } catch {
+        prefs = {};
+      }
+    } else if (profile.preferences && typeof profile.preferences === "object") {
+      prefs = profile.preferences as Record<string, any>;
+    }
+    const saved =
+      prefs.chat && typeof prefs.chat === "object"
+        ? (prefs.chat as Partial<ChatUserSettings>)
+        : {};
+    return { ...DEFAULT_CHAT_SETTINGS, ...saved };
+  } catch {
+    return DEFAULT_CHAT_SETTINGS;
+  }
+}
+
+async function pickRoundRobinAgent(
+  orgId: number,
+): Promise<{ userId: number; userName: string } | null> {
+  try {
+    const { UserModel, UserOrganizationModel } = await import("xanos/db");
+    const memberships = (await UserOrganizationModel.find({
+      where: { organization: orgId },
+      select: { user: true },
+      limit: { take: 100, skip: 0 },
+    }).catch(() => [])) as any[];
+    const userIds = Array.from(
+      new Set(
+        (memberships ?? [])
+          .map((m: any) =>
+            Number(typeof m.user === "object" ? m.user?.id : m.user),
+          )
+          .filter((id) => Number.isFinite(id) && id > 0),
+      ),
+    ).sort((a, b) => a - b);
+    if (userIds.length === 0) return null;
+
+    const latestAssigned = (await ChatConversationModel.find({
+      where: { organization: orgId },
+      order: { id: "desc" },
+      limit: { take: 10, skip: 0 },
+    }).catch(() => [])) as any[];
+    const lastId = Number(
+      latestAssigned.find((c: any) => Number(c.assignedUserId ?? 0) > 0)
+        ?.assignedUserId ?? 0,
+    );
+    const prevIdx = userIds.indexOf(lastId);
+    const nextUserId = userIds[(prevIdx + 1) % userIds.length]!;
+
+    const users = (await UserModel.find({
+      where: { id: nextUserId },
+      select: { id: true, name: true, email: true },
+      limit: { take: 1, skip: 0 },
+    }).catch(() => [])) as any[];
+    const u = users?.[0];
+    const name = String(u?.name || u?.email || `Agent #${nextUserId}`).trim();
+    return { userId: nextUserId, userName: name };
+  } catch {
+    return null;
+  }
+}
 
 let registered = false;
 
@@ -145,6 +227,11 @@ async function handleSocialMessage(msg: SocialIncomingPayload) {
     (typeof msg.sourceAvatar === "string" && msg.sourceAvatar.trim()) || null;
 
   if (!conv) {
+    const orgChatSettings = await loadOrgChatSettings(orgId);
+    const rrAgent =
+      orgChatSettings.autoAssignMode === "round_robin"
+        ? await pickRoundRobinAgent(orgId)
+        : null;
     const created: any = await ChatConversationModel.create({
       data: {
         organization: orgId,
@@ -156,9 +243,15 @@ async function handleSocialMessage(msg: SocialIncomingPayload) {
         contactName: resolvedName,
         contactAvatar: resolvedAvatar,
         contactHandle: senderId,
-        ...(msg.senderPhone ? { contactPhone: msg.senderPhone } : {}),
+        ...(msg.senderPhone ? { contactPhone: normalizePhone(msg.senderPhone) } : {}),
+        ...(rrAgent
+          ? {
+              assignedUserId: rrAgent.userId,
+              assignedUserName: rrAgent.userName,
+            }
+          : {}),
         status: "open",
-        aiEnabled: true,
+        aiEnabled: orgChatSettings.autoAiOnNewConvo !== false,
         unreadCount: 1,
         lastMessagePreview: preview,
         lastMessageAt: now,
@@ -600,18 +693,160 @@ async function maybeRunChatAutoReply(args: {
       }
     }
 
+    // Lookup/auto-link customer by normalized phone (respects org autoLinkByPhone setting; never auto-merge by name alone!)
+    const orgChatSettings = await loadOrgChatSettings(args.orgId);
+    const incomingPhone =
+      normalizePhone(conv.contactPhone) || extractPhoneFromText(args.text) || "";
+    let linkedCustomerId = Number(conv.customerId ?? 0);
+    let savedAddress: string | null = null;
+    try {
+      const { CustomerModel } = await import("@xanos/customers/db");
+      let cust: any = linkedCustomerId
+        ? await CustomerModel.findOne({
+            where: { id: linkedCustomerId, organization: args.orgId },
+            select: { id: true, address: true, city: true, phone: true },
+          }).catch(() => null)
+        : null;
+
+      if (!cust && incomingPhone && orgChatSettings.autoLinkByPhone !== false) {
+        const phoneCandidates = Array.from(
+          new Set([
+            incomingPhone,
+            incomingPhone.startsWith("01") ? `88${incomingPhone}` : incomingPhone,
+            incomingPhone.startsWith("01") ? `+88${incomingPhone}` : incomingPhone,
+          ]),
+        );
+        const matches = await CustomerModel.find({
+          where: {
+            organization: args.orgId,
+            OR: phoneCandidates.map((p) => ({ phone: p })),
+          },
+          select: { id: true, address: true, city: true, phone: true },
+          limit: { take: 1, skip: 0 },
+        }).catch(() => []);
+        cust = Array.isArray(matches) ? matches[0] : null;
+        if (cust?.id && linkedCustomerId !== Number(cust.id)) {
+          linkedCustomerId = Number(cust.id);
+          await ChatConversationModel.update({
+            where: { id: args.conversationId },
+            data: {
+              customerId: linkedCustomerId,
+              ...(incomingPhone && !conv.contactPhone
+                ? { contactPhone: incomingPhone }
+                : {}),
+            },
+          }).catch(() => {});
+        }
+      }
+
+      if (!cust) {
+        const name = conv.contactName ? String(conv.contactName).trim() : "";
+        if (name && !/^FB User |^IG User |^Social Customer$/i.test(name)) {
+          cust = await CustomerModel.findOne({
+            where: {
+              organization: args.orgId,
+              name: { contains: name, mode: "insensitive" },
+            },
+            select: { id: true, address: true, city: true, phone: true },
+          }).catch(() => null);
+        }
+      }
+      if (cust) {
+        savedAddress =
+          [cust.address, cust.city].filter(Boolean).join(", ").trim() || null;
+      }
+    } catch {
+      savedAddress = null;
+    }
+
+    // Build cross-channel history when the customer is linked across multiple platforms
+    let effectiveHistory = history;
+    if (linkedCustomerId > 0) {
+      try {
+        const siblingConvs = await ChatConversationModel.find({
+          where: { organization: args.orgId, customerId: linkedCustomerId },
+          select: { id: true, channel: true },
+          limit: { take: 10, skip: 0 },
+        }).catch(() => []);
+        const convChannelMap = new Map<number, string>();
+        for (const sc of Array.isArray(siblingConvs) ? siblingConvs : []) {
+          convChannelMap.set(Number(sc.id), String(sc.channel ?? "chat"));
+        }
+        if (convChannelMap.size > 1) {
+          const allIds = Array.from(convChannelMap.keys());
+          const crossRows = await ChatMessageModel.find({
+            where: {
+              organization: args.orgId,
+              conversation: { in: allIds },
+            },
+            select: {
+              conversation: true,
+              direction: true,
+              type: true,
+              body: true,
+              attachmentUrl: true,
+            },
+            order: { id: "desc" },
+            limit: { take: 12, skip: 0 },
+          }).catch(() => []);
+          effectiveHistory = (Array.isArray(crossRows) ? crossRows : [])
+            .reverse()
+            .map((r: any) => {
+              const cid = Number(
+                typeof r.conversation === "object"
+                  ? r.conversation?.id
+                  : r.conversation,
+              );
+              const ch = convChannelMap.get(cid) ?? "chat";
+              const txt = typeof r.body === "string" ? r.body.trim() : "";
+              const att =
+                typeof r.attachmentUrl === "string" ? r.attachmentUrl.trim() : "";
+              if (!txt && !att) return null;
+              const bodyText =
+                txt ||
+                (r.type === "image" && att
+                  ? `[Sent photo: ${att}]`
+                  : `[Sent ${r.type || "attachment"}]`);
+              return {
+                role:
+                  r.direction === "outbound"
+                    ? ("assistant" as const)
+                    : ("user" as const),
+                content:
+                  cid !== args.conversationId
+                    ? `[via ${ch}] ${bodyText}`
+                    : bodyText,
+              };
+            })
+            .filter(
+              (m): m is { role: "assistant" | "user"; content: string } =>
+                m !== null,
+            );
+        }
+      } catch {
+        effectiveHistory = history;
+      }
+    }
+
+    // Use customer-scoped AI memory room when linked so facts carry across Messenger, WhatsApp, IG, etc.
+    const memoryRoom =
+      linkedCustomerId > 0
+        ? `customer:${linkedCustomerId}`
+        : `conv:${args.conversationId}`;
+
     const t0 = Date.now();
     const aiRes = await runCustomerAI({
-      room: `conv:${args.conversationId}`,
+      room: memoryRoom,
       orgId: args.orgId,
       orgName,
       branchId: args.branchId,
       currency,
       message: args.text,
       attachments: effectiveAttachments,
-      history,
+      history: effectiveHistory,
       customerName: conv.contactName ? String(conv.contactName) : null,
-      customerPhone: conv.contactPhone ? String(conv.contactPhone) : null,
+      customerPhone: incomingPhone || (conv.contactPhone ? String(conv.contactPhone) : null),
+      customerAddress: savedAddress,
       channel: conv.channel ? String(conv.channel) : null,
     });
     const tAi = Date.now() - t0;
@@ -637,18 +872,37 @@ async function maybeRunChatAutoReply(args: {
         where: { id: args.conversationId },
         data: { aiEnabled: false, aiPausedUntil: null },
       });
-    }
-
-    // Persist customer phone onto the conversation so future orders reuse real info
-    const phoneMatch = args.text.match(/(?:\+?88)?(01[3-9]\d{8})\b/);
-    if (phoneMatch?.[1] && !conv.contactPhone) {
-      await ChatConversationModel.update({
-        where: { id: args.conversationId },
-        data: { contactPhone: phoneMatch[1] },
+      const assignedUid = Number(conv.assignedUserId ?? 0);
+      const { Notification } = await import("xanos");
+      void Notification.send({
+        orgId: args.orgId,
+        branchId: args.branchId ?? null,
+        type: "chat.handoff",
+        title: `Human handoff: ${String(conv.contactName || "Customer")}`,
+        message: `AI paused and requested a team member in ${String(conv.channel || "chat")}.`,
+        permission: "chat:view",
+        ...(assignedUid > 0 ? { userIds: [assignedUid] } : {}),
+        metadata: {
+          conversationId: args.conversationId,
+          channel: String(conv.channel ?? ""),
+        },
       }).catch(() => {});
     }
 
-    const reply = String(aiRes.reply ?? "").trim();
+    // Persist normalized customer phone onto the conversation so future turns & cross-channel linking match
+    const normalizedTextPhone = extractPhoneFromText(args.text);
+    if (normalizedTextPhone && !conv.contactPhone) {
+      await ChatConversationModel.update({
+        where: { id: args.conversationId },
+        data: { contactPhone: normalizedTextPhone },
+      }).catch(() => {});
+    }
+
+    const reply =
+      String(aiRes.reply ?? "").trim() ||
+      (handoffRequested && orgChatSettings.aiHandoffMessage.trim()
+        ? orgChatSettings.aiHandoffMessage.trim()
+        : "");
     const quickReplyAction = (aiRes.actions ?? []).find(
       (a: any) => a?.type === "quick_replies" && Array.isArray(a.buttons),
     );

@@ -24,6 +24,7 @@ export type CustomerRow = {
   branchId: number | null;
   code: string | null;
   name: string;
+  avatar: string | null;
   phone: string | null;
   email: string | null;
   company: string | null;
@@ -180,6 +181,7 @@ export function mapCustomerRow(rawInput: any): CustomerRow {
     branchId: bId > 0 ? bId : null,
     code: raw.code ? String(raw.code) : null,
     name: String(raw.name ?? ""),
+    avatar: raw.avatar ? String(raw.avatar) : null,
     phone: raw.phone ? String(raw.phone) : null,
     email: raw.email ? String(raw.email) : null,
     company: raw.company ? String(raw.company) : null,

@@ -149,7 +149,7 @@ export const customerDrawers: Record<string, AppDrawerConfig<any, any>> = {
     component: GlobalCustomerBalanceDrawer,
   },
   overview: {
-    title: "Customer 360° Overview",
+    title: "Customer Overview",
     description: "Purchase history, delivery success rate & cancellation behavior.",
     size: "lg",
     component: GlobalCustomerOverviewDrawer,

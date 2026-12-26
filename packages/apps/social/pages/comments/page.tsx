@@ -16,7 +16,11 @@ import {
   TabsTrigger,
   toast,
 } from "xanos/ui";
-import { replySocialComment, toggleSocialCommentHidden } from "../../actions";
+import {
+  draftAiCommentReply,
+  replySocialComment,
+  toggleSocialCommentHidden,
+} from "../../actions";
 import { SocialCommentModel } from "../../db";
 
 export default function SocialCommentsPage() {
@@ -95,6 +99,23 @@ export default function SocialCommentsPage() {
           type: "success",
         });
         await commentsState.reload();
+      }
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleDraftAi = async (commentId: number) => {
+    setBusyId(commentId);
+    try {
+      const res = await draftAiCommentReply({ orgId, commentId });
+      if (!res.ok || !res.reply) {
+        toast.add({
+          title: res.error || "Could not generate AI reply.",
+          type: "error",
+        });
+      } else {
+        setDraftReplies((prev) => ({ ...prev, [commentId]: res.reply! }));
       }
     } finally {
       setBusyId(null);
@@ -201,6 +222,16 @@ export default function SocialCommentsPage() {
                       }
                     }}
                   />
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={busyId === c.id}
+                    onClick={() => void handleDraftAi(c.id)}
+                    title="Generate AI reply"
+                  >
+                    <Sparkles className="mr-1.5 size-3.5" />
+                    AI Draft
+                  </Button>
                   <Button
                     size="sm"
                     disabled={busyId === c.id || !(draftReplies[c.id] ?? "").trim()}

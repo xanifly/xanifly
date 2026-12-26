@@ -8,6 +8,8 @@ import {
   sendFacebookGraphMessage,
   sendFacebookSenderAction,
   setFacebookGraphCommentHidden,
+  setFacebookGraphMessengerProfile,
+  type FacebookMessengerProfileItem,
   type FacebookQuickReplyButton,
   type FacebookReceiptTemplate,
   type FacebookTemplateCard,
@@ -15,6 +17,7 @@ import {
 } from "./meta";
 
 export type {
+  FacebookMessengerProfileItem,
   FacebookQuickReplyButton,
   FacebookReceiptTemplate,
   FacebookTemplateCard,
@@ -130,6 +133,8 @@ export async function sendFacebookMessage(params: {
   cards?: FacebookTemplateCard[];
   buttons?: FacebookTemplateCardButton[];
   receipt?: FacebookReceiptTemplate;
+  attachmentUrl?: string | null;
+  attachmentType?: "image" | "audio" | "video" | "file" | null;
 }): Promise<{ ok: true; messageId?: string } | { ok: false; error: string }> {
   const creds = await resolveFacebookPageCredentials(params.orgId, params.pageId);
   if (!creds.ok) return creds;
@@ -143,6 +148,8 @@ export async function sendFacebookMessage(params: {
     cards: params.cards,
     buttons: params.buttons,
     receipt: params.receipt,
+    attachmentUrl: params.attachmentUrl,
+    attachmentType: params.attachmentType,
   });
 }
 
@@ -252,5 +259,24 @@ export async function deleteFacebookPost(params: {
   return deleteFacebookGraphPost({
     postId: params.postId,
     accessToken: creds.accessToken,
+  });
+}
+
+/** Outbound helper: configure Messenger greeting, Ice Breakers, and Persistent Menu. */
+export async function configureFacebookMessengerProfile(params: {
+  orgId: number;
+  pageId?: string | null;
+  greeting?: string | null;
+  iceBreakers?: FacebookMessengerProfileItem[];
+  persistentMenu?: FacebookMessengerProfileItem[];
+}): Promise<{ ok: true } | { ok: false; error: string }> {
+  const creds = await resolveFacebookPageCredentials(params.orgId, params.pageId);
+  if (!creds.ok) return creds;
+  return setFacebookGraphMessengerProfile({
+    pageId: creds.pageId,
+    accessToken: creds.accessToken,
+    greeting: params.greeting,
+    iceBreakers: params.iceBreakers,
+    persistentMenu: params.persistentMenu,
   });
 }

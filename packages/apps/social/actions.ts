@@ -5,7 +5,8 @@ import {
   replyToFacebookComment,
   setFacebookCommentHidden,
 } from "@xanos/facebook/events";
-import { OrganizationIntegrationModel } from "xanos/db";
+import { runCustomerAI } from "xanos/customer-ai";
+import { OrganizationIntegrationModel, OrganizationModel } from "xanos/db";
 import { SocialCommentModel, SocialPostModel } from "./db";
 
 export interface ConnectedSocialPage {
@@ -274,5 +275,43 @@ export const deleteSocialPost = server(
       where: { id: postId, organization: orgId },
     });
     return { ok: true, ...(warning ? { warning } : {}) };
+  },
+);
+
+export const draftAiCommentReply = server(
+  async (args?: {
+    orgId?: number;
+    commentId?: number;
+  }): Promise<{ ok: boolean; reply?: string; error?: string }> => {
+    const orgId = Number(args?.orgId ?? 0);
+    const commentId = Number(args?.commentId ?? 0);
+    if (!orgId || !commentId) {
+      return { ok: false, error: "Invalid comment." };
+    }
+    const [comment, org] = await Promise.all([
+      SocialCommentModel.findOne({
+        where: { id: commentId, organization: orgId },
+      }),
+      OrganizationModel.findOne({
+        where: { id: orgId },
+        select: { name: true, currency: true },
+      }),
+    ]);
+    if (!comment) return { ok: false, error: "Comment not found." };
+
+    const aiRes = await runCustomerAI({
+      room: `social_comment:${commentId}`,
+      orgId,
+      orgName: String((org as any)?.name ?? "Shop"),
+      currency: String((org as any)?.currency ?? "BDT"),
+      message: `Public Facebook comment from ${comment.authorName}: "${comment.message}"\nWrite a short, polite public reply (1-2 sentences, no buttons/cards).`,
+      customerName: String(comment.authorName ?? ""),
+      channel: "comment",
+    });
+    const reply = String(aiRes.reply ?? "").trim();
+    if (!aiRes.ok || !reply) {
+      return { ok: false, error: aiRes.error || "Could not generate AI reply." };
+    }
+    return { ok: true, reply };
   },
 );

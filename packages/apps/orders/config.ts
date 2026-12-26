@@ -89,6 +89,7 @@ const config: AppConfig = {
         scope: "customer",
         prompt: `
 - **ALWAYS confirm before placing an order:** Even after collecting product, variant/size, quantity, real phone number, delivery address, and payment method, do NOT call \`orders.create_order\` immediately.
+- If \`CURRENT CUSTOMER\` already has a \`Phone\` and \`Saved Address\`, reuse them directly and jump straight to the order confirmation summary (do NOT re-ask for info you already have — just let the customer confirm or update it!).
 - First show a short order summary (item, variant, qty, total, phone, address, payment method) and ask the customer to confirm. If button/quick-reply tools are available on this channel, call \`send_buttons\` (or \`send_quick_replies\`) with \`Confirm Order\` (payload \`CONFIRM_ORDER\`) and \`Cancel\` (payload \`CANCEL_ORDER\`) in the same turn.
 - Only call \`orders.create_order\` after the customer explicitly confirms (\`[selected: CONFIRM_ORDER]\` or a clear "yes"/"confirm"/"অর্ডার কনফার্ম"). If they select \`CANCEL_ORDER\` or decline, politely cancel the draft and do not create an order.
 - Never confirm an order as placed unless \`orders.create_order\` returned \`ok: true\` with a real \`ORD-\` number. Always include that \`ORD-\` number and call \`send_receipt\` (when available) using the exact \`grandTotal\`, \`items\`, and \`imageUrl\` returned by tools (never \`totalCost: 0\`).
@@ -405,10 +406,18 @@ const config: AppConfig = {
               customerId = Number(existingCustomer.id);
               resolvedName = String(existingCustomer.name ?? customerName).trim() || customerName;
               resolvedPhone = String(existingCustomer.phone ?? customerPhone).trim() || customerPhone;
-              if (address && !existingCustomer.address) {
+              if (
+                (address && !existingCustomer.address) ||
+                (customerPhone && !existingCustomer.phone)
+              ) {
                 await CustomerModel.update({
                   where: { id: customerId },
-                  data: { address },
+                  data: {
+                    ...(address && !existingCustomer.address ? { address } : {}),
+                    ...(customerPhone && !existingCustomer.phone
+                      ? { phone: customerPhone }
+                      : {}),
+                  },
                 }).catch(() => {});
               } else if (!address && existingCustomer.address) {
                 resolvedAddress = String(existingCustomer.address);
@@ -467,6 +476,30 @@ const config: AppConfig = {
               lineTotal,
             },
           });
+
+          if (customerId) {
+            try {
+              const { CustomerModel } = await import("@xanos/customers/db");
+              const cRow: any = await CustomerModel.findOne({
+                where: { id: customerId, organization: ctx.orgId },
+                select: { ordersCount: true, totalSpent: true },
+              });
+              if (cRow) {
+                await CustomerModel.update({
+                  where: { id: customerId },
+                  data: {
+                    ordersCount: Number(cRow.ordersCount ?? 0) + 1,
+                    totalSpent: Number(
+                      (Number(cRow.totalSpent ?? 0) + lineTotal).toFixed(2),
+                    ),
+                    lastOrderAt: new Date(),
+                  },
+                });
+              }
+            } catch {
+              // ignore customer stats update failure
+            }
+          }
 
           return {
             ok: true,

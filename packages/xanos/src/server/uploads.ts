@@ -59,6 +59,20 @@ export function mountUploadsHandler(
         req.params.filename ?? "",
       );
       if (!filePath) {
+        const r2PublicUrl = String(process.env.R2_PUBLIC_URL ?? "")
+          .trim()
+          .replace(/\/+$/, "");
+        if (r2PublicUrl) {
+          const safeName = path.basename(
+            decodeURIComponent(req.params.filename ?? ""),
+          );
+          const prefixMatch = /^[0-9a-f]+_(.+)$/i.exec(safeName);
+          const key = prefixMatch?.[1] || safeName;
+          if (key && key !== "." && key !== "..") {
+            res.redirect(302, `${r2PublicUrl}/${encodeURIComponent(key)}`);
+            return;
+          }
+        }
         next();
         return;
       }

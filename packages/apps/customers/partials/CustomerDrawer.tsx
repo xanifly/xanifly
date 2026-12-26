@@ -5,10 +5,15 @@ import {
   ChevronUp,
   Loader2,
   Sparkles,
+  Upload,
+  User as UserIcon,
 } from "lucide-react";
 import {
   Alert,
   AlertDescription,
+  Avatar,
+  AvatarFallback,
+  AvatarImage,
   Button,
   Input,
   Label,
@@ -64,6 +69,9 @@ export function CustomerDrawer({
   const isEditing = Boolean(customer);
 
   const [name, setName] = useState("");
+  const [avatarFile, setAvatarFile] = useState<File | null>(null);
+  const [avatarPreview, setAvatarPreview] = useState<string | null>(null);
+  const [removeAvatar, setRemoveAvatar] = useState(false);
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
@@ -88,6 +96,9 @@ export function CustomerDrawer({
     setShowMore(false);
     if (customer) {
       setName(customer.name);
+      setAvatarFile(null);
+      setAvatarPreview(customer.avatar ?? null);
+      setRemoveAvatar(false);
       setPhone(customer.phone ?? "");
       setEmail(customer.email ?? "");
       setCode(customer.code ?? "");
@@ -103,6 +114,9 @@ export function CustomerDrawer({
       setNote(customer.note ?? "");
     } else {
       setName(initialName?.trim() ?? "");
+      setAvatarFile(null);
+      setAvatarPreview(null);
+      setRemoveAvatar(false);
       setPhone(initialPhone?.trim() ?? "");
       setEmail("");
       setCode(generateCustomerCode());
@@ -161,6 +175,11 @@ export function CustomerDrawer({
         note: note.trim() || null,
         status,
         ...(!isEditing ? { createdBy: userId || null } : {}),
+        ...(avatarFile
+          ? { avatar: avatarFile }
+          : removeAvatar
+            ? { avatar: null }
+            : {}),
       };
 
       let savedId: number;
@@ -210,6 +229,99 @@ export function CustomerDrawer({
                   <AlertDescription>{error}</AlertDescription>
                 </Alert>
               )}
+
+              {/* Native Xansql Customer Photo Upload */}
+              <div className="flex items-center gap-3.5">
+                <Avatar className="size-14 shrink-0 border border-border/60">
+                  {avatarPreview ? (
+                    <AvatarImage
+                      src={avatarPreview}
+                      alt={name || "Customer"}
+                      className="object-cover"
+                    />
+                  ) : null}
+                  <AvatarFallback className="bg-muted text-muted-foreground">
+                    {name.trim() ? (
+                      name
+                        .trim()
+                        .split(/\s+/)
+                        .slice(0, 2)
+                        .map((p) => p[0]?.toUpperCase() ?? "")
+                        .join("")
+                    ) : (
+                      <UserIcon className="size-5" />
+                    )}
+                  </AvatarFallback>
+                </Avatar>
+                <div className="flex flex-col gap-1.5">
+                  <div className="flex items-center gap-2">
+                    <label
+                      className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-background px-3 text-xs font-medium text-foreground transition-colors hover:bg-muted/60 ${
+                        readOnly || saving ? "pointer-events-none opacity-50" : ""
+                      }`}
+                    >
+                      <Upload className="size-3.5" />
+                      Upload photo
+                      <input
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp,image/gif"
+                        className="sr-only"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          e.target.value = "";
+                          if (!file) return;
+                          if (
+                            ![
+                              "image/png",
+                              "image/jpeg",
+                              "image/jpg",
+                              "image/webp",
+                              "image/gif",
+                            ].includes(file.type)
+                          ) {
+                            setError(
+                              "Photo must be a PNG, JPEG, WebP, or GIF image.",
+                            );
+                            return;
+                          }
+                          if (file.size > 2 * 1024 * 1024) {
+                            setError("Photo must be 2 MB or smaller.");
+                            return;
+                          }
+                          setError(null);
+                          setAvatarFile(file);
+                          setRemoveAvatar(false);
+                          const reader = new FileReader();
+                          reader.onload = () => {
+                            if (typeof reader.result === "string") {
+                              setAvatarPreview(reader.result);
+                            }
+                          };
+                          reader.readAsDataURL(file);
+                        }}
+                      />
+                    </label>
+                    {avatarPreview && !readOnly && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="h-8 px-2.5 text-xs text-muted-foreground hover:text-destructive"
+                        onClick={() => {
+                          setAvatarFile(null);
+                          setAvatarPreview(null);
+                          setRemoveAvatar(true);
+                        }}
+                      >
+                        Remove
+                      </Button>
+                    )}
+                  </div>
+                  <p className="text-[11px] text-muted-foreground">
+                    PNG, JPEG, WebP, or GIF up to 2 MB.
+                  </p>
+                </div>
+              </div>
 
               <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_136px]">
                 <div className="flex flex-col gap-1.5">

@@ -118,7 +118,7 @@ async function buildOrgBranchesContext(orgId: number): Promise<string> {
           limit: { take: 50, skip: 0 },
         }),
         OrganizationAppModel.find({
-          where: { organization: orgId, status: "active" },
+          where: { organization: orgId },
           select: { app: true },
           limit: { take: 50, skip: 0 },
         }).catch(() => []),

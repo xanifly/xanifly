@@ -1,15 +1,23 @@
+import { useEffect, useState } from "react";
 import { useSync } from "xansync";
 import { Auth, type AppDrawerComponentProps, type AppDrawerConfig } from "xanos";
 import { useUserBranchWorkspace } from "xanos/hooks";
-import { OrderModel } from "./db";
+import { OrderModel, type OrderSource } from "./db";
 import { EMPTY_ORDER_META, fetchOrderMeta } from "./lib/orderData";
-import { mapOrderRow, type OrderRow } from "./lib/orderUtils";
+import {
+  mapOrderRow,
+  type OrderCustomerOption,
+  type OrderRow,
+} from "./lib/orderUtils";
 import { OrderDetailDrawer } from "./partials/OrderDetailDrawer";
 import { OrderDrawer } from "./partials/OrderDrawer";
 import { ordersPermission } from "./permission";
 
 export type CreateOrderDrawerProps = {
   branchId?: number;
+  initialCustomer?: OrderCustomerOption | null;
+  initialCustomerId?: number | null;
+  initialSource?: OrderSource;
 };
 
 export type ViewOrderDrawerProps = {
@@ -50,6 +58,9 @@ function GlobalOrderCreateDrawer({
       userId={user.id}
       currency={workspace.org.currency ?? "BDT"}
       meta={metaState.data ?? EMPTY_ORDER_META}
+      initialCustomer={props.initialCustomer ?? null}
+      initialCustomerId={props.initialCustomerId ?? null}
+      initialSource={props.initialSource}
       onSaved={(order) => {
         success(order);
       }}
@@ -84,7 +95,17 @@ function GlobalOrderViewDrawer({
     return null;
   }, [orgId, props.order?.id, props.orderId, props.orderNumber]);
 
-  const resolvedOrder = props.order ?? lookupState.data ?? null;
+  const [localOrder, setLocalOrder] = useState<OrderRow | null>(null);
+
+  useEffect(() => {
+    setLocalOrder(null);
+  }, [props.order?.id, props.orderId, props.orderNumber, open]);
+
+  const baseOrder = props.order ?? lookupState.data ?? null;
+  const resolvedOrder =
+    localOrder && baseOrder && localOrder.id === baseOrder.id
+      ? localOrder
+      : baseOrder;
   if (!workspace || !user || !resolvedOrder) return null;
 
   const canManage = ordersPermission.has("manage");
@@ -107,6 +128,7 @@ function GlobalOrderViewDrawer({
       canCancel={canCancel}
       canDelete={canDelete}
       onUpdated={(updated) => {
+        setLocalOrder(updated);
         props.onUpdated?.(updated);
       }}
       onDeleted={(orderId) => {

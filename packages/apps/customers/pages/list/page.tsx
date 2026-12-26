@@ -17,6 +17,9 @@ import { useSync } from "xansync";
 import { Auth, Drawer } from "xanos";
 import { useUserBranchWorkspace } from "xanos/hooks";
 import {
+  Avatar,
+  AvatarFallback,
+  AvatarImage,
   Badge,
   Button,
   DataTable,
@@ -374,9 +377,12 @@ export default function CustomersPage() {
         meta: {
           label: "Customer",
           skeleton: () => (
-            <div className="flex flex-col gap-1.5">
-              <Skeleton className="h-3.5 w-36" />
-              <Skeleton className="h-3 w-24" />
+            <div className="flex items-center gap-2.5">
+              <Skeleton className="size-8 shrink-0 rounded-full" />
+              <div className="flex flex-col gap-1.5">
+                <Skeleton className="h-3.5 w-36" />
+                <Skeleton className="h-3 w-24" />
+              </div>
             </div>
           ),
         },
@@ -385,19 +391,39 @@ export default function CustomersPage() {
         ),
         cell: ({ row }) => {
           const c = row.original;
+          const initials = (c.name || "?")
+            .trim()
+            .split(/\s+/)
+            .slice(0, 2)
+            .map((p) => p[0]?.toUpperCase() ?? "")
+            .join("");
           return (
-            <div className="flex flex-col">
-              <div className="flex items-center gap-2">
-                <span className="font-medium">{c.name}</span>
-                {c.code && (
-                  <span className="font-mono text-[11px] text-muted-foreground">
-                    {c.code}
-                  </span>
-                )}
+            <div className="flex items-center gap-2.5">
+              <Avatar className="size-8 shrink-0 border border-border/60">
+                {c.avatar ? (
+                  <AvatarImage
+                    src={c.avatar}
+                    alt={c.name}
+                    className="object-cover"
+                  />
+                ) : null}
+                <AvatarFallback className="bg-primary/10 text-[10px] font-semibold text-primary">
+                  {initials}
+                </AvatarFallback>
+              </Avatar>
+              <div className="flex min-w-0 flex-col">
+                <div className="flex items-center gap-2">
+                  <span className="truncate font-medium">{c.name}</span>
+                  {c.code && (
+                    <span className="shrink-0 font-mono text-[11px] text-muted-foreground">
+                      {c.code}
+                    </span>
+                  )}
+                </div>
+                <span className="truncate text-xs text-muted-foreground">
+                  {c.company || c.city || "Walk-in / Direct"}
+                </span>
               </div>
-              <span className="text-xs text-muted-foreground">
-                {c.company || c.city || "Walk-in / Direct"}
-              </span>
             </div>
           );
         },

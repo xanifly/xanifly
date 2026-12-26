@@ -20,12 +20,15 @@ import { AttributeDrawer } from "./partials/AttributeDrawer";
 import { BrandDrawer } from "./partials/BrandDrawer";
 import { CategoryDrawerContent } from "./partials/CategoryDrawer";
 import { ProductDrawer } from "./partials/ProductDrawer";
+import { ProductViewDrawer } from "./partials/ProductViewDrawer";
 import { UnitDrawer } from "./partials/UnitDrawer";
+import { productsPermission } from "./permission";
 
 export type ProductDrawerActionProps = {
   mode?: "create" | "edit" | "duplicate";
   product?: ProductRow | null;
   productId?: number;
+  productName?: string;
   variants?: ProductVariantRow[];
   readOnly?: boolean;
 };
@@ -213,6 +216,63 @@ function GlobalUnitDrawer({
   );
 }
 
+function GlobalProductViewDrawer({
+  props,
+  close,
+}: AppDrawerComponentProps<ProductDrawerActionProps, ProductRow>) {
+  const workspace = useUserBranchWorkspace();
+  const orgId = workspace?.org.id ?? 0;
+
+  const metaState = useSync(() => fetchProductPageMeta(orgId), [orgId]);
+  const meta = metaState.data ?? EMPTY_PRODUCT_META;
+
+  const lookupState = useSync(async () => {
+    if (props.product || !orgId) return null;
+    let prodRaw: any = null;
+    if (props.productId && props.productId > 0) {
+      prodRaw = await ProductModel.findOne({
+        where: { id: props.productId, organization: orgId },
+      });
+    } else if (props.productName?.trim()) {
+      prodRaw = await ProductModel.findOne({
+        where: { name: props.productName.trim(), organization: orgId },
+      });
+    }
+    if (!prodRaw) return null;
+    const varRaw = await ProductVariantModel.find({
+      where: { product: Number(prodRaw.id), organization: orgId },
+      order: { sortOrder: "asc", id: "asc" },
+    });
+    return {
+      product: mapProductRow(prodRaw),
+      variants: (Array.isArray(varRaw) ? varRaw : []).map(mapVariantRow),
+    };
+  }, [orgId, props.product?.id, props.productId, props.productName]);
+
+  if (!workspace) return null;
+
+  const resolvedProduct = props.product ?? lookupState.data?.product ?? null;
+  const resolvedVariants =
+    props.variants && props.variants.length > 0
+      ? props.variants
+      : (lookupState.data?.variants ?? []);
+  const loading = !props.product && Boolean(lookupState.isLoading);
+
+  return (
+    <ProductViewDrawer
+      loading={loading}
+      product={resolvedProduct}
+      variants={resolvedVariants}
+      categories={meta.categories}
+      brands={meta.brands}
+      units={meta.units}
+      currency={workspace.org.currency ?? "BDT"}
+      canEdit={productsPermission.has("edit")}
+      onClose={close}
+    />
+  );
+}
+
 export const productDrawers: Record<string, AppDrawerConfig<any, any>> = {
   create: {
     title: "Add Product",
@@ -242,12 +302,7 @@ export const productDrawers: Record<string, AppDrawerConfig<any, any>> = {
     title: "Product Details",
     description: "View product details, pricing, and variants.",
     size: "lg",
-    component: (ctx) => (
-      <GlobalProductDrawer
-        {...ctx}
-        props={{ ...ctx.props, mode: "edit", readOnly: true }}
-      />
-    ),
+    component: GlobalProductViewDrawer,
   },
   category: {
     title: "Category",

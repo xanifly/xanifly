@@ -3,10 +3,7 @@
 import { useEffect, useState } from "react";
 import {
   ChevronRight,
-  Mail,
-  MapPin,
   MessageSquare,
-  Phone,
   Printer,
   Receipt,
   Trash2,
@@ -34,8 +31,6 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-  Sheet,
-  SheetContent,
   Textarea,
   toast,
 } from "xanos/ui";
@@ -138,7 +133,6 @@ export function OrderDetailDrawer({
   const [loadingItems, setLoadingItems] = useState(false);
   const [customerDetail, setCustomerDetail] =
     useState<CustomerDetailSnapshot | null>(null);
-  const [customerSheetOpen, setCustomerSheetOpen] = useState(false);
 
   const [paymentDialogOpen, setPaymentDialogOpen] = useState(false);
   const [paidInput, setPaidInput] = useState("0");
@@ -154,7 +148,6 @@ export function OrderDetailDrawer({
     setPaidInput(String(order.paidAmount ?? 0));
     setNoteInput(order.note || "");
     setCustomerDetail(null);
-    setCustomerSheetOpen(false);
 
     let active = true;
     setLoadingItems(true);
@@ -418,13 +411,17 @@ export function OrderDetailDrawer({
                   </div>
                 </div>
 
-                {customerDetail && (
+                {order.customerId && (
                   <Button
                     type="button"
                     variant="ghost"
                     size="sm"
                     className="h-8 shrink-0 gap-1 px-2 text-xs"
-                    onClick={() => setCustomerSheetOpen(true)}
+                    onClick={() =>
+                      Drawer.open("customers:overview", {
+                        customerId: order.customerId!,
+                      })
+                    }
                   >
                     View
                     <ChevronRight className="size-3.5" />
@@ -652,146 +649,6 @@ export function OrderDetailDrawer({
             </Button>
           </div>
       </div>
-
-      {/* Secondary Right Drawer: Full Customer Details */}
-      <Sheet open={customerSheetOpen} onOpenChange={setCustomerSheetOpen}>
-        <SheetContent className="flex w-full flex-col gap-0 p-0 sm:max-w-[400px]">
-          <div className="border-b px-6 py-4 pr-12">
-            <div className="flex items-center gap-2">
-              <h2 className="text-base font-semibold tracking-tight">
-                Customer Details
-              </h2>
-              {customerDetail && customerDetail.customerType !== "retail" && (
-                <Badge variant="outline" className="h-4 px-1.5 text-[10px] uppercase">
-                  {customerDetail.customerType}
-                </Badge>
-              )}
-            </div>
-            {customerDetail?.company && (
-              <p className="mt-0.5 text-xs text-muted-foreground">
-                {customerDetail.company}
-              </p>
-            )}
-          </div>
-
-          {customerDetail && (
-            <ScrollArea className="min-h-0 flex-1 px-6 py-5">
-              <div className="space-y-6">
-                <div className="flex items-center gap-3">
-                  <div className="flex size-12 shrink-0 items-center justify-center rounded-full bg-muted text-sm font-semibold">
-                    {getInitials(customerDetail.name)}
-                  </div>
-                  <div className="min-w-0">
-                    <div className="truncate text-base font-semibold">
-                      {customerDetail.name}
-                    </div>
-                    {customerDetail.phone && (
-                      <div className="text-xs text-muted-foreground">
-                        {customerDetail.phone}
-                      </div>
-                    )}
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-3 border-y py-4 text-xs">
-                  <div>
-                    <div className="text-muted-foreground">Total Orders</div>
-                    <div className="mt-0.5 font-mono text-base font-semibold">
-                      {customerDetail.ordersCount}
-                    </div>
-                  </div>
-                  <div>
-                    <div className="text-muted-foreground">Returned</div>
-                    <div
-                      className={`mt-0.5 font-mono text-base font-semibold ${
-                        customerDetail.returnedCount > 0
-                          ? "text-rose-600 dark:text-rose-400"
-                          : ""
-                      }`}
-                    >
-                      {customerDetail.returnedCount}
-                    </div>
-                  </div>
-                  <div>
-                    <div className="text-muted-foreground">Total Spent</div>
-                    <div className="mt-0.5 font-mono text-sm font-semibold">
-                      {formatMoney(customerDetail.totalSpent, currency)}
-                    </div>
-                  </div>
-                  <div>
-                    <div className="text-muted-foreground">Due Balance</div>
-                    <div
-                      className={`mt-0.5 font-mono text-sm font-semibold ${
-                        customerDetail.dueBalance > 0.01
-                          ? "text-rose-600 dark:text-rose-400"
-                          : ""
-                      }`}
-                    >
-                      {formatMoney(customerDetail.dueBalance, currency)}
-                    </div>
-                  </div>
-                </div>
-
-                <div className="space-y-2.5 text-xs">
-                  <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                    Contact & Address
-                  </div>
-                  {customerDetail.phone && (
-                    <div className="flex items-center gap-2.5 text-muted-foreground">
-                      <Phone className="size-3.5 shrink-0" />
-                      <a
-                        href={`tel:${customerDetail.phone}`}
-                        className="text-foreground hover:underline"
-                      >
-                        {customerDetail.phone}
-                      </a>
-                    </div>
-                  )}
-                  {customerDetail.email && (
-                    <div className="flex items-center gap-2.5 text-muted-foreground">
-                      <Mail className="size-3.5 shrink-0" />
-                      <span className="text-foreground">
-                        {customerDetail.email}
-                      </span>
-                    </div>
-                  )}
-                  {(customerDetail.address || customerDetail.city) && (
-                    <div className="flex items-start gap-2.5 text-muted-foreground">
-                      <MapPin className="mt-0.5 size-3.5 shrink-0" />
-                      <span className="text-foreground">
-                        {[customerDetail.address, customerDetail.city]
-                          .filter(Boolean)
-                          .join(", ")}
-                      </span>
-                    </div>
-                  )}
-                </div>
-
-                {customerDetail.note && (
-                  <div className="space-y-1.5 border-t pt-4 text-xs">
-                    <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                      Note
-                    </div>
-                    <p className="leading-relaxed text-muted-foreground">
-                      {customerDetail.note}
-                    </p>
-                  </div>
-                )}
-              </div>
-            </ScrollArea>
-          )}
-
-          <div className="flex shrink-0 justify-end border-t bg-card px-6 py-3.5">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setCustomerSheetOpen(false)}
-            >
-              Close
-            </Button>
-          </div>
-        </SheetContent>
-      </Sheet>
 
       {/* Update Payment Dialog */}
       <Dialog open={paymentDialogOpen} onOpenChange={setPaymentDialogOpen}>

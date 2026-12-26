@@ -54,7 +54,11 @@ const config: AppConfig = {
     navigate: [
       { name: "social_overview", url: "/social", description: "Social Media overview" },
       { name: "social_posts", url: "/social/posts", description: "Create, schedule, and manage social posts" },
+      { name: "social_calendar", url: "/social/calendar", description: "Scheduled & published post calendar" },
+      { name: "social_media", url: "/social/media", description: "Reusable social media library" },
       { name: "social_comments", url: "/social/comments", description: "Manage and reply to page comments" },
+      { name: "social_mentions", url: "/social/mentions", description: "Brand mentions & tags" },
+      { name: "social_analytics", url: "/social/analytics", description: "Social publishing & comment analytics" },
     ],
     system: [
       {

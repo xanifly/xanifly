@@ -1,4 +1,4 @@
-import { extractRelationId } from "xanos";
+import { Notification, extractRelationId } from "xanos";
 import { BranchModel } from "xanos/db";
 import { CustomerLedgerModel, CustomerModel } from "@xanos/customers/db";
 import {
@@ -630,7 +630,23 @@ export async function createOrder({
   }
 
   const fresh = await OrderModel.findById(orderId);
-  return mapOrderRow(fresh ?? created);
+  const mappedOrder = mapOrderRow(fresh ?? created);
+
+  void Notification.send({
+    orgId,
+    branchId,
+    type: "order.created",
+    title: `New Order ${mappedOrder.orderNumber}`,
+    message: `${mappedOrder.customerName} placed an order of ${mappedOrder.grandTotal.toLocaleString()}.`,
+    permission: "orders:view",
+    metadata: {
+      orderId: mappedOrder.id,
+      orderNumber: mappedOrder.orderNumber,
+      status: mappedOrder.status,
+    },
+  }).catch(() => {});
+
+  return mappedOrder;
 }
 
 export async function updateOrderStatus({
@@ -779,7 +795,28 @@ export async function updateOrderStatus({
   }
 
   const fresh = await OrderModel.findById(order.id);
-  return mapOrderRow(fresh ?? { ...order, status: nextStatus });
+  const mappedOrder = mapOrderRow(fresh ?? { ...order, status: nextStatus });
+
+  if (nextStatus !== order.status) {
+    const label = nextStatus.replace(/_/g, " ");
+    void Notification.send({
+      orgId,
+      branchId: mappedOrder.branchId,
+      type: `order.${nextStatus}`,
+      title: `Order ${mappedOrder.orderNumber} ${label}`,
+      message: `${mappedOrder.customerName}'s order status changed from ${order.status.replace(/_/g, " ")} to ${label}.`,
+      permission: "orders:view",
+      excludeUserId: userId || null,
+      metadata: {
+        orderId: mappedOrder.id,
+        orderNumber: mappedOrder.orderNumber,
+        status: nextStatus,
+        previousStatus: order.status,
+      },
+    }).catch(() => {});
+  }
+
+  return mappedOrder;
 }
 
 export async function deleteOrder(orderId: number): Promise<void> {

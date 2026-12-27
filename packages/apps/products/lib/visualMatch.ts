@@ -1,4 +1,3 @@
-import fs from "node:fs";
 import path from "node:path";
 import { GoogleGenAI } from "@google/genai";
 import { ProductModel, ProductVariantModel } from "../db";
@@ -41,24 +40,24 @@ async function readImageInlineData(
       return { mimeType, data: buf.toString("base64") };
     }
 
-    // 2. Local uploaded file path (e.g. "/uploads/..." or "uploads/...")
+    // 2. Legacy "/uploads/..." path -> fetch directly from Cloudflare R2
     const rel = clean.replace(/^\/+/, "");
     const baseName = rel.replace(/^uploads\//, "").replace(/^2f183a4e64493af3_/, "");
-    const candidates = [
-      path.resolve(process.cwd(), "public", rel),
-      path.resolve(process.cwd(), "public/uploads", rel),
-      path.resolve(process.cwd(), "public/uploads", baseName),
-      path.resolve(process.cwd(), rel),
-    ];
-    for (const filePath of candidates) {
-      if (fs.existsSync(filePath) && fs.statSync(filePath).isFile()) {
-        const buf = fs.readFileSync(filePath);
-        if (buf.byteLength === 0 || buf.byteLength > MAX_IMAGE_BYTES) continue;
-        return {
-          mimeType: guessMimeFromPath(filePath),
-          data: buf.toString("base64"),
-        };
-      }
+    const r2PublicUrl = String(process.env.R2_PUBLIC_URL ?? "")
+      .trim()
+      .replace(/\/+$/, "");
+    if (r2PublicUrl && baseName) {
+      const r2Url = `${r2PublicUrl}/${encodeURIComponent(baseName)}`;
+      const res = await fetch(r2Url, { signal: AbortSignal.timeout(12_000) });
+      if (!res.ok) return null;
+      const buf = Buffer.from(await res.arrayBuffer());
+      if (buf.byteLength === 0 || buf.byteLength > MAX_IMAGE_BYTES) return null;
+      const ct = String(res.headers.get("content-type") ?? "")
+        .split(";")[0]
+        ?.trim();
+      const mimeType =
+        ct && ct !== "application/octet-stream" ? ct : guessMimeFromPath(baseName);
+      return { mimeType, data: buf.toString("base64") };
     }
     return null;
   } catch {

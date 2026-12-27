@@ -1,4 +1,6 @@
+import { useState } from "react";
 import { CheckCircle2, Printer } from "lucide-react";
+import { Print } from "xanos";
 import {
   Button,
   Dialog,
@@ -13,7 +15,6 @@ import {
   formatDateTime,
   formatMoney,
   POS_PAYMENT_LABELS,
-  printPosReceipt,
   type PosSaleItemRow,
   type PosSaleRow,
 } from "../lib/posUtils";
@@ -41,24 +42,55 @@ export function ReceiptDialog({
   items: readonly PosSaleItemRow[];
   onOpenChange: (open: boolean) => void;
 }) {
+  const [printing, setPrinting] = useState(false);
+
   if (!sale) return null;
 
-  const handlePrint = () => {
-    const ok = printPosReceipt({
-      orgName,
-      branchName,
-      branchPhone,
-      branchAddress,
-      currency,
-      sale,
-      items,
-      cashierName,
-    });
-    if (!ok) {
-      toast.add({
-        title: "Please allow popups to print the receipt.",
-        type: "error",
+  const status = Print.status();
+
+  const handlePrint = async () => {
+    setPrinting(true);
+    try {
+      const res = await Print.receipt({
+        orgName,
+        branchName,
+        branchPhone,
+        branchAddress,
+        currency,
+        receiptNumber: sale.receiptNumber,
+        date: sale.createdAt ?? undefined,
+        customerName: sale.customerName,
+        cashierName,
+        paymentMethod: POS_PAYMENT_LABELS[sale.paymentMethod],
+        items: items.map((it) => ({
+          name: it.productName,
+          variant: it.variantTitle,
+          quantity: it.quantity,
+          unit: it.unitShortName,
+          unitPrice: it.unitPrice,
+          lineTotal: it.lineTotal,
+        })),
+        subtotal: sale.subtotal,
+        discountAmount: sale.discountAmount,
+        taxAmount: sale.taxAmount,
+        grandTotal: sale.grandTotal,
+        paidAmount: sale.paidAmount,
+        changeAmount: sale.changeAmount,
+        dueAmount: sale.dueAmount,
       });
+      if (!res.ok) {
+        toast.add({
+          title: res.error || "Failed to print receipt.",
+          type: "error",
+        });
+      } else if (res.used === "usb" || res.used === "bluetooth") {
+        toast.add({
+          title: `Printed directly via ${res.used.toUpperCase()}.`,
+          type: "success",
+        });
+      }
+    } finally {
+      setPrinting(false);
     }
   };
 
@@ -159,10 +191,15 @@ export function ReceiptDialog({
           <Button
             type="button"
             variant="outline"
-            onClick={handlePrint}
+            disabled={printing}
+            onClick={() => void handlePrint()}
           >
             <Printer data-icon="inline-start" />
-            Print Receipt
+            {printing
+              ? "Printing..."
+              : status.connected
+                ? "Direct Print"
+                : "Print Receipt"}
           </Button>
           <Button type="button" onClick={() => onOpenChange(false)}>
             Done

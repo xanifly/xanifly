@@ -1,8 +1,9 @@
-import { useMemo, useState } from "react";
-import { Printer, Receipt, RotateCcw, Search } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { Banknote, Loader2, Plus, Printer, Receipt, RotateCcw, Search } from "lucide-react";
 import { useSync } from "xansync";
-import { Auth } from "xanos";
+import { Auth, Drawer } from "xanos";
 import { useUserBranchWorkspace } from "xanos/hooks";
+import { Finance } from "@xanos/finance/ledger";
 import {
   Badge,
   Button,
@@ -13,20 +14,27 @@ import {
   EmptyMedia,
   EmptyTitle,
   Input,
+  Label,
   SectionPageHeader,
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
   Skeleton,
   Tabs,
   TabsList,
   TabsTrigger,
+  Textarea,
   toast,
   type ColumnDef,
 } from "xanos/ui";
 import {
+  collectPosSaleDue,
   EMPTY_PAGINATED_POS_SALES,
   fetchPaginatedPosSales,
   fetchPosSaleItems,
@@ -63,6 +71,81 @@ export default function PosSalesPage() {
   const [activeSale, setActiveSale] = useState<PosSaleRow | null>(null);
   const [activeItems, setActiveItems] = useState<PosSaleItemRow[]>([]);
   const [busyId, setBusyId] = useState<number | null>(null);
+
+  // Pay Due right-side drawer state
+  const [dueSale, setDueSale] = useState<PosSaleRow | null>(null);
+  const [duePayText, setDuePayText] = useState("");
+  const [dueNote, setDueNote] = useState("");
+  const [dueSaving, setDueSaving] = useState(false);
+  const [dueAccountId, setDueAccountId] = useState("");
+
+  const financeAccountsState = useSync(
+    () => (dueSale && orgId ? Finance.listActiveAccounts(orgId) : Promise.resolve([])),
+    [dueSale?.id, orgId],
+  );
+  const financeAccounts = financeAccountsState.data ?? [];
+  const selectedDueAccount = useMemo(
+    () =>
+      financeAccounts.find((a) => String(a.id) === dueAccountId) ??
+      financeAccounts.find((a) => a.isDefault) ??
+      financeAccounts[0] ??
+      null,
+    [financeAccounts, dueAccountId],
+  );
+
+  useEffect(() => {
+    if (!dueAccountId && selectedDueAccount) {
+      setDueAccountId(String(selectedDueAccount.id));
+    }
+  }, [dueAccountId, selectedDueAccount]);
+
+  const openPayDue = (sale: PosSaleRow) => {
+    setDueSale(sale);
+    setDuePayText(String(sale.dueAmount));
+    setDueNote("");
+  };
+
+  const handleConfirmDuePayment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!dueSale) return;
+    const amt = Number(duePayText || "0");
+    if (!Number.isFinite(amt) || amt <= 0) {
+      toast.add({ title: "Enter a valid amount.", type: "error" });
+      return;
+    }
+    setDueSaving(true);
+    try {
+      const pm =
+        selectedDueAccount?.type === "bank"
+          ? "bank"
+          : selectedDueAccount?.type === "mfs"
+            ? "mobile_banking"
+            : "cash";
+      await collectPosSaleDue({
+        orgId,
+        branchId,
+        userId: user.id,
+        sale: dueSale,
+        amount: amt,
+        financeAccountId: selectedDueAccount?.id ?? null,
+        paymentMethod: pm,
+        note: dueNote,
+      });
+      toast.add({
+        title: `Payment received for ${dueSale.receiptNumber}.`,
+        type: "success",
+      });
+      setDueSale(null);
+      await reload();
+    } catch (err) {
+      toast.add({
+        title: err instanceof Error ? err.message : "Failed to record payment.",
+        type: "error",
+      });
+    } finally {
+      setDueSaving(false);
+    }
+  };
 
   const {
     data: pagedRaw,
@@ -214,12 +297,25 @@ export default function PosSalesPage() {
         enableSorting: false,
         enableHiding: false,
         meta: {
-          headerClassName: "w-32 text-right",
+          headerClassName: "w-48 text-right",
           cellClassName: "text-right",
         },
         header: () => null,
         cell: ({ row }) => (
           <div className="inline-flex items-center justify-end gap-1">
+            {row.original.status === "completed" &&
+              row.original.dueAmount > 0.009 && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-7 gap-1 px-2 text-xs text-emerald-700 dark:text-emerald-400"
+                  onClick={() => openPayDue(row.original)}
+                >
+                  <Banknote className="size-3" />
+                  Pay Due
+                </Button>
+              )}
             <Button
               type="button"
               size="icon-sm"
@@ -366,6 +462,146 @@ export default function PosSalesPage() {
         items={activeItems}
         onOpenChange={setReceiptOpen}
       />
+
+      <Sheet
+        open={Boolean(dueSale)}
+        onOpenChange={(open) => {
+          if (!open && !dueSaving) setDueSale(null);
+        }}
+      >
+        <SheetContent
+          side="right"
+          className="flex h-full w-full max-w-sm flex-col gap-0 p-0"
+        >
+          <SheetHeader className="border-b px-5 py-4">
+            <SheetTitle className="text-base">
+              Receive Due Payment
+            </SheetTitle>
+            {dueSale && (
+              <p className="text-xs text-muted-foreground">
+                {dueSale.receiptNumber} · {dueSale.customerName}
+              </p>
+            )}
+          </SheetHeader>
+
+          {dueSale && (
+            <form
+              onSubmit={handleConfirmDuePayment}
+              className="flex min-h-0 flex-1 flex-col justify-between"
+            >
+              <div className="flex flex-col gap-4 p-5">
+                <div className="rounded-lg bg-muted/50 px-3.5 py-3">
+                  <div className="text-[11px] text-muted-foreground">
+                    Remaining Due
+                  </div>
+                  <div className="mt-0.5 font-mono text-xl font-bold text-rose-600 dark:text-rose-400">
+                    {formatMoney(dueSale.dueAmount, currency)}
+                  </div>
+                </div>
+
+                <div className="flex flex-col gap-1.5">
+                  <div className="flex items-center justify-between">
+                    <Label className="text-xs text-muted-foreground">
+                      Deposit to
+                    </Label>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        Drawer.open(
+                          "finance:account",
+                          { account: null },
+                          {
+                            title: "New Payment Account",
+                            onSuccess: async (saved?: any) => {
+                              await financeAccountsState.reload();
+                              if (saved?.id) {
+                                setDueAccountId(String(saved.id));
+                              }
+                            },
+                          },
+                        )
+                      }
+                      className="inline-flex cursor-pointer items-center gap-0.5 text-[11px] font-medium text-muted-foreground hover:text-foreground"
+                    >
+                      <Plus className="size-3" />
+                      Add account
+                    </button>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {financeAccounts.map((acc) => {
+                      const active = selectedDueAccount?.id === acc.id;
+                      return (
+                        <button
+                          key={acc.id}
+                          type="button"
+                          onClick={() => setDueAccountId(String(acc.id))}
+                          className={`inline-flex h-8 cursor-pointer items-center justify-center rounded-lg border bg-card px-3 text-xs font-medium transition-all ${
+                            active
+                              ? "border-ring text-foreground ring-[3px] ring-ring/25"
+                              : "border-input text-muted-foreground hover:border-foreground/25 hover:text-foreground"
+                          }`}
+                        >
+                          <span className="max-w-[120px] truncate">
+                            {acc.name}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="pos-due-amount" className="text-xs text-muted-foreground">
+                    Amount ({currency})
+                  </Label>
+                  <Input
+                    id="pos-due-amount"
+                    type="number"
+                    min="0.01"
+                    max={dueSale.dueAmount}
+                    step="0.01"
+                    value={duePayText}
+                    onChange={(e) => setDuePayText(e.target.value)}
+                    className="h-9 font-mono font-semibold"
+                    required
+                  />
+                </div>
+
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="pos-due-note" className="text-xs text-muted-foreground">
+                    Note (optional)
+                  </Label>
+                  <Textarea
+                    id="pos-due-note"
+                    rows={2}
+                    value={dueNote}
+                    onChange={(e) => setDueNote(e.target.value)}
+                    placeholder="Payment note or TrxID..."
+                    className="resize-none"
+                  />
+                </div>
+              </div>
+
+              <div className="border-t p-4">
+                <Button
+                  type="submit"
+                  disabled={dueSaving || !selectedDueAccount}
+                  className="h-10 w-full"
+                >
+                  {dueSaving ? (
+                    <>
+                      <Loader2 className="mr-2 size-4 animate-spin" />
+                      Saving...
+                    </>
+                  ) : (
+                    "Confirm Payment"
+                  )}
+                </Button>
+              </div>
+            </form>
+          )}
+        </SheetContent>
+      </Sheet>
     </div>
   );
 }

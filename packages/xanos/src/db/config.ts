@@ -59,7 +59,7 @@ const config: XansqlConfig = {
   }),
   ...(isServer
     ? {
-        file: createR2FileDriver() ?? "./public/uploads",
+        file: createR2FileDriver() ?? undefined,
         cache: MemoryCacheAdapter({ maxEntries: 1000, ttl: 60_000 }),
       }
     : {}),

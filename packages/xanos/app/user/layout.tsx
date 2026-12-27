@@ -32,9 +32,9 @@ import {
 } from "@/hooks";
 import { orgBranchHref } from "@/lib/utils";
 import { BranchSwitcher } from "@/partials/user/layout/BranchSwitcher";
+import BranchDock from "@/partials/user/layout/BranchDock";
 import { WalletModel } from "xanos/db";
 
-const BranchDock = lazy(() => import("@/partials/user/layout/BranchDock"));
 const AiOrbOverlay = lazy(() =>
   import("@/components/ai/AiOrbOverlay").then((m) => ({
     default: m.AiOrbOverlay,
@@ -320,10 +320,15 @@ export default function UserLayout({
             showDock ? "pb-16 md:pb-0" : "",
           )}
         >
-          {inBranch && workspaceLoading && !branchWorkspace && (() => {
+          {(() => {
             const isSidebarHint =
-              cookies().get("xanos_dock_mode") === "sidebar";
-            return isSidebarHint ? (
+              branchWorkspace
+                ? branchWorkspace.preferences?.dock?.[
+                    String(branchWorkspace.org.id)
+                  ]?.displayMode === "sidebar"
+                : cookies().get("xanos_dock_mode") === "sidebar";
+
+            const dockSkeleton = isSidebarHint ? (
               <aside className="hidden md:flex h-full w-56 shrink-0 flex-col justify-between border-r bg-card px-2.5 py-2.5">
                 <div className="flex flex-col gap-1.5">
                   {[0, 1, 2, 3, 4, 5].map((idx) => (
@@ -360,33 +365,26 @@ export default function UserLayout({
                 </div>
               </aside>
             );
-          })()}
 
-          {showDock && branchWorkspace && (
-            <Suspense
-              fallback={
-                <aside
-                  className={cn(
-                    "hidden md:flex h-full shrink-0 border-r bg-card",
-                    branchWorkspace.preferences?.dock?.[
-                      String(branchWorkspace.org.id)
-                    ]?.displayMode === "sidebar"
-                      ? "w-56"
-                      : "w-[50px]",
-                  )}
+            if (inBranch && workspaceLoading && !branchWorkspace) {
+              return dockSkeleton;
+            }
+
+            if (showDock && branchWorkspace) {
+              return (
+                <BranchDock
+                  userId={user.id}
+                  branchWorkspace={branchWorkspace}
+                  branchBaseHref={branchBaseHref}
+                  isDashboardActive={isDashboardActive}
+                  isSettingsActive={isSettingsActive}
+                  settingsLabel={settingsLabel}
                 />
-              }
-            >
-              <BranchDock
-                userId={user.id}
-                branchWorkspace={branchWorkspace}
-                branchBaseHref={branchBaseHref}
-                isDashboardActive={isDashboardActive}
-                isSettingsActive={isSettingsActive}
-                settingsLabel={settingsLabel}
-              />
-            </Suspense>
-          )}
+              );
+            }
+
+            return null;
+          })()}
 
           <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
             {hasFullBleedSubLayout ? (

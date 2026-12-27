@@ -5,11 +5,14 @@ import {
   ChevronRight,
   Clock,
   CreditCard,
+  Grid2x2,
+  Image as ImageIcon,
   LayoutGrid,
   List,
   Minus,
   Package,
   PauseCircle,
+  Pencil,
   Play,
   Plus,
   ScanBarcode,
@@ -21,12 +24,18 @@ import {
   X,
 } from "lucide-react";
 import { useSync } from "xansync";
-import { Auth } from "xanos";
+import { Auth, Drawer, Print } from "xanos";
 import { UserProfileModel } from "xanos/db";
 import { useUserBranchWorkspace } from "xanos/hooks";
+import { Finance } from "@xanos/finance/ledger";
 import {
   Badge,
   Button,
+  Carousel,
+  CarouselContent,
+  CarouselItem,
+  CarouselNext,
+  CarouselPrevious,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -38,7 +47,13 @@ import {
   EmptyMedia,
   EmptyTitle,
   Input,
+  Label,
   ScrollArea,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
   Sheet,
   SheetContent,
   SheetHeader,
@@ -60,6 +75,7 @@ import {
   formatMoney,
   formatQty,
   matchesCatalogSearch,
+  POS_PAYMENT_LABELS,
   type PosCartLine,
   type PosCatalogItem,
   type PosSaleItemRow,
@@ -67,7 +83,7 @@ import {
 } from "../lib/posUtils";
 import { useDebouncedValue } from "../lib/useDebouncedValue";
 import { usePosFilters } from "../lib/posFilterContext";
-import { CheckoutPanel } from "../partials/CheckoutPanel";
+import { getPosShortcutPrefs, isPosShortcutEnabled } from "../lib/posShortcuts";
 import { CustomerPicker } from "../partials/CustomerPicker";
 import { ReceiptDialog } from "../partials/ReceiptDialog";
 import { ShiftDialog } from "../partials/ShiftDialog";
@@ -99,7 +115,7 @@ export default function PosRegisterPage() {
   const searchRef = useRef<HTMLInputElement | null>(null);
   const categoryScrollRef = useRef<HTMLDivElement | null>(null);
   const [search, setSearch] = useState("");
-  const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
+  const [viewMode, setViewMode] = useState<"grid" | "overlay" | "tiles" | "list">("grid");
   const debouncedSearch = useDebouncedValue(search, 120);
 
   const profileState = useSync(async () => {
@@ -127,12 +143,17 @@ export default function PosRegisterPage() {
 
   useEffect(() => {
     const saved = parsedPrefs?.pos?.viewMode;
-    if (saved === "grid" || saved === "list") {
+    if (
+      saved === "grid" ||
+      saved === "overlay" ||
+      saved === "tiles" ||
+      saved === "list"
+    ) {
       setViewMode(saved);
     }
   }, [parsedPrefs]);
 
-  const handleSetViewMode = (mode: "grid" | "list") => {
+  const handleSetViewMode = (mode: "grid" | "overlay" | "tiles" | "list") => {
     setViewMode(mode);
     if (!user?.id) return;
     const nextPrefs = {
@@ -180,6 +201,33 @@ export default function PosRegisterPage() {
   const [checkoutMethod, setCheckoutMethod] =
     useState<PosPaymentMethod>("cash");
   const [checkingOut, setCheckingOut] = useState(false);
+
+  // Single-screen inline payment state backed by active Finance accounts
+  const financeAccountsState = useSync(
+    () => (orgId ? Finance.listActiveAccounts(orgId) : Promise.resolve([])),
+    [orgId],
+  );
+  const financeAccounts = financeAccountsState.data ?? [];
+  const [selectedFinanceAccountId, setSelectedFinanceAccountId] = useState<string>("");
+  const [paidText, setPaidText] = useState("");
+  const [paidTouched, setPaidTouched] = useState(false);
+  const [editingDiscount, setEditingDiscount] = useState(false);
+  const [editingReceived, setEditingReceived] = useState(false);
+
+  const selectedFinanceAccount = useMemo(
+    () =>
+      financeAccounts.find((a) => String(a.id) === selectedFinanceAccountId) ??
+      financeAccounts.find((a) => a.isDefault) ??
+      financeAccounts[0] ??
+      null,
+    [financeAccounts, selectedFinanceAccountId],
+  );
+
+  useEffect(() => {
+    if (!selectedFinanceAccountId && selectedFinanceAccount) {
+      setSelectedFinanceAccountId(String(selectedFinanceAccount.id));
+    }
+  }, [selectedFinanceAccountId, selectedFinanceAccount]);
 
   const [shiftDialogOpen, setShiftDialogOpen] = useState(false);
   const [receiptOpen, setReceiptOpen] = useState(false);
@@ -416,10 +464,87 @@ export default function PosRegisterPage() {
     };
   }, [cart, discountText, discountType, canDiscount]);
 
-  const openCheckout = (method: PosPaymentMethod) => {
-    if (cart.length === 0) return;
-    setCheckoutMethod(method);
-    setCartStep("payment");
+  // Keep paid amount synced to cart total until cashier edits it manually
+  useEffect(() => {
+    if (!paidTouched) {
+      setPaidText(totals.grandTotal > 0 ? String(totals.grandTotal) : "");
+    }
+  }, [totals.grandTotal, paidTouched]);
+
+  const parsedPaidNum = Number(paidText || "0");
+  const safePaidAmount = Number.isFinite(parsedPaidNum)
+    ? Math.max(0, Number(parsedPaidNum.toFixed(2)))
+    : 0;
+  const inlineChangeAmount =
+    safePaidAmount > totals.grandTotal
+      ? Number((safePaidAmount - totals.grandTotal).toFixed(2))
+      : 0;
+  const inlineDueAmount =
+    safePaidAmount < totals.grandTotal
+      ? Number((totals.grandTotal - safePaidAmount).toFixed(2))
+      : 0;
+  const inlineMethod: PosPaymentMethod =
+    safePaidAmount <= 0 && totals.grandTotal > 0
+      ? "due"
+      : selectedFinanceAccount?.type === "bank"
+        ? "card"
+        : selectedFinanceAccount?.type === "mfs"
+          ? "mobile_banking"
+          : "cash";
+
+  const openCheckout = (_method: PosPaymentMethod = "cash") => {
+    if (cart.length === 0 || !canSell || checkingOut) return;
+    const isRegistered = Boolean(selectedCustomer);
+    const effectivePaid = isRegistered ? safePaidAmount : totals.grandTotal;
+    const effectiveDue = isRegistered
+      ? inlineDueAmount
+      : 0;
+    const effectiveChange = isRegistered
+      ? inlineChangeAmount
+      : 0;
+    const effectiveMethod: PosPaymentMethod =
+      effectivePaid <= 0 && totals.grandTotal > 0
+        ? "due"
+        : selectedFinanceAccount?.type === "bank"
+          ? "card"
+          : selectedFinanceAccount?.type === "mfs"
+            ? "mobile_banking"
+            : "cash";
+
+    if (effectiveDue > 0 && !selectedCustomer) {
+      toast.add({
+        title: "Select a customer to leave a due balance.",
+        type: "error",
+      });
+      return;
+    }
+    if (selectedCustomer?.status === "blocked" && effectiveDue > 0) {
+      toast.add({
+        title: "This customer account is blocked from credit/due sales.",
+        type: "error",
+      });
+      return;
+    }
+
+    const entryMethod: "cash" | "card" | "mobile_banking" =
+      effectiveMethod === "card" || effectiveMethod === "mobile_banking"
+        ? effectiveMethod
+        : "cash";
+    const payments: PosPaymentEntry[] =
+      effectiveMethod !== "due" && effectivePaid > 0
+        ? [{ method: entryMethod, amount: effectivePaid }]
+        : [];
+
+    void handleConfirmSale({
+      paymentMethod: effectiveMethod,
+      financeAccountId:
+        effectiveMethod === "due" ? null : (selectedFinanceAccount?.id ?? null),
+      payments,
+      paidAmount: effectivePaid,
+      dueAmount: effectiveDue,
+      changeAmount: effectiveChange,
+      note: "",
+    });
   };
 
   const holdCurrentCart = () => {
@@ -485,30 +610,188 @@ export default function PosRegisterPage() {
 
   useEffect(() => {
     const onShortcut = (e: KeyboardEvent) => {
+      const prefs = getPosShortcutPrefs();
+      const target = e.target as HTMLElement | null;
+      const isTyping = Boolean(
+        target &&
+          (target.tagName === "INPUT" ||
+            target.tagName === "TEXTAREA" ||
+            target.tagName === "SELECT" ||
+            target.isContentEditable),
+      );
+
       if (e.key === "F2") {
-        if (cart.length > 0 && canSell) {
+        if (isPosShortcutEnabled("complete_sale", prefs) && cart.length > 0 && canSell) {
           e.preventDefault();
           openCheckout("cash");
         }
         return;
       }
       if (e.key === "F4") {
-        if (cart.length > 0) {
+        if (isPosShortcutEnabled("hold_cart", prefs) && cart.length > 0) {
           e.preventDefault();
           holdCurrentCart();
         }
         return;
       }
+      if (e.key === "F5") {
+        if (isPosShortcutEnabled("edit_discount", prefs) && canDiscount) {
+          e.preventDefault();
+          setEditingDiscount(true);
+        }
+        return;
+      }
+      if (e.key === "F6") {
+        if (
+          isPosShortcutEnabled("edit_received", prefs) &&
+          selectedCustomer &&
+          cart.length > 0
+        ) {
+          e.preventDefault();
+          setEditingReceived(true);
+        }
+        return;
+      }
+      if (e.key === "F7") {
+        if (isPosShortcutEnabled("open_shift", prefs)) {
+          e.preventDefault();
+          setShiftDialogOpen((prev) => !prev);
+        }
+        return;
+      }
       if (e.key === "F8") {
-        e.preventDefault();
-        setHeldDialogOpen((prev) => !prev);
+        if (isPosShortcutEnabled("toggle_held", prefs)) {
+          e.preventDefault();
+          setHeldDialogOpen((prev) => !prev);
+        }
+        return;
+      }
+      if (e.key === "F9") {
+        if (isPosShortcutEnabled("clear_cart", prefs) && cart.length > 0) {
+          e.preventDefault();
+          clearCart();
+          setPaidTouched(false);
+          setPaidText("");
+          setEditingDiscount(false);
+          setEditingReceived(false);
+        }
+        return;
+      }
+      if (e.key === "F10") {
+        if (isPosShortcutEnabled("reprint_last", prefs) && lastSale) {
+          e.preventDefault();
+          void Print.receipt({
+            orgName: workspace?.org.name || "",
+            branchName: workspace?.branch.name || null,
+            branchPhone: workspace?.branch.phone || null,
+            branchAddress: workspace?.branch.address || null,
+            currency,
+            receiptNumber: lastSale.receiptNumber,
+            date: lastSale.createdAt ?? undefined,
+            customerName: lastSale.customerName,
+            cashierName: user.name,
+            paymentMethod: POS_PAYMENT_LABELS[lastSale.paymentMethod],
+            items: lastSaleItems.map((it) => ({
+              name: it.productName,
+              variant: it.variantTitle,
+              quantity: it.quantity,
+              unit: it.unitShortName,
+              unitPrice: it.unitPrice,
+              lineTotal: it.lineTotal,
+            })),
+            subtotal: lastSale.subtotal,
+            discountAmount: lastSale.discountAmount,
+            taxAmount: lastSale.taxAmount,
+            grandTotal: lastSale.grandTotal,
+            paidAmount: lastSale.paidAmount,
+            changeAmount: lastSale.changeAmount,
+            dueAmount: lastSale.dueAmount,
+          });
+        }
+        return;
+      }
+      if (e.altKey && e.key.toLowerCase() === "n") {
+        if (isPosShortcutEnabled("new_customer", prefs)) {
+          e.preventDefault();
+          Drawer.open(
+            "customers:create",
+            {},
+            {
+              title: "New Customer",
+              onSuccess: (saved?: any) => {
+                const id = Number(saved?.id ?? 0);
+                if (!id) return;
+                void reloadCatalog();
+                setCustomerId(String(id));
+              },
+            },
+          );
+        }
+        return;
+      }
+      if (e.altKey && /^[1-9]$/.test(e.key)) {
+        if (isPosShortcutEnabled("switch_account", prefs)) {
+          const idx = Number(e.key) - 1;
+          const acc = financeAccounts[idx];
+          if (acc) {
+            e.preventDefault();
+            setSelectedFinanceAccountId(String(acc.id));
+            if (
+              selectedCustomer &&
+              safePaidAmount === 0 &&
+              totals.grandTotal > 0
+            ) {
+              setPaidTouched(false);
+              setPaidText(String(totals.grandTotal));
+            }
+          }
+        }
         return;
       }
       if (e.key === "Escape") {
-        if (cartStep === "payment") {
+        if (!isPosShortcutEnabled("escape", prefs)) return;
+        if (editingDiscount) {
+          setEditingDiscount(false);
+        } else if (editingReceived) {
+          setEditingReceived(false);
+        } else if (cartStep === "payment") {
           setCartStep("cart");
         } else if (search) {
           setSearch("");
+        }
+        return;
+      }
+
+      if (isTyping) return;
+
+      if (e.key === "/") {
+        if (isPosShortcutEnabled("focus_search", prefs)) {
+          e.preventDefault();
+          searchRef.current?.focus();
+        }
+        return;
+      }
+      if ((e.key === "+" || e.key === "=") && cart.length > 0) {
+        if (isPosShortcutEnabled("qty_plus", prefs)) {
+          e.preventDefault();
+          const last = cart[cart.length - 1];
+          if (last) updateCartQty(last.key, last.quantity + 1);
+        }
+        return;
+      }
+      if (e.key === "-" && cart.length > 0) {
+        if (isPosShortcutEnabled("qty_minus", prefs)) {
+          e.preventDefault();
+          const last = cart[cart.length - 1];
+          if (last) updateCartQty(last.key, last.quantity - 1);
+        }
+        return;
+      }
+      if (e.key === "Delete" && cart.length > 0) {
+        if (isPosShortcutEnabled("remove_last", prefs)) {
+          e.preventDefault();
+          const last = cart[cart.length - 1];
+          if (last) removeLine(last.key);
         }
       }
     };
@@ -518,6 +801,7 @@ export default function PosRegisterPage() {
 
   const handleConfirmSale = async (payload: {
     paymentMethod: PosPaymentMethod;
+    financeAccountId?: number | null;
     payments: PosPaymentEntry[];
     paidAmount: number;
     dueAmount: number;
@@ -543,6 +827,7 @@ export default function PosRegisterPage() {
         dueAmount: payload.dueAmount,
         changeAmount: payload.changeAmount,
         paymentMethod: payload.paymentMethod,
+        financeAccountId: payload.financeAccountId ?? null,
         payments: payload.payments,
         note: payload.note,
       });
@@ -550,9 +835,52 @@ export default function PosRegisterPage() {
       setLastSale(res.sale);
       setLastSaleItems(res.items);
       setMobileCartOpen(false);
-      setReceiptOpen(true);
       clearCart();
+      setPaidTouched(false);
+      setPaidText("");
+      setEditingDiscount(false);
+      setEditingReceived(false);
       void reloadCatalog();
+
+      const printSettings = Print.getSettings();
+      if (printSettings.autoPrint) {
+        const printRes = await Print.receipt({
+          orgName: workspace?.org.name || "",
+          branchName: workspace?.branch.name || null,
+          branchPhone: workspace?.branch.phone || null,
+          branchAddress: workspace?.branch.address || null,
+          currency,
+          receiptNumber: res.sale.receiptNumber,
+          date: res.sale.createdAt ?? undefined,
+          customerName: res.sale.customerName,
+          cashierName: user.name,
+          paymentMethod: POS_PAYMENT_LABELS[res.sale.paymentMethod],
+          items: res.items.map((it) => ({
+            name: it.productName,
+            variant: it.variantTitle,
+            quantity: it.quantity,
+            unit: it.unitShortName,
+            unitPrice: it.unitPrice,
+            lineTotal: it.lineTotal,
+          })),
+          subtotal: res.sale.subtotal,
+          discountAmount: res.sale.discountAmount,
+          taxAmount: res.sale.taxAmount,
+          grandTotal: res.sale.grandTotal,
+          paidAmount: res.sale.paidAmount,
+          changeAmount: res.sale.changeAmount,
+          dueAmount: res.sale.dueAmount,
+        });
+        toast.add({
+          title: printRes.ok
+            ? `Sale ${res.sale.receiptNumber} completed`
+            : `Sale ${res.sale.receiptNumber} saved (${printRes.error || "Print failed"})`,
+          type: printRes.ok ? "success" : "info",
+        });
+      } else {
+        setReceiptOpen(true);
+      }
+
       setTimeout(() => searchRef.current?.focus(), 100);
     } finally {
       setCheckingOut(false);
@@ -562,19 +890,7 @@ export default function PosRegisterPage() {
   if (!workspace) return null;
   const { org, branch } = workspace;
 
-  const renderCartContent = () =>
-    cartStep === "payment" && cart.length > 0 ? (
-      <CheckoutPanel
-        currency={currency}
-        grandTotal={totals.grandTotal}
-        itemCount={totals.itemCount}
-        customer={selectedCustomer}
-        busy={checkingOut}
-        initialMethod={checkoutMethod}
-        onBack={() => setCartStep("cart")}
-        onConfirm={handleConfirmSale}
-      />
-    ) : (
+  const renderCartContent = () => (
       <div className="flex h-full min-h-0 flex-col">
       {/* Customer picker */}
       <div className="flex flex-col gap-2 border-b px-4 py-3">
@@ -768,47 +1084,79 @@ export default function PosRegisterPage() {
             </span>
           </div>
 
-          {canDiscount && (
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-muted-foreground">Discount</span>
-              <div className="flex items-center gap-1">
-                <Button
-                  type="button"
-                  size="xs"
-                  variant={discountType === "flat" ? "secondary" : "ghost"}
-                  className="h-6 px-2 text-[11px]"
-                  onClick={() => setDiscountType("flat")}
-                >
-                  {currency}
-                </Button>
-                <Button
-                  type="button"
-                  size="xs"
-                  variant={discountType === "percent" ? "secondary" : "ghost"}
-                  className="h-6 px-2 text-[11px]"
-                  onClick={() => setDiscountType("percent")}
-                >
-                  %
-                </Button>
-                <Input
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  placeholder="0"
-                  value={discountText}
-                  onChange={(e) => setDiscountText(e.target.value)}
-                  className="h-6 w-20 px-2 text-right font-mono text-xs"
-                />
-              </div>
-            </div>
-          )}
-
           {totals.taxAmount > 0 && (
             <div className="flex justify-between text-muted-foreground">
               <span>Tax / VAT</span>
               <span className="font-mono">
                 +{formatMoney(totals.taxAmount, currency)}
               </span>
+            </div>
+          )}
+
+          {canDiscount && (
+            <div className="group flex min-h-8 items-center justify-between gap-2">
+              <span className="text-muted-foreground">Discount</span>
+              {editingDiscount ? (
+                <div className="flex h-8 w-36 items-center overflow-hidden rounded-md border border-input bg-card transition-shadow focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/20">
+                  <div className="grid h-full shrink-0 grid-cols-2 items-center gap-0.5 border-r border-border/60 bg-muted p-0.5">
+                    <button
+                      type="button"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => setDiscountType("flat")}
+                      className={`flex h-full min-w-[30px] cursor-pointer items-center justify-center rounded-sm px-1 font-mono text-[10px] transition-colors ${
+                        discountType === "flat"
+                          ? "bg-primary font-semibold text-primary-foreground shadow-2xs"
+                          : "font-medium text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      {currency}
+                    </button>
+                    <button
+                      type="button"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => setDiscountType("percent")}
+                      className={`flex h-full min-w-[30px] cursor-pointer items-center justify-center rounded-sm px-1 font-mono text-[10px] transition-colors ${
+                        discountType === "percent"
+                          ? "bg-primary font-semibold text-primary-foreground shadow-2xs"
+                          : "font-medium text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      %
+                    </button>
+                  </div>
+                  <input
+                    autoFocus
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    placeholder="0"
+                    value={discountText}
+                    onChange={(e) => setDiscountText(e.target.value)}
+                    onBlur={() => setEditingDiscount(false)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === "Escape") {
+                        e.preventDefault();
+                        setEditingDiscount(false);
+                      }
+                    }}
+                    className="h-full min-w-0 flex-1 bg-transparent px-2 text-right font-mono text-xs font-semibold text-foreground outline-none placeholder:text-muted-foreground/60 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                  />
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setEditingDiscount(true)}
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-0.5 font-mono text-xs text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground"
+                  title="Edit discount"
+                >
+                  <Pencil className="size-3 opacity-0 transition-opacity group-hover:opacity-70" />
+                  <span className={totals.discountAmount > 0 ? "font-medium text-foreground" : ""}>
+                    {totals.discountAmount > 0
+                      ? `-${formatMoney(totals.discountAmount, currency)}`
+                      : formatMoney(0, currency)}
+                  </span>
+                </button>
+              )}
             </div>
           )}
 
@@ -820,62 +1168,150 @@ export default function PosRegisterPage() {
           </div>
         </div>
 
-        {/* Quick Payment Row */}
-        <div className="grid grid-cols-4 gap-1.5">
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            disabled={cart.length === 0 || !canSell}
-            onClick={() => openCheckout("cash")}
-            className="h-8 gap-1 px-1.5 text-[11px]"
-          >
-            <Banknote className="size-3" />
-            Cash
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            disabled={cart.length === 0 || !canSell}
-            onClick={() => openCheckout("card")}
-            className="h-8 gap-1 px-1.5 text-[11px]"
-          >
-            <CreditCard className="size-3" />
-            Card
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            disabled={cart.length === 0 || !canSell}
-            onClick={() => openCheckout("mobile_banking")}
-            className="h-8 gap-1 px-1.5 text-[11px]"
-          >
-            <Smartphone className="size-3" />
-            MFS
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            disabled={cart.length === 0 || !canSell}
-            onClick={() => openCheckout("due")}
-            className="h-8 gap-1 px-1.5 text-[11px]"
-          >
-            <Wallet className="size-3" />
-            Due
-          </Button>
+        {/* Registered customer: hover-to-edit Received amount with inline Due/Change */}
+        {selectedCustomer && (
+          <div className="group flex min-h-8 items-center justify-between gap-2 border-t pt-2.5 text-xs">
+            <Label className="shrink-0 text-xs font-medium text-muted-foreground">
+              Received
+            </Label>
+            {editingReceived ? (
+              <div className="flex h-8 w-36 items-center overflow-hidden rounded-md border border-input bg-card transition-shadow focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/20">
+                <span className="shrink-0 pl-2 font-mono text-[10px] font-medium text-muted-foreground">
+                  {currency}
+                </span>
+                <input
+                  autoFocus
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={paidText}
+                  onChange={(e) => {
+                    setPaidTouched(true);
+                    setPaidText(e.target.value);
+                  }}
+                  onBlur={() => setEditingReceived(false)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === "Escape") {
+                      e.preventDefault();
+                      setEditingReceived(false);
+                    }
+                  }}
+                  placeholder="0.00"
+                  disabled={cart.length === 0}
+                  className="h-full min-w-0 flex-1 bg-transparent px-1.5 text-right font-mono text-xs font-semibold text-foreground outline-none placeholder:text-muted-foreground/60 disabled:cursor-not-allowed disabled:opacity-50 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                />
+                {cart.length > 0 && (inlineDueAmount > 0 || inlineChangeAmount > 0) && (
+                  <span
+                    className={`flex h-full shrink-0 items-center border-l border-border/60 bg-muted/40 px-1.5 font-mono text-[10px] font-semibold leading-none ${
+                      inlineDueAmount > 0
+                        ? "text-rose-600 dark:text-rose-400"
+                        : "text-emerald-600 dark:text-emerald-400"
+                    }`}
+                  >
+                    {inlineDueAmount > 0
+                      ? `Due ${inlineDueAmount.toFixed(0)}`
+                      : `Chg ${inlineChangeAmount.toFixed(0)}`}
+                  </span>
+                )}
+              </div>
+            ) : (
+              <button
+                type="button"
+                disabled={cart.length === 0}
+                onClick={() => setEditingReceived(true)}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-0.5 font-mono text-xs font-semibold text-foreground transition-colors hover:bg-muted/60 disabled:cursor-not-allowed disabled:opacity-50"
+                title="Edit received amount (for partial / due)"
+              >
+                <Pencil className="size-3 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-70" />
+                {cart.length > 0 && inlineDueAmount > 0 && (
+                  <span className="text-[10px] font-semibold text-rose-600 dark:text-rose-400">
+                    Due {inlineDueAmount.toFixed(0)} ·
+                  </span>
+                )}
+                {cart.length > 0 && inlineChangeAmount > 0 && (
+                  <span className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
+                    Chg {inlineChangeAmount.toFixed(0)} ·
+                  </span>
+                )}
+                <span>{formatMoney(safePaidAmount, currency)}</span>
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* Finance Account Cards above Pay button */}
+        <div className="flex flex-col gap-1.5 border-t pt-2.5">
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-medium text-muted-foreground">
+              Deposit to
+            </span>
+            <button
+              type="button"
+              onClick={() =>
+                Drawer.open(
+                  "finance:account",
+                  { account: null },
+                  {
+                    title: "New Payment Account",
+                    onSuccess: async (saved?: any) => {
+                      await financeAccountsState.reload();
+                      if (saved?.id) {
+                        setSelectedFinanceAccountId(String(saved.id));
+                      }
+                    },
+                  },
+                )
+              }
+              className="inline-flex cursor-pointer items-center gap-0.5 text-[11px] font-medium text-muted-foreground transition-colors hover:text-foreground"
+            >
+              <Plus className="size-3" />
+              Add account
+            </button>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {financeAccounts.map((acc) => {
+              const active =
+                (!selectedCustomer || safePaidAmount > 0) &&
+                selectedFinanceAccount?.id === acc.id;
+              return (
+                <button
+                  key={acc.id}
+                  type="button"
+                  disabled={cart.length === 0}
+                  onClick={() => {
+                    setSelectedFinanceAccountId(String(acc.id));
+                    if (
+                      selectedCustomer &&
+                      safePaidAmount === 0 &&
+                      totals.grandTotal > 0
+                    ) {
+                      setPaidTouched(false);
+                      setPaidText(String(totals.grandTotal));
+                    }
+                  }}
+                  className={`inline-flex h-8 cursor-pointer items-center justify-center rounded-lg border bg-card px-3 text-xs font-medium transition-all disabled:cursor-not-allowed disabled:opacity-50 ${
+                    active
+                      ? "border-ring text-foreground ring-[3px] ring-ring/25"
+                      : "border-input text-muted-foreground hover:border-foreground/25 hover:text-foreground"
+                  }`}
+                >
+                  <span className="max-w-[120px] truncate">{acc.name}</span>
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         <Button
           type="button"
-          className="w-full"
-          title="Pay (F2)"
-          disabled={cart.length === 0 || !canSell}
+          className="h-10 w-full"
+          title="Complete Sale (F2)"
+          disabled={cart.length === 0 || !canSell || checkingOut}
           onClick={() => openCheckout("cash")}
         >
-          Pay {formatMoney(totals.grandTotal, currency)}
+          {checkingOut
+            ? "Completing..."
+            : `Complete Sale · ${formatMoney(totals.grandTotal, currency)}`}
           <kbd className="ml-2 hidden rounded bg-primary-foreground/20 px-1.5 py-0.5 font-mono text-[10px] font-normal sm:inline">
             F2
           </kbd>
@@ -940,6 +1376,32 @@ export default function PosRegisterPage() {
               </button>
               <button
                 type="button"
+                aria-label="Overlay view"
+                title="Overlay photo view"
+                onClick={() => handleSetViewMode("overlay")}
+                className={`flex size-8 items-center justify-center rounded-md transition-colors ${
+                  viewMode === "overlay"
+                    ? "bg-secondary text-foreground"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                <ImageIcon className="size-4" />
+              </button>
+              <button
+                type="button"
+                aria-label="Tiles view"
+                title="Fast text tiles view"
+                onClick={() => handleSetViewMode("tiles")}
+                className={`flex size-8 items-center justify-center rounded-md transition-colors ${
+                  viewMode === "tiles"
+                    ? "bg-secondary text-foreground"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                <Grid2x2 className="size-4" />
+              </button>
+              <button
+                type="button"
                 aria-label="List view"
                 title="List view"
                 onClick={() => handleSetViewMode("list")}
@@ -957,7 +1419,8 @@ export default function PosRegisterPage() {
               type="button"
               size="sm"
               variant={inStockOnly ? "secondary" : "outline"}
-              className="h-10 shrink-0 px-3 text-xs md:hidden"
+              className="h-10 shrink-0 gap-1.5 px-3 text-xs"
+              title={inStockOnly ? "Showing in-stock only" : "Filter in-stock items"}
               onClick={() => setInStockOnly((v) => !v)}
             >
               <span
@@ -1015,111 +1478,74 @@ export default function PosRegisterPage() {
             )}
           </div>
 
-          {/* Mobile-only Horizontal Category Pills (Desktop uses left sidebar) */}
+          {/* shadcn Carousel for Categories below Search Input */}
           {catalog.categories.length > 0 && (
-            <div className="flex w-full min-w-0 items-center gap-1.5 md:hidden">
-              <button
-                type="button"
-                aria-label="Scroll categories left"
-                onClick={() =>
-                  categoryScrollRef.current?.scrollBy({
-                    left: -220,
-                    behavior: "smooth",
-                  })
-                }
-                className="hidden size-7 shrink-0 items-center justify-center rounded-full border bg-card text-muted-foreground transition-colors hover:text-foreground sm:inline-flex"
-              >
-                <ChevronLeft className="size-3.5" />
-              </button>
-
-              <div
-                ref={categoryScrollRef}
-                onWheel={(e) => {
-                  if (e.deltaY !== 0 && Math.abs(e.deltaX) < Math.abs(e.deltaY)) {
-                    e.currentTarget.scrollLeft += e.deltaY;
-                  }
-                }}
-                className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto scroll-smooth py-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-              >
-              <button
-                type="button"
-                onClick={() => setCategoryFilter("all")}
-                className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium transition-colors ${
-                  categoryFilter === "all"
-                    ? "bg-foreground text-background"
-                    : "bg-card text-muted-foreground ring-1 ring-border hover:text-foreground"
-                }`}
-              >
-                All
-                <span
-                  className={`font-mono text-[10px] ${
-                    categoryFilter === "all"
-                      ? "opacity-75"
-                      : "text-muted-foreground/75"
-                  }`}
-                >
-                  {catalog.items.length}
-                </span>
-              </button>
-              {catalog.categories.map((c) => {
-                const active = categoryFilter === String(c.id);
-                const count = categoryCounts.get(c.id) ?? 0;
-                if (count === 0) return null;
-                return (
-                  <button
-                    key={c.id}
-                    type="button"
-                    onClick={() => setCategoryFilter(String(c.id))}
-                    className={`inline-flex shrink-0 items-center gap-1.5 rounded-full py-1 pr-2.5 pl-1.5 text-xs font-medium transition-colors ${
-                      active
-                        ? "bg-foreground text-background"
-                        : "bg-card text-muted-foreground ring-1 ring-border hover:text-foreground"
-                    }`}
-                  >
-                    {c.image ? (
-                      <img
-                        src={c.image}
-                        alt={c.name}
-                        className="size-4 shrink-0 rounded-full object-cover"
-                      />
-                    ) : (
-                      <span
-                        className={`flex size-4 shrink-0 items-center justify-center rounded-full text-[9px] font-semibold uppercase ${
-                          active
-                            ? "bg-background/20 text-background"
-                            : "bg-muted text-foreground/70"
-                        }`}
-                      >
-                        {c.name.slice(0, 1)}
-                      </span>
-                    )}
-                    {c.name}
-                    <span
-                      className={`font-mono text-[10px] ${
-                        active ? "opacity-75" : "text-muted-foreground/75"
+            <Carousel
+              opts={{ align: "start", dragFree: true }}
+              className="flex w-full items-center gap-2"
+            >
+              <CarouselPrevious className="static size-8 shrink-0 translate-x-0 translate-y-0 rounded-lg border-input bg-card shadow-2xs" />
+              <div className="min-w-0 flex-1 overflow-hidden">
+                <CarouselContent className="-ml-2 py-1">
+                  <CarouselItem className="basis-auto pl-2">
+                    <button
+                      type="button"
+                      onClick={() => setCategoryFilter("all")}
+                      className={`flex h-10 shrink-0 cursor-pointer items-center gap-2 rounded-xl border bg-card pr-3 pl-2 text-left text-xs font-medium transition-all ${
+                        categoryFilter === "all"
+                          ? "border-ring text-foreground ring-[3px] ring-ring/25"
+                          : "border-input text-muted-foreground hover:border-foreground/25 hover:text-foreground"
                       }`}
                     >
-                      {count}
-                    </span>
-                  </button>
-                );
-              })}
+                      <span className="flex size-6 shrink-0 items-center justify-center rounded-lg bg-muted text-foreground/80">
+                        <LayoutGrid className="size-3.5" />
+                      </span>
+                      <span className="whitespace-nowrap">All</span>
+                      <span className="font-mono text-[10px] text-muted-foreground">
+                        {catalog.items.length}
+                      </span>
+                    </button>
+                  </CarouselItem>
+                  {catalog.categories.map((c) => {
+                    const active = categoryFilter === String(c.id);
+                    const count = categoryCounts.get(c.id) ?? 0;
+                    if (count === 0) return null;
+                    return (
+                      <CarouselItem key={c.id} className="basis-auto pl-2">
+                        <button
+                          type="button"
+                          onClick={() => setCategoryFilter(String(c.id))}
+                          className={`flex h-10 shrink-0 cursor-pointer items-center gap-2 rounded-xl border bg-card pr-3 pl-2 text-left text-xs font-medium transition-all ${
+                            active
+                              ? "border-ring text-foreground ring-[3px] ring-ring/25"
+                              : "border-input text-muted-foreground hover:border-foreground/25 hover:text-foreground"
+                          }`}
+                        >
+                          {c.image ? (
+                            <img
+                              src={c.image}
+                              alt={c.name}
+                              className="size-6 shrink-0 rounded-lg object-cover"
+                            />
+                          ) : (
+                            <span className="flex size-6 shrink-0 items-center justify-center rounded-lg bg-muted text-[11px] font-semibold uppercase text-foreground/75">
+                              {c.name.slice(0, 1)}
+                            </span>
+                          )}
+                          <span className="max-w-[130px] truncate whitespace-nowrap">
+                            {c.name}
+                          </span>
+                          <span className="font-mono text-[10px] text-muted-foreground">
+                            {count}
+                          </span>
+                        </button>
+                      </CarouselItem>
+                    );
+                  })}
+                </CarouselContent>
               </div>
-
-              <button
-                type="button"
-                aria-label="Scroll categories right"
-                onClick={() =>
-                  categoryScrollRef.current?.scrollBy({
-                    left: 220,
-                    behavior: "smooth",
-                  })
-                }
-                className="hidden size-7 shrink-0 items-center justify-center rounded-full border bg-card text-muted-foreground transition-colors hover:text-foreground sm:inline-flex"
-              >
-                <ChevronRight className="size-3.5" />
-              </button>
-            </div>
+              <CarouselNext className="static size-8 shrink-0 translate-x-0 translate-y-0 rounded-lg border-input bg-card shadow-2xs" />
+            </Carousel>
           )}
         </div>
 
@@ -1313,6 +1739,129 @@ export default function PosRegisterPage() {
                   </tbody>
                 </table>
               </div>
+            ) : viewMode === "overlay" ? (
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
+                {filteredItems.map((it) => {
+                  const isOut = it.trackInventory && it.availableStock <= 0;
+                  const inCart = cart.find(
+                    (l) => l.item.variantId === it.variantId,
+                  );
+                  return (
+                    <button
+                      key={it.variantId}
+                      type="button"
+                      disabled={isOut || !canSell}
+                      onClick={() => addToCart(it)}
+                      className={`group relative flex aspect-[4/3] w-full flex-col justify-end overflow-hidden rounded-xl border bg-muted/40 text-left transition-all ${
+                        isOut
+                          ? "cursor-not-allowed opacity-55"
+                          : inCart
+                            ? "border-ring ring-[3px] ring-ring/25"
+                            : "hover:border-foreground/30 hover:shadow-sm"
+                      }`}
+                    >
+                      {it.thumbnail ? (
+                        <img
+                          src={it.thumbnail}
+                          alt={it.productName}
+                          className="absolute inset-0 size-full object-cover transition-transform duration-300 group-hover:scale-105"
+                        />
+                      ) : (
+                        <Package className="absolute top-1/2 left-1/2 size-8 -translate-x-1/2 -translate-y-1/2 text-muted-foreground/40" />
+                      )}
+                      <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-transparent" />
+                      {inCart && (
+                        <Badge className="absolute top-2 right-2 font-mono text-[10px]">
+                          ×{inCart.quantity}
+                        </Badge>
+                      )}
+                      {isOut && (
+                        <Badge
+                          variant="destructive"
+                          className="absolute top-2 left-2 text-[10px]"
+                        >
+                          Out
+                        </Badge>
+                      )}
+                      <div className="relative flex flex-col gap-0.5 p-3 text-white">
+                        <span className="line-clamp-2 text-xs font-semibold leading-snug">
+                          {it.productName}
+                        </span>
+                        <div className="flex items-center justify-between gap-2 text-[11px] text-white/85">
+                          <span className="font-mono font-semibold text-white">
+                            {formatMoney(it.sellingPrice, currency)}
+                          </span>
+                          {it.trackInventory && !isOut && (
+                            <span className="font-mono text-[10px] text-white/75">
+                              {formatQty(it.availableStock, it.allowDecimal)} left
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            ) : viewMode === "tiles" ? (
+              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5">
+                {filteredItems.map((it) => {
+                  const isOut = it.trackInventory && it.availableStock <= 0;
+                  const isLow =
+                    it.trackInventory &&
+                    it.availableStock > 0 &&
+                    it.availableStock <= it.reorderPoint;
+                  const inCart = cart.find(
+                    (l) => l.item.variantId === it.variantId,
+                  );
+                  return (
+                    <button
+                      key={it.variantId}
+                      type="button"
+                      disabled={isOut || !canSell}
+                      onClick={() => addToCart(it)}
+                      className={`group relative flex min-h-[84px] flex-col justify-between gap-2 rounded-xl border bg-card p-3 text-left transition-all ${
+                        isOut
+                          ? "cursor-not-allowed opacity-55"
+                          : inCart
+                            ? "border-ring ring-[3px] ring-ring/25"
+                            : "hover:border-foreground/30 hover:shadow-xs"
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-1.5">
+                        <span className="line-clamp-2 text-xs font-semibold leading-snug text-foreground">
+                          {it.productName}
+                        </span>
+                        {inCart && (
+                          <Badge className="h-4 shrink-0 px-1.5 font-mono text-[10px]">
+                            ×{inCart.quantity}
+                          </Badge>
+                        )}
+                      </div>
+                      <div className="flex items-center justify-between gap-1.5">
+                        <span className="font-mono text-xs font-bold text-foreground">
+                          {formatMoney(it.sellingPrice, currency)}
+                        </span>
+                        {it.trackInventory ? (
+                          <span
+                            className={`size-2 shrink-0 rounded-full ${
+                              isOut
+                                ? "bg-destructive"
+                                : isLow
+                                  ? "bg-amber-500"
+                                  : "bg-emerald-500"
+                            }`}
+                            title={
+                              isOut
+                                ? "Out of stock"
+                                : `${formatQty(it.availableStock, it.allowDecimal)} in stock`
+                            }
+                          />
+                        ) : null}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
             ) : (
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
                 {filteredItems.map((it) => {
@@ -1469,29 +2018,40 @@ export default function PosRegisterPage() {
         onSaved={() => void reloadCatalog()}
       />
 
-      <Dialog open={heldDialogOpen} onOpenChange={setHeldDialogOpen}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
+      <Sheet open={heldDialogOpen} onOpenChange={setHeldDialogOpen}>
+        <SheetContent
+          side="right"
+          className="flex h-full w-full max-w-md flex-col gap-0 p-0"
+        >
+          <SheetHeader className="border-b px-5 py-4">
+            <SheetTitle className="flex items-center gap-2 text-base">
               <PauseCircle className="size-4 text-amber-500" />
               Held Carts ({heldCarts.length})
-            </DialogTitle>
-            <DialogDescription>
+            </SheetTitle>
+            <p className="text-xs text-muted-foreground">
               Resume a parked sale or remove carts you no longer need.
-            </DialogDescription>
-          </DialogHeader>
+            </p>
+          </SheetHeader>
 
           {heldCarts.length === 0 ? (
-            <div className="py-10 text-center text-sm text-muted-foreground">
-              No held carts right now. Press <kbd className="rounded border px-1.5 py-0.5 font-mono text-xs">F4</kbd> to hold the current cart.
+            <div className="flex flex-1 items-center justify-center p-6 text-center text-sm text-muted-foreground">
+              <div>
+                No held carts right now.
+                <br />
+                Press{" "}
+                <kbd className="rounded border px-1.5 py-0.5 font-mono text-xs">
+                  F4
+                </kbd>{" "}
+                to hold the current cart.
+              </div>
             </div>
           ) : (
-            <ScrollArea className="max-h-80 pr-1">
-              <div className="divide-y rounded-xl border bg-card">
+            <ScrollArea className="min-h-0 flex-1">
+              <div className="divide-y">
                 {heldCarts.map((h) => (
                   <div
                     key={h.id}
-                    className="flex items-center justify-between gap-3 px-3.5 py-3"
+                    className="flex items-center justify-between gap-3 px-5 py-3.5"
                   >
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2">
@@ -1544,8 +2104,8 @@ export default function PosRegisterPage() {
               </div>
             </ScrollArea>
           )}
-        </DialogContent>
-      </Dialog>
+        </SheetContent>
+      </Sheet>
     </div>
   );
 }

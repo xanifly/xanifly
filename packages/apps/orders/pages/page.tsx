@@ -354,13 +354,16 @@ export default function OrdersOverviewPage() {
         .map((o) => o.id),
     [filteredOrders],
   );
+  const activeOrderIdsKey = activeOrderIds.join(",");
 
   const orderItemsState = useSync(
     async () => {
-      if (!orgId || activeOrderIds.length === 0) return [];
+      if (!orgId || !activeOrderIdsKey) return [];
+      const ids = activeOrderIdsKey.split(",").map(Number).filter(Boolean);
+      if (ids.length === 0) return [];
       try {
         return await OrderItemModel.find({
-          where: { organization: orgId, order: { in: activeOrderIds } },
+          where: { organization: orgId, order: { in: ids } },
           select: {
             productName: true,
             quantity: true,
@@ -372,7 +375,7 @@ export default function OrdersOverviewPage() {
         return [];
       }
     },
-    [orgId, activeOrderIds],
+    [orgId, activeOrderIdsKey],
   );
 
   const topProducts = useMemo(() => {

@@ -5,7 +5,7 @@ import { useSync } from "xansync";
 import { cn } from "cn";
 import { Drawer } from "@/components/layout/DrawerHost";
 import { useUserBranchWorkspace } from "@/hooks";
-import { orgBranchHref } from "@/lib/utils";
+import { extractRelationId, orgBranchHref } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -29,7 +29,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "@/components/ui/toast";
-import { NotificationModel } from "xanos/db";
+import { BranchModel, NotificationModel, OrganizationModel } from "xanos/db";
 
 function formatRelativeTime(value: string | Date): string {
   const date = new Date(value);
@@ -202,21 +202,61 @@ export function NotificationMenu({ userId }: { userId: number }) {
     const meta = parseMeta(item?.metadata);
     const orderId = Number(meta.orderId ?? 0);
     const conversationId = Number(meta.conversationId ?? 0);
+    const itemOrgId = extractRelationId(item?.organization);
+    const itemBranchId = extractRelationId(item?.branch);
+    const isSameOrg =
+      !itemOrgId || (workspace && itemOrgId === workspace.org.id);
+
+    setOpen(false);
+
+    // Cross-org notification: resolve target org/branch URL so we switch cleanly
+    // instead of opening another org's order/chat inside the wrong workspace.
+    if (!isSameOrg && itemOrgId > 0) {
+      if (item.actionUrl) {
+        navigate(String(item.actionUrl));
+        return;
+      }
+      try {
+        const [targetOrg, targetBranch] = await Promise.all([
+          OrganizationModel.findById(itemOrgId),
+          itemBranchId > 0
+            ? BranchModel.findById(itemBranchId)
+            : BranchModel.findOne({ where: { organization: itemOrgId } }),
+        ]);
+        if (targetOrg?.oid && targetBranch?.bid) {
+          const base = orgBranchHref(targetOrg.oid, targetBranch.bid);
+          if (conversationId > 0) {
+            navigate(`${base}/chat?conv=${conversationId}`);
+            return;
+          }
+          if (orderId > 0) {
+            navigate(`${base}/orders/list`);
+            return;
+          }
+          navigate(base);
+          return;
+        }
+      } catch {
+        // fall through to safe fallback
+      }
+      toast.add({
+        title: "Could not switch to that organization.",
+        type: "error",
+      });
+      return;
+    }
 
     if (orderId > 0) {
-      setOpen(false);
       Drawer.open("orders:view", { orderId });
       return;
     }
     if (conversationId > 0 && workspace) {
-      setOpen(false);
       navigate(
         `${orgBranchHref(workspace.org.oid, workspace.branch.bid)}/chat?conv=${conversationId}`,
       );
       return;
     }
     if (item.actionUrl) {
-      setOpen(false);
       navigate(item.actionUrl);
     }
   };

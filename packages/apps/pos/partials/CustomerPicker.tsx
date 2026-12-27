@@ -1,23 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Check, ChevronDown, Loader2, Plus, Search, User, X } from "lucide-react";
+import { Check, ChevronDown, Plus, Search, User, X } from "lucide-react";
+import { Drawer } from "xanos";
 import {
   Badge,
-  Button,
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
   Input,
-  Label,
   Popover,
   PopoverContent,
   PopoverTrigger,
   ScrollArea,
-  toast,
 } from "xanos/ui";
-import { CustomerModel } from "@xanos/customers/db";
 import { formatMoney, type PosCustomerOption } from "../lib/posUtils";
 
 export function CustomerPicker({
@@ -25,8 +16,6 @@ export function CustomerPicker({
   value,
   currency,
   orgId,
-  branchId,
-  userId,
   onChange,
   onCustomerCreated,
 }: {
@@ -43,66 +32,33 @@ export function CustomerPicker({
   const [query, setQuery] = useState("");
   const [highlightIdx, setHighlightIdx] = useState(0);
   const inputRef = useRef<HTMLInputElement | null>(null);
-  const [quickAddOpen, setQuickAddOpen] = useState(false);
-  const [qaName, setQaName] = useState("");
-  const [qaPhone, setQaPhone] = useState("");
-  const [qaAddress, setQaAddress] = useState("");
-  const [qaCity, setQaCity] = useState("");
-  const [qaSaving, setQaSaving] = useState(false);
 
-  const handleQuickAdd = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const trimmedName = qaName.trim();
-    if (!trimmedName || !orgId) {
-      toast.add({ title: "Enter customer name.", type: "error" });
-      return;
-    }
-    setQaSaving(true);
-    try {
-      const created = await CustomerModel.create({
-        data: {
-          organization: orgId,
-          branch: branchId || null,
-          name: trimmedName,
-          phone: qaPhone.trim() || null,
-          address: qaAddress.trim() || null,
-          city: qaCity.trim() || null,
-          customerType: "retail",
-          status: "active",
-          createdBy: userId || null,
+  const openCreateCustomerDrawer = () => {
+    setOpen(false);
+    Drawer.open(
+      "customers:create",
+      {},
+      {
+        title: "New Customer",
+        onSuccess: (saved?: any) => {
+          const id = Number(saved?.id ?? 0);
+          if (!id) return;
+          const newCustomer: PosCustomerOption = {
+            id,
+            name: String(saved?.name ?? "Customer"),
+            phone: typeof saved?.phone === "string" ? saved.phone : null,
+            code: typeof saved?.code === "string" ? saved.code : null,
+            customerType: (saved?.customerType ?? "retail") as PosCustomerOption["customerType"],
+            dueBalance: Number(saved?.dueBalance ?? 0),
+            creditLimit: Number(saved?.creditLimit ?? 0),
+            loyaltyPoints: Number(saved?.loyaltyPoints ?? 0),
+            status: (saved?.status === "blocked" ? "blocked" : "active"),
+          };
+          onCustomerCreated?.(newCustomer);
+          onChange(String(id));
         },
-      });
-      const row = Array.isArray(created) ? created[0] : created;
-      const newCustomer: PosCustomerOption = {
-        id: Number(row?.id ?? 0),
-        name: trimmedName,
-        phone: qaPhone.trim() || null,
-        code: null,
-        customerType: "retail",
-        dueBalance: 0,
-        creditLimit: 0,
-        loyaltyPoints: 0,
-        status: "active",
-      };
-      if (newCustomer.id) {
-        onCustomerCreated?.(newCustomer);
-        onChange(String(newCustomer.id));
-      }
-      setQaName("");
-      setQaPhone("");
-      setQaAddress("");
-      setQaCity("");
-      setQuickAddOpen(false);
-      setOpen(false);
-      toast.add({ title: `Customer "${trimmedName}" added`, type: "success" });
-    } catch (err: any) {
-      toast.add({
-        title: err?.message || "Failed to add customer",
-        type: "error",
-      });
-    } finally {
-      setQaSaving(false);
-    }
+      },
+    );
   };
 
   useEffect(() => {
@@ -318,10 +274,10 @@ export function CustomerPicker({
       {orgId ? (
         <button
           type="button"
-          title="Quick add customer"
-          aria-label="Quick add customer"
-          onClick={() => setQuickAddOpen(true)}
-          className="flex size-9 shrink-0 items-center justify-center rounded-lg border bg-card text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+          title="Add customer"
+          aria-label="Add customer"
+          onClick={openCreateCustomerDrawer}
+          className="flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-lg border bg-card text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
         >
           <Plus className="size-4" />
         </button>
@@ -333,76 +289,11 @@ export function CustomerPicker({
           title="Reset to Walk-in Customer"
           aria-label="Clear selected customer"
           onClick={() => onChange("walk_in")}
-          className="flex size-9 shrink-0 items-center justify-center rounded-lg border bg-card text-muted-foreground transition-colors hover:border-destructive/40 hover:text-destructive"
+          className="flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-lg border bg-card text-muted-foreground transition-colors hover:border-destructive/40 hover:text-destructive"
         >
           <X className="size-3.5" />
         </button>
       )}
-
-      <Dialog open={quickAddOpen} onOpenChange={setQuickAddOpen}>
-        <DialogContent className="sm:max-w-md shadow-none">
-          <DialogHeader>
-            <DialogTitle>Quick Add Customer</DialogTitle>
-            <DialogDescription>
-              Create a customer and select them for this sale.
-            </DialogDescription>
-          </DialogHeader>
-          <form onSubmit={handleQuickAdd} className="space-y-3">
-            <div className="space-y-1">
-              <Label className="text-xs">Name *</Label>
-              <Input
-                value={qaName}
-                onChange={(e) => setQaName(e.target.value)}
-                placeholder="Customer name"
-                autoFocus
-                className="h-9"
-              />
-            </div>
-            <div className="space-y-1">
-              <Label className="text-xs">Phone</Label>
-              <Input
-                value={qaPhone}
-                onChange={(e) => setQaPhone(e.target.value)}
-                placeholder="017..."
-                className="h-9"
-              />
-            </div>
-            <div className="grid grid-cols-3 gap-2.5">
-              <div className="col-span-2 space-y-1">
-                <Label className="text-xs">Address</Label>
-                <Input
-                  value={qaAddress}
-                  onChange={(e) => setQaAddress(e.target.value)}
-                  placeholder="House, road, area"
-                  className="h-9"
-                />
-              </div>
-              <div className="space-y-1">
-                <Label className="text-xs">City</Label>
-                <Input
-                  value={qaCity}
-                  onChange={(e) => setQaCity(e.target.value)}
-                  placeholder="Dhaka"
-                  className="h-9"
-                />
-              </div>
-            </div>
-            <DialogFooter className="pt-2">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setQuickAddOpen(false)}
-              >
-                Cancel
-              </Button>
-              <Button type="submit" disabled={qaSaving}>
-                {qaSaving && <Loader2 className="mr-1.5 size-3.5 animate-spin" />}
-                Save & Select
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
     </div>
   );
 }

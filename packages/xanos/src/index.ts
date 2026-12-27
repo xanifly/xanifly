@@ -20,6 +20,16 @@ export {
   type NotificationType,
 } from "./notifications";
 export {
+  Print,
+  type PrintMode,
+  type PrintPaperWidth,
+  type PrintReceiptItem,
+  type PrintReceiptPayload,
+  type PrintResult,
+  type PrintSettings,
+  type PrintStatus,
+} from "./print";
+export {
   Socket,
   type SocketEmitOptions,
   type SocketEventMeta,

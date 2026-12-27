@@ -32,5 +32,15 @@ export function toPublicUploadUrl(value: unknown): string | null {
   ) {
     return trimmed;
   }
-  return `/uploads/${ANON_UPLOAD_PREFIX}${encodeURIComponent(trimmed)}`;
+
+  const key = trimmed.replace(/^\/+/, "");
+  const r2PublicUrl =
+    typeof process !== "undefined" && process.env?.R2_PUBLIC_URL
+      ? String(process.env.R2_PUBLIC_URL).trim().replace(/\/+$/, "")
+      : "";
+  if (r2PublicUrl) {
+    return `${r2PublicUrl}/${encodeURIComponent(key)}`;
+  }
+
+  return `/uploads/${ANON_UPLOAD_PREFIX}${encodeURIComponent(key)}`;
 }

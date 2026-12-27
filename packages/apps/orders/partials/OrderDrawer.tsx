@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSync } from "xansync";
+import { Drawer } from "xanos";
 import { Finance } from "@xanos/finance/ledger";
 import {
   ArrowLeft,
@@ -929,27 +930,60 @@ export function OrderDrawer({
                     </div>
                   </div>
                   <div className="grid grid-cols-2 gap-3">
-                    <Select
-                      value={selectedFinanceAccount ? String(selectedFinanceAccount.id) : ""}
-                      onValueChange={(v) => v && setSelectedFinanceAccountId(v)}
-                      disabled={financeAccounts.length === 0}
-                    >
-                      <SelectTrigger className="h-9 w-full">
-                        <SelectValue>
-                          {selectedFinanceAccount
-                            ? selectedFinanceAccount.name
-                            : "No Finance Account"}
-                        </SelectValue>
-                      </SelectTrigger>
-                      <SelectContent>
-                        {financeAccounts.map((acc) => (
-                          <SelectItem key={acc.id} value={String(acc.id)}>
-                            {acc.name}
-                            {acc.isDefault ? " (Default)" : ""}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                    <div className="flex min-w-0 items-center gap-1.5">
+                      <Select
+                        value={
+                          selectedFinanceAccount
+                            ? String(selectedFinanceAccount.id)
+                            : ""
+                        }
+                        onValueChange={(v) =>
+                          v && setSelectedFinanceAccountId(v)
+                        }
+                        disabled={financeAccounts.length === 0}
+                      >
+                        <SelectTrigger className="h-9 w-full min-w-0">
+                          <SelectValue>
+                            {selectedFinanceAccount
+                              ? selectedFinanceAccount.name
+                              : "No Finance Account"}
+                          </SelectValue>
+                        </SelectTrigger>
+                        <SelectContent>
+                          {financeAccounts.map((acc) => (
+                            <SelectItem key={acc.id} value={String(acc.id)}>
+                              {acc.name}
+                              {acc.isDefault ? " (Default)" : ""}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="icon"
+                        className="h-9 w-9 shrink-0"
+                        title="Create new account"
+                        aria-label="Create new account"
+                        onClick={() =>
+                          Drawer.open(
+                            "finance:account",
+                            { account: null },
+                            {
+                              title: "New Payment Account",
+                              onSuccess: async (saved?: any) => {
+                                await financeAccountsState.reload();
+                                if (saved?.id) {
+                                  setSelectedFinanceAccountId(String(saved.id));
+                                }
+                              },
+                            },
+                          )
+                        }
+                      >
+                        <Plus className="size-4" />
+                      </Button>
+                    </div>
                     <Input
                       type="number"
                       min="0"

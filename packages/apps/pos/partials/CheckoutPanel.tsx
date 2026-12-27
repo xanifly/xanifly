@@ -1,13 +1,16 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useSync } from "xansync";
+import { Drawer } from "xanos";
+import { useUserBranchWorkspace } from "xanos/hooks";
+import { Finance } from "@xanos/finance/ledger";
 import {
   AlertCircleIcon,
   ArrowLeft,
   Banknote,
   CreditCard,
   Loader2,
+  Plus,
   Smartphone,
-  Split,
-  Wallet,
 } from "lucide-react";
 import {
   Alert,
@@ -21,17 +24,17 @@ import {
 import type { PosPaymentEntry, PosPaymentMethod } from "../db";
 import { formatMoney, type PosCustomerOption } from "../lib/posUtils";
 
-const METHODS: ReadonlyArray<{
-  value: PosPaymentMethod;
-  label: string;
-  icon: typeof Banknote;
-}> = [
-  { value: "cash", label: "Cash", icon: Banknote },
-  { value: "card", label: "Card", icon: CreditCard },
-  { value: "mobile_banking", label: "MFS", icon: Smartphone },
-  { value: "due", label: "Due", icon: Wallet },
-  { value: "split", label: "Split", icon: Split },
-];
+function accountTypeToPosMethod(type: "cash" | "bank" | "mfs"): PosPaymentMethod {
+  if (type === "bank") return "card";
+  if (type === "mfs") return "mobile_banking";
+  return "cash";
+}
+
+function getAccountIcon(type: "cash" | "bank" | "mfs") {
+  if (type === "bank") return CreditCard;
+  if (type === "mfs") return Smartphone;
+  return Banknote;
+}
 
 export function CheckoutPanel({
   currency,
@@ -39,7 +42,6 @@ export function CheckoutPanel({
   itemCount,
   customer,
   busy,
-  initialMethod = "cash",
   onBack,
   onConfirm,
 }: {
@@ -52,6 +54,7 @@ export function CheckoutPanel({
   onBack: () => void;
   onConfirm: (payload: {
     paymentMethod: PosPaymentMethod;
+    financeAccountId?: number | null;
     payments: PosPaymentEntry[];
     paidAmount: number;
     dueAmount: number;
@@ -59,74 +62,56 @@ export function CheckoutPanel({
     note: string;
   }) => Promise<void>;
 }) {
-  const [method, setMethod] = useState<PosPaymentMethod>(initialMethod);
+  const workspace = useUserBranchWorkspace();
+  const orgId = workspace?.org.id ?? 0;
+
+  const financeAccountsState = useSync(
+    () => (orgId ? Finance.listActiveAccounts(orgId) : Promise.resolve([])),
+    [orgId],
+  );
+  const financeAccounts = financeAccountsState.data ?? [];
+  const [selectedFinanceAccountId, setSelectedFinanceAccountId] = useState("");
+
+  const selectedFinanceAccount = useMemo(
+    () =>
+      financeAccounts.find((a) => String(a.id) === selectedFinanceAccountId) ??
+      financeAccounts.find((a) => a.isDefault) ??
+      financeAccounts[0] ??
+      null,
+    [financeAccounts, selectedFinanceAccountId],
+  );
+
+  useEffect(() => {
+    if (!selectedFinanceAccountId && selectedFinanceAccount) {
+      setSelectedFinanceAccountId(String(selectedFinanceAccount.id));
+    }
+  }, [selectedFinanceAccountId, selectedFinanceAccount]);
+
   const [tenderText, setTenderText] = useState(String(grandTotal));
-  const [splitCash, setSplitCash] = useState(String(grandTotal));
-  const [splitCard, setSplitCard] = useState("");
-  const [splitMobile, setSplitMobile] = useState("");
   const [reference, setReference] = useState("");
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    setMethod(initialMethod);
-    setError(null);
-  }, [initialMethod]);
-
-  useEffect(() => {
     setTenderText(String(grandTotal));
-    setSplitCash(String(grandTotal));
+    setError(null);
   }, [grandTotal]);
 
   const parsedTender = Number(tenderText || "0");
-  const cashSum = Number(splitCash || "0");
-  const cardSum = Number(splitCard || "0");
-  const mobileSum = Number(splitMobile || "0");
+  const paidAmount = Number(
+    (Number.isFinite(parsedTender) ? Math.max(0, parsedTender) : 0).toFixed(2),
+  );
+  const changeAmount =
+    paidAmount > grandTotal ? Number((paidAmount - grandTotal).toFixed(2)) : 0;
+  const dueAmount =
+    paidAmount < grandTotal ? Number((grandTotal - paidAmount).toFixed(2)) : 0;
 
-  let paidAmount = 0;
-  let dueAmount = 0;
-  let changeAmount = 0;
-
-  if (method === "due") {
-    paidAmount = 0;
-    dueAmount = grandTotal;
-  } else if (method === "split") {
-    paidAmount = Number(
-      (
-        (Number.isFinite(cashSum) ? Math.max(0, cashSum) : 0) +
-        (Number.isFinite(cardSum) ? Math.max(0, cardSum) : 0) +
-        (Number.isFinite(mobileSum) ? Math.max(0, mobileSum) : 0)
-      ).toFixed(2),
-    );
-    if (paidAmount >= grandTotal) {
-      changeAmount = Number((paidAmount - grandTotal).toFixed(2));
-      dueAmount = 0;
-    } else {
-      dueAmount = Number((grandTotal - paidAmount).toFixed(2));
-    }
-  } else {
-    const safeTender = Number.isFinite(parsedTender)
-      ? Math.max(0, parsedTender)
-      : 0;
-    paidAmount = Number(safeTender.toFixed(2));
-    if (paidAmount >= grandTotal) {
-      changeAmount = Number((paidAmount - grandTotal).toFixed(2));
-      dueAmount = 0;
-    } else {
-      dueAmount = Number((grandTotal - paidAmount).toFixed(2));
-    }
-  }
-
-  const quickCashAmounts = Array.from(
-    new Set([
-      Math.ceil(grandTotal),
-      Math.ceil(grandTotal / 100) * 100,
-      Math.ceil(grandTotal / 500) * 500,
-      Math.ceil(grandTotal / 1000) * 1000,
-    ]),
-  )
-    .filter((amt) => amt >= grandTotal && amt > 0)
-    .slice(0, 4);
+  const effectiveMethod: PosPaymentMethod =
+    paidAmount <= 0 && grandTotal > 0
+      ? "due"
+      : selectedFinanceAccount
+        ? accountTypeToPosMethod(selectedFinanceAccount.type)
+        : "cash";
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -139,33 +124,29 @@ export function CheckoutPanel({
       return;
     }
 
-    const payments: PosPaymentEntry[] = [];
-    if (method === "split") {
-      if (cashSum > 0) {
-        payments.push({ method: "cash", amount: Number(cashSum.toFixed(2)) });
-      }
-      if (cardSum > 0) {
-        payments.push({ method: "card", amount: Number(cardSum.toFixed(2)) });
-      }
-      if (mobileSum > 0) {
-        payments.push({
-          method: "mobile_banking",
-          amount: Number(mobileSum.toFixed(2)),
-          reference: reference.trim() || undefined,
-        });
-      }
-    } else if (method !== "due" && paidAmount > 0) {
-      payments.push({
-        method,
-        amount: paidAmount,
-        reference: reference.trim() || undefined,
-      });
-    }
+    const entryMethod: "cash" | "card" | "mobile_banking" =
+      effectiveMethod === "card" || effectiveMethod === "mobile_banking"
+        ? effectiveMethod
+        : "cash";
+    const payments: PosPaymentEntry[] =
+      effectiveMethod !== "due" && paidAmount > 0
+        ? [
+            {
+              method: entryMethod,
+              amount: paidAmount,
+              reference: reference.trim() || undefined,
+            },
+          ]
+        : [];
 
     setError(null);
     try {
       await onConfirm({
-        paymentMethod: method,
+        paymentMethod: effectiveMethod,
+        financeAccountId:
+          effectiveMethod === "due"
+            ? null
+            : (selectedFinanceAccount?.id ?? null),
         payments,
         paidAmount,
         dueAmount,
@@ -181,7 +162,7 @@ export function CheckoutPanel({
 
   return (
     <form onSubmit={handleSubmit} className="flex h-full min-h-0 flex-col">
-      {/* Header */}
+      {/* Top Bar */}
       <div className="flex shrink-0 items-center justify-between gap-2 border-b px-4 py-3">
         <Button
           type="button"
@@ -199,15 +180,15 @@ export function CheckoutPanel({
         </span>
       </div>
 
-      {/* Scrollable payment body */}
+      {/* Scrollable Body */}
       <ScrollArea className="min-h-0 flex-1">
-        <div className="flex flex-col gap-4 p-4">
-          {/* Amount Due Highlight */}
-          <div className="flex flex-col gap-0.5 rounded-lg bg-muted/45 px-3.5 py-3">
-            <span className="text-[11px] text-muted-foreground">
+        <div className="flex flex-col gap-5 p-4">
+          {/* Payable Summary */}
+          <div className="flex flex-col gap-0.5 rounded-xl bg-muted/50 px-4 py-3.5">
+            <span className="text-[11px] font-medium text-muted-foreground">
               {customer ? customer.name : "Walk-in Customer"} · Payable
             </span>
-            <span className="font-mono text-2xl font-semibold tracking-tight">
+            <span className="font-mono text-2xl font-bold tracking-tight tabular-nums">
               {formatMoney(grandTotal, currency)}
             </span>
           </div>
@@ -219,184 +200,193 @@ export function CheckoutPanel({
             </Alert>
           )}
 
-          {/* Method selector pills */}
-          <div className="grid grid-cols-5 gap-1.5">
-            {METHODS.map(({ value, label, icon: Icon }) => {
-              const active = method === value;
-              return (
-                <Button
-                  key={value}
-                  type="button"
-                  size="sm"
-                  variant={active ? "default" : "outline"}
-                  className="flex h-12 flex-col gap-1 px-1 text-[11px]"
-                  onClick={() => setMethod(value)}
-                >
-                  <Icon className="size-3.5" />
-                  <span>{label}</span>
-                </Button>
-              );
-            })}
+          {/* Deposit Account (Finance) */}
+          <div className="flex flex-col gap-2">
+            <div className="flex items-center justify-between">
+              <Label className="text-xs font-medium text-muted-foreground">
+                Deposit to
+              </Label>
+              <button
+                type="button"
+                onClick={() =>
+                  Drawer.open(
+                    "finance:account",
+                    { account: null },
+                    {
+                      title: "New Payment Account",
+                      onSuccess: async (saved?: any) => {
+                        await financeAccountsState.reload();
+                        if (saved?.id) {
+                          setSelectedFinanceAccountId(String(saved.id));
+                        }
+                      },
+                    },
+                  )
+                }
+                className="inline-flex cursor-pointer items-center gap-0.5 text-[11px] font-medium text-muted-foreground transition-colors hover:text-foreground"
+              >
+                <Plus className="size-3" />
+                Add account
+              </button>
+            </div>
+            <div className="grid grid-cols-3 gap-2">
+              {financeAccounts.map((acc) => {
+                const active =
+                  paidAmount > 0 && selectedFinanceAccount?.id === acc.id;
+                const Icon = getAccountIcon(acc.type);
+                return (
+                  <button
+                    key={acc.id}
+                    type="button"
+                    onClick={() => {
+                      setSelectedFinanceAccountId(String(acc.id));
+                      if (paidAmount === 0 && grandTotal > 0) {
+                        setTenderText(String(grandTotal));
+                      }
+                    }}
+                    className={`flex h-16 cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl border bg-card px-2 text-center transition-all ${
+                      active
+                        ? "border-ring text-foreground ring-[3px] ring-ring/25"
+                        : "border-input text-muted-foreground hover:border-foreground/25 hover:text-foreground"
+                    }`}
+                  >
+                    {acc.logo ? (
+                      <img
+                        src={acc.logo}
+                        alt={acc.name}
+                        className="size-6 shrink-0 object-contain"
+                      />
+                    ) : (
+                      <Icon className="size-5 shrink-0" />
+                    )}
+                    <span className="max-w-full truncate text-[11px] font-medium leading-none">
+                      {acc.name}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
-          {method === "split" ? (
-            <div className="flex flex-col gap-2.5">
-              <div className="flex flex-col gap-1">
-                <Label className="text-xs text-muted-foreground">
-                  Cash ({currency})
-                </Label>
-                <Input
+          {/* Received Amount: Left Label + Right Input, Full Paid & Due below */}
+          <div className="flex flex-col gap-2">
+            <div className="flex items-center justify-between gap-3">
+              <Label className="shrink-0 text-xs font-medium text-muted-foreground">
+                Received
+              </Label>
+              <div className="flex h-10 w-44 items-center overflow-hidden rounded-lg border border-input bg-card transition-shadow focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/20">
+                <span className="shrink-0 pl-3 font-mono text-[11px] font-medium text-muted-foreground">
+                  {currency}
+                </span>
+                <input
                   type="number"
-                  step="0.01"
                   min="0"
-                  placeholder="0"
-                  value={splitCash}
-                  onChange={(e) => setSplitCash(e.target.value)}
-                />
-              </div>
-              <div className="flex flex-col gap-1">
-                <Label className="text-xs text-muted-foreground">
-                  Card ({currency})
-                </Label>
-                <Input
-                  type="number"
                   step="0.01"
-                  min="0"
-                  placeholder="0"
-                  value={splitCard}
-                  onChange={(e) => setSplitCard(e.target.value)}
-                />
-              </div>
-              <div className="flex flex-col gap-1">
-                <Label className="text-xs text-muted-foreground">
-                  Mobile Banking ({currency})
-                </Label>
-                <Input
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  placeholder="0"
-                  value={splitMobile}
-                  onChange={(e) => setSplitMobile(e.target.value)}
-                />
-              </div>
-              <div className="flex flex-col gap-1">
-                <Label className="text-xs text-muted-foreground">
-                  TrxID / Reference (Optional)
-                </Label>
-                <Input
-                  placeholder="Optional"
-                  value={reference}
-                  onChange={(e) => setReference(e.target.value)}
-                />
-              </div>
-            </div>
-          ) : method === "due" ? (
-            <div className="rounded-lg bg-muted/45 px-3.5 py-2.5 text-xs text-muted-foreground">
-              The full balance of{" "}
-              <strong className="font-mono text-foreground">
-                {formatMoney(grandTotal, currency)}
-              </strong>{" "}
-              will be added to{" "}
-              <strong className="text-foreground">
-                {customer?.name ?? "the selected customer"}
-              </strong>
-              &apos;s due ledger.
-            </div>
-          ) : (
-            <div className="flex flex-col gap-2.5">
-              <div className="flex flex-col gap-1.5">
-                <Label className="text-xs">Amount Received ({currency})</Label>
-                <Input
-                  type="number"
-                  step="0.01"
-                  min="0"
                   value={tenderText}
                   onChange={(e) => setTenderText(e.target.value)}
-                  className="font-mono text-base font-medium"
-                  autoFocus
+                  placeholder="0.00"
+                  className="h-full min-w-0 flex-1 bg-transparent px-2.5 text-right font-mono text-sm font-semibold text-foreground outline-none placeholder:text-muted-foreground/60 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                 />
               </div>
-
-              {method === "cash" && quickCashAmounts.length > 0 && (
-                <div className="flex flex-wrap gap-1.5">
-                  {quickCashAmounts.map((amt) => (
-                    <Button
-                      key={amt}
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      className="h-7 font-mono text-xs"
-                      onClick={() => setTenderText(String(amt))}
-                    >
-                      {formatMoney(amt, currency)}
-                    </Button>
-                  ))}
-                </div>
-              )}
-
-              {method !== "cash" && (
-                <div className="flex flex-col gap-1.5">
-                  <Label className="text-xs text-muted-foreground">
-                    Transaction / TrxID (Optional)
-                  </Label>
-                  <Input
-                    placeholder="Optional"
-                    value={reference}
-                    onChange={(e) => setReference(e.target.value)}
-                  />
-                </div>
-              )}
             </div>
-          )}
 
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="pos-inline-note" className="text-xs text-muted-foreground">
-              Receipt Note (Optional)
-            </Label>
-            <Textarea
-              id="pos-inline-note"
-              rows={2}
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-              placeholder="Warranty note or customer request..."
-            />
+            {customer && (
+              <div className="flex items-center justify-end gap-1.5">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={
+                    grandTotal > 0 && paidAmount >= grandTotal
+                      ? "secondary"
+                      : "outline"
+                  }
+                  className="h-8 px-3 text-xs"
+                  onClick={() => setTenderText(String(grandTotal))}
+                >
+                  Full Paid
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={
+                    grandTotal > 0 && paidAmount === 0
+                      ? "secondary"
+                      : "outline"
+                  }
+                  className={`h-8 px-3 text-xs ${
+                    grandTotal > 0 && paidAmount === 0
+                      ? "text-rose-600 dark:text-rose-400"
+                      : ""
+                  }`}
+                  onClick={() => setTenderText("0")}
+                >
+                  Due
+                </Button>
+              </div>
+            )}
+
+            {(changeAmount > 0 || dueAmount > 0) && (
+              <div className="flex items-center justify-between rounded-lg bg-muted/40 px-3.5 py-2.5 text-xs">
+                <span className="text-muted-foreground">
+                  {changeAmount > 0 ? "Change Return" : "Due Balance"}
+                </span>
+                <span
+                  className={`font-mono text-sm font-semibold tabular-nums ${
+                    changeAmount > 0
+                      ? "text-emerald-600 dark:text-emerald-400"
+                      : "text-rose-600 dark:text-rose-400"
+                  }`}
+                >
+                  {formatMoney(
+                    changeAmount > 0 ? changeAmount : dueAmount,
+                    currency,
+                  )}
+                </span>
+              </div>
+            )}
+          </div>
+
+          {/* Optional Reference & Note */}
+          <div className="flex flex-col gap-3 border-t pt-4">
+            {paidAmount > 0 && selectedFinanceAccount?.type !== "cash" && (
+              <div className="flex flex-col gap-1.5">
+                <Label className="text-xs text-muted-foreground">
+                  Reference / TrxID (optional)
+                </Label>
+                <Input
+                  value={reference}
+                  onChange={(e) => setReference(e.target.value)}
+                  placeholder="e.g. bKash TrxID or card last 4 digits"
+                />
+              </div>
+            )}
+            <div className="flex flex-col gap-1.5">
+              <Label className="text-xs text-muted-foreground">
+                Note (optional)
+              </Label>
+              <Textarea
+                rows={2}
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+                placeholder="Any delivery or payment note..."
+                className="resize-none"
+              />
+            </div>
           </div>
         </div>
       </ScrollArea>
 
-      {/* Pinned Footer Summary + Confirm */}
-      <div className="flex shrink-0 flex-col gap-2.5 border-t bg-card px-4 py-3.5">
-        <div className="flex items-center justify-between text-xs">
-          <span className="text-muted-foreground">
-            Paid:{" "}
-            <strong className="font-mono text-foreground">
-              {formatMoney(paidAmount, currency)}
-            </strong>
-          </span>
-          {changeAmount > 0 && (
-            <span className="text-emerald-600 dark:text-emerald-400">
-              Change:{" "}
-              <strong className="font-mono">
-                {formatMoney(changeAmount, currency)}
-              </strong>
-            </span>
+      {/* Footer Submit */}
+      <div className="shrink-0 border-t p-4">
+        <Button type="submit" disabled={busy} className="h-10 w-full">
+          {busy ? (
+            <>
+              <Loader2 className="mr-2 size-4 animate-spin" />
+              Completing...
+            </>
+          ) : (
+            `Complete Sale · ${formatMoney(grandTotal, currency)}`
           )}
-          {dueAmount > 0 && (
-            <span className="text-destructive">
-              Due:{" "}
-              <strong className="font-mono">
-                {formatMoney(dueAmount, currency)}
-              </strong>
-            </span>
-          )}
-        </div>
-
-        <Button type="submit" className="w-full" disabled={busy}>
-          {busy && (
-            <Loader2 data-icon="inline-start" className="animate-spin" />
-          )}
-          Complete Sale
         </Button>
       </div>
     </form>

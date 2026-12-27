@@ -1,6 +1,7 @@
 import { extractRelationId } from "xanos";
 import { UserModel } from "xanos/db";
 import { CustomerLedgerModel, CustomerModel } from "@xanos/customers/db";
+import { Finance } from "@xanos/finance/ledger";
 import {
   InventoryMovementModel,
   InventoryStockModel,
@@ -191,6 +192,40 @@ export async function fetchPosCatalog(
     });
   }
 
+  // Compute total sold qty per variant so most-selling items float to the top
+  const soldByVariant = new Map<number, number>();
+  try {
+    const soldRows = await OrderItemModel.find({
+      where: { organization: orgId },
+      select: { variant: true, quantity: true },
+      limit: { take: 5000, skip: 0 },
+    });
+    for (const r of soldRows ?? []) {
+      const vId = extractRelationId((r as any).variant);
+      if (vId > 0) {
+        soldByVariant.set(
+          vId,
+          (soldByVariant.get(vId) ?? 0) + Number((r as any).quantity ?? 0),
+        );
+      }
+    }
+  } catch {
+    // Non-blocking: fall back to natural order if order items query fails
+  }
+
+  // Sort: in-stock/service FIRST -> highest sold qty DESC -> product name ASC -> out-of-stock LAST
+  items.sort((a, b) => {
+    const aOut = a.trackInventory && a.availableStock <= 0 ? 1 : 0;
+    const bOut = b.trackInventory && b.availableStock <= 0 ? 1 : 0;
+    if (aOut !== bOut) return aOut - bOut;
+
+    const aSold = soldByVariant.get(a.variantId) ?? 0;
+    const bSold = soldByVariant.get(b.variantId) ?? 0;
+    if (aSold !== bSold) return bSold - aSold;
+
+    return a.productName.localeCompare(b.productName);
+  });
+
   const customers: PosCustomerOption[] = customersRaw.map((c) => ({
     id: Number(c.id),
     name: String(c.name ?? ""),
@@ -209,13 +244,36 @@ export async function fetchPosCatalog(
         : "active",
   }));
 
-  return {
-    items,
-    categories: catsRaw.map((c) => ({
+  // Sort categories: most-selling (most used) FIRST -> most products -> name ASC
+  const soldByCategory = new Map<number, number>();
+  const countByCategory = new Map<number, number>();
+  for (const it of items) {
+    if (!it.categoryId) continue;
+    countByCategory.set(it.categoryId, (countByCategory.get(it.categoryId) ?? 0) + 1);
+    soldByCategory.set(
+      it.categoryId,
+      (soldByCategory.get(it.categoryId) ?? 0) + (soldByVariant.get(it.variantId) ?? 0),
+    );
+  }
+  const sortedCategories = catsRaw
+    .map((c) => ({
       id: Number(c.id),
       name: String(c.name ?? ""),
       image: typeof c.image === "string" && c.image.trim() ? c.image : null,
-    })),
+    }))
+    .sort((a, b) => {
+      const aSold = soldByCategory.get(a.id) ?? 0;
+      const bSold = soldByCategory.get(b.id) ?? 0;
+      if (aSold !== bSold) return bSold - aSold;
+      const aCnt = countByCategory.get(a.id) ?? 0;
+      const bCnt = countByCategory.get(b.id) ?? 0;
+      if (aCnt !== bCnt) return bCnt - aCnt;
+      return a.name.localeCompare(b.name);
+    });
+
+  return {
+    items,
+    categories: sortedCategories,
     customers,
     activeShift: openShiftsRaw[0] ? mapShiftRow(openShiftsRaw[0]) : null,
     users: usersRaw.map((u) => ({
@@ -316,6 +374,7 @@ export async function completePosSale({
   dueAmount,
   changeAmount,
   paymentMethod,
+  financeAccountId,
   payments,
   note,
 }: {
@@ -335,6 +394,7 @@ export async function completePosSale({
   dueAmount: number;
   changeAmount: number;
   paymentMethod: PosPaymentMethod;
+  financeAccountId?: number | null;
   payments: readonly PosPaymentEntry[];
   note?: string;
 }): Promise<{ sale: PosSaleRow; items: PosSaleItemRow[] }> {
@@ -512,6 +572,21 @@ export async function completePosSale({
   }
 
   // Update active shift register totals
+  if (netPaid > 0) {
+    void Finance.syncPaid({
+      orgId,
+      branchId,
+      sourceApp: "orders",
+      sourceId: orderId,
+      sourceRef: receiptNumber,
+      targetAmount: netPaid,
+      accountId: financeAccountId ?? null,
+      paymentMethod,
+      note: `POS sale (${receiptNumber})`,
+      userId,
+    }).catch(() => {});
+  }
+
   if (shiftId) {
     const shiftRaw = await PosShiftModel.findById(shiftId);
     if (shiftRaw && shiftRaw.status === "open") {
@@ -742,5 +817,107 @@ export async function refundPosSale({
       paymentStatus: "refunded",
       stockDeducted: false,
     },
+  });
+
+  // Reverse any payment recorded in Finance for this POS sale
+  void Finance.syncPaid({
+    orgId,
+    branchId: sale.branchId,
+    sourceApp: "orders",
+    sourceId: sale.id,
+    sourceRef: sale.receiptNumber,
+    targetAmount: 0,
+    note: `Reversal: POS refund ${sale.receiptNumber}`,
+    userId,
+  }).catch(() => {});
+}
+
+export async function collectPosSaleDue({
+  orgId,
+  branchId,
+  userId,
+  sale,
+  amount,
+  financeAccountId,
+  paymentMethod = "cash",
+  note,
+}: {
+  orgId: number;
+  branchId: number;
+  userId: number;
+  sale: PosSaleRow;
+  amount: number;
+  financeAccountId?: number | null;
+  paymentMethod?: "cash" | "card" | "bank" | "mobile_banking";
+  note?: string;
+}): Promise<void> {
+  const safeAmount = Math.max(
+    0,
+    Math.min(sale.dueAmount, Number(Number(amount).toFixed(2))),
+  );
+  if (safeAmount <= 0) {
+    throw new Error("Enter a valid payment amount.");
+  }
+
+  const nextPaid = Number((sale.paidAmount + safeAmount).toFixed(2));
+  const nextDue = Math.max(0, Number((sale.grandTotal - nextPaid).toFixed(2)));
+  const nextPaymentStatus =
+    nextDue <= 0.01 ? "paid" : nextPaid > 0.01 ? "partial" : "unpaid";
+
+  await OrderModel.update({
+    where: { id: sale.id },
+    data: {
+      paidAmount: nextPaid,
+      dueAmount: nextDue,
+      paymentStatus: nextPaymentStatus,
+      ...(sale.paymentMethod === "due" ? { paymentMethod } : {}),
+    },
+  });
+
+  if (sale.customerId) {
+    const cust = await CustomerModel.findById(sale.customerId);
+    if (cust) {
+      const prevDue = Number(cust.dueBalance ?? 0);
+      const nextCustDue = Math.max(
+        0,
+        Number((prevDue - safeAmount).toFixed(2)),
+      );
+      await CustomerModel.update({
+        where: { id: sale.customerId },
+        data: { dueBalance: nextCustDue },
+      });
+      await CustomerLedgerModel.create({
+        data: {
+          organization: orgId,
+          branch: branchId,
+          customer: sale.customerId,
+          type: "payment_received",
+          amount: safeAmount,
+          dueBefore: prevDue,
+          dueAfter: nextCustDue,
+          pointsBefore: Number(cust.loyaltyPoints ?? 0),
+          pointsAfter: Number(cust.loyaltyPoints ?? 0),
+          paymentMethod,
+          referenceType: "order",
+          referenceId: sale.id,
+          referenceCode: sale.receiptNumber,
+          note: note?.trim() || `Due collected for ${sale.receiptNumber}`,
+          createdBy: userId || null,
+        },
+      });
+    }
+  }
+
+  await Finance.syncPaid({
+    orgId,
+    branchId,
+    sourceApp: "orders",
+    sourceId: sale.id,
+    sourceRef: sale.receiptNumber,
+    targetAmount: nextPaid,
+    accountId: financeAccountId ?? null,
+    paymentMethod,
+    note: note?.trim() || `Due payment (${sale.receiptNumber})`,
+    userId,
   });
 }

@@ -127,37 +127,6 @@ const EXTRA_APP_CATALOG: Array<Omit<CatalogAppItem, "live">> = [
     ],
   },
   {
-    id: "hrm",
-    name: "HRM & Payroll",
-    description: "Staff attendance, shifts, leave, and payroll.",
-    icon: UserCheck,
-    color: "#d946ef",
-    category: "hr",
-    businessTypes: [
-      "retail_ecommerce",
-      "food_beverage",
-      "health_beauty",
-      "manufacturing_production",
-      "professional_services",
-      "education_training",
-      "travel_hospitality",
-      "construction_real_estate",
-      "transportation_logistics",
-    ],
-    onUninstall: {
-      message:
-        "Uninstalling HRM & Payroll will permanently remove staff attendance logs, leave balances, and payroll runs.",
-      callback() {},
-    },
-    permissions: [
-      {
-        key: "hrm:view",
-        label: "View HRM",
-        description: "Browse staff profiles, attendance, and payroll runs.",
-      },
-    ],
-  },
-  {
     id: "bookings",
     name: "Bookings",
     description: "Appointments, reservations, and calendar scheduling.",

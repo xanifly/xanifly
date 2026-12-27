@@ -41,6 +41,9 @@ import {
   SelectTrigger,
   SelectValue,
   Skeleton,
+  Tabs,
+  TabsList,
+  TabsTrigger,
   XAxis,
   YAxis,
   type ChartConfig,
@@ -155,6 +158,7 @@ export default function FinanceOverviewPage() {
   const [dateRange, setDateRange] = useState<DateRangeValue>(() =>
     makeDateRangePreset("month"),
   );
+  const [breakdownTab, setBreakdownTab] = useState<"sources" | "expenses">("sources");
 
   const effectiveBranchId =
     !isOwner
@@ -221,17 +225,48 @@ export default function FinanceOverviewPage() {
   }, [meta.accounts]);
 
   const chartData = useMemo(() => {
-    const map = new Map<string, { date: string; income: number; expense: number }>();
+    const totalsByDay = new Map<string, { income: number; expense: number }>();
     for (const t of txs) {
       if (t.type === "transfer") continue;
-      const day = t.occurredAt.slice(0, 10);
-      const cur = map.get(day) ?? { date: day, income: 0, expense: 0 };
+      const parsed = new Date(t.occurredAt);
+      const dayKey = !Number.isNaN(parsed.getTime())
+        ? `${parsed.getFullYear()}-${String(parsed.getMonth() + 1).padStart(2, "0")}-${String(parsed.getDate()).padStart(2, "0")}`
+        : t.occurredAt.slice(0, 10);
+      const cur = totalsByDay.get(dayKey) ?? { income: 0, expense: 0 };
       if (t.type === "income") cur.income += t.amount;
       else if (t.type === "expense") cur.expense += t.amount;
-      map.set(day, cur);
+      totalsByDay.set(dayKey, cur);
     }
-    return Array.from(map.values()).sort((a, b) => a.date.localeCompare(b.date));
-  }, [txs]);
+
+    // Build continuous daily series (at least 7 days so single-day ranges render cleanly)
+    const end = dateRange.to ? new Date(`${dateRange.to}T00:00:00`) : new Date();
+    const startRaw = dateRange.from ? new Date(`${dateRange.from}T00:00:00`) : new Date(end);
+    const minStart = new Date(end);
+    minStart.setDate(minStart.getDate() - 6);
+    const start = startRaw > minStart ? minStart : startRaw;
+
+    const points: { date: string; label: string; income: number; expense: number }[] = [];
+    const cursor = new Date(start);
+    let guard = 0;
+    while (cursor <= end && guard < 120) {
+      guard += 1;
+      const key = `${cursor.getFullYear()}-${String(cursor.getMonth() + 1).padStart(2, "0")}-${String(cursor.getDate()).padStart(2, "0")}`;
+      const label = cursor.toLocaleDateString("en-US", {
+        month: "short",
+        day: "numeric",
+      });
+      const entry = totalsByDay.get(key) ?? { income: 0, expense: 0 };
+      points.push({
+        date: key,
+        label,
+        income: Number(entry.income.toFixed(2)),
+        expense: Number(entry.expense.toFixed(2)),
+      });
+      cursor.setDate(cursor.getDate() + 1);
+    }
+
+    return points;
+  }, [txs, dateRange.from, dateRange.to]);
 
   // Combined live balance sparkline across active accounts (last 14 days)
   const balanceSparkline = useMemo(() => {
@@ -696,50 +731,85 @@ export default function FinanceOverviewPage() {
       {/* Chart + Accounts */}
       <div className="grid gap-4 lg:grid-cols-12">
         <Card className="lg:col-span-8">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-semibold">
-              Income vs Expenses
-            </CardTitle>
-            <CardDescription className="text-xs">
-              Daily cash entries recorded in Finance
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            {chartData.length === 0 ? (
-              <div className="flex h-56 items-center justify-center text-xs text-muted-foreground">
-                No transactions in selected date range.
+          <CardHeader className="flex flex-col gap-3 pb-2 sm:flex-row sm:items-start sm:justify-between">
+            <div>
+              <CardTitle className="text-sm font-semibold">
+                Income vs Expenses
+              </CardTitle>
+              <CardDescription className="text-xs">
+                Daily cash inflow and outflow trend
+              </CardDescription>
+            </div>
+            <div className="flex flex-wrap items-center gap-3 text-xs">
+              <div className="flex items-center gap-1.5">
+                <span className="size-2 rounded-full bg-emerald-500" />
+                <span className="text-muted-foreground">In</span>
+                <span className="font-mono font-semibold tabular-nums text-foreground">
+                  {formatMoney(totalRevenue, currency)}
+                </span>
               </div>
+              <div className="flex items-center gap-1.5">
+                <span className="size-2 rounded-full bg-rose-500" />
+                <span className="text-muted-foreground">Out</span>
+                <span className="font-mono font-semibold tabular-nums text-foreground">
+                  {formatMoney(totalExpenses, currency)}
+                </span>
+              </div>
+            </div>
+          </CardHeader>
+          <CardContent className="pt-2">
+            {txState.isLoading ? (
+              <Skeleton className="h-64 w-full rounded-lg" />
             ) : (
-              <ChartContainer config={chartConfig} className="h-56 w-full">
-                <AreaChart data={chartData}>
+              <ChartContainer config={chartConfig} className="h-64 w-full">
+                <AreaChart
+                  data={chartData}
+                  margin={{ top: 8, right: 8, left: 0, bottom: 0 }}
+                >
+                  <defs>
+                    <linearGradient id="finIncGrad" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor="#10b981" stopOpacity={0.28} />
+                      <stop offset="95%" stopColor="#10b981" stopOpacity={0.01} />
+                    </linearGradient>
+                    <linearGradient id="finExpGrad" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor="#f43f5e" stopOpacity={0.24} />
+                      <stop offset="95%" stopColor="#f43f5e" stopOpacity={0.01} />
+                    </linearGradient>
+                  </defs>
                   <CartesianGrid strokeDasharray="3 3" vertical={false} />
                   <XAxis
-                    dataKey="date"
+                    dataKey="label"
                     tickLine={false}
                     axisLine={false}
+                    minTickGap={24}
                     tick={{ fontSize: 11 }}
                   />
                   <YAxis
                     tickLine={false}
                     axisLine={false}
+                    width={52}
                     tick={{ fontSize: 11 }}
                   />
                   <ChartTooltip content={<ChartTooltipContent />} />
                   <Area
                     type="monotone"
                     dataKey="income"
+                    name="Income"
                     stroke="#10b981"
-                    fill="#10b981"
-                    fillOpacity={0.18}
+                    fill="url(#finIncGrad)"
                     strokeWidth={2}
+                    dot={chartData.length <= 14 ? { r: 2.5 } : false}
+                    activeDot={{ r: 4.5 }}
                   />
                   <Area
                     type="monotone"
                     dataKey="expense"
+                    name="Expense"
                     stroke="#f43f5e"
-                    fill="#f43f5e"
-                    fillOpacity={0.16}
+                    fill="url(#finExpGrad)"
                     strokeWidth={2}
+                    dot={chartData.length <= 14 ? { r: 2.5 } : false}
+                    activeDot={{ r: 4.5 }}
                   />
                 </AreaChart>
               </ChartContainer>
@@ -752,7 +822,7 @@ export default function FinanceOverviewPage() {
             <div>
               <CardTitle className="text-sm font-semibold">Accounts</CardTitle>
               <CardDescription className="text-xs">
-                Live cash, bank &amp; MFS balances
+                Live balance share &amp; period activity
               </CardDescription>
             </div>
             <Button
@@ -760,61 +830,83 @@ export default function FinanceOverviewPage() {
               size="xs"
               onClick={() => navigate(`${baseHref}/accounts`)}
             >
-              View
+              Manage
               <ArrowRight className="ml-1 size-3" />
             </Button>
           </CardHeader>
-          <CardContent className="space-y-2.5">
+          <CardContent className="space-y-3">
             {meta.accounts.length === 0 ? (
-              <p className="py-8 text-center text-xs text-muted-foreground">
+              <p className="py-10 text-center text-xs text-muted-foreground">
                 No accounts yet.
               </p>
             ) : (
               meta.accounts.slice(0, 5).map((acc) => {
                 const AccIcon = getAccountIcon(acc.type, acc.name);
                 const flow = accountFlowMap.get(acc.id);
+                const share =
+                  totalBalance > 0 && acc.currentBalance > 0
+                    ? Math.min(100, Math.round((acc.currentBalance / totalBalance) * 100))
+                    : 0;
                 return (
                   <div
                     key={acc.id}
-                    className="flex items-center justify-between gap-2.5 rounded-lg border px-3 py-2.5"
+                    className="flex flex-col gap-2 rounded-xl border bg-muted/20 p-3 transition-colors hover:bg-muted/35"
                   >
-                    <div className="flex min-w-0 items-center gap-2.5">
-                      <div className="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-muted/60 text-muted-foreground">
-                        {acc.logo ? (
-                          <img
-                            src={acc.logo}
-                            alt={acc.name}
-                            className="size-full object-contain"
-                          />
-                        ) : (
-                          <AccIcon className="size-4" />
-                        )}
-                      </div>
-                      <div className="min-w-0">
-                        <div className="truncate text-xs font-medium">
-                          {acc.name}
+                    <div className="flex items-center justify-between gap-2.5">
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <div className="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-card text-foreground/80">
+                          {acc.logo ? (
+                            <img
+                              src={acc.logo}
+                              alt={acc.name}
+                              className="size-full object-contain"
+                            />
+                          ) : (
+                            <AccIcon className="size-4" />
+                          )}
                         </div>
-                        <div className="truncate text-[10px] text-muted-foreground">
-                          {acc.isDefault
-                            ? "Default"
-                            : FINANCE_ACCOUNT_TYPE_META[acc.type].label}
-                          {flow && (flow.inAmt > 0 || flow.outAmt > 0) ? (
-                            <span className="ml-1.5 font-mono">
-                              <span className="text-emerald-600 dark:text-emerald-400">
-                                +{Math.round(flow.inAmt)}
-                              </span>
-                              {" / "}
-                              <span className="text-rose-500">
-                                -{Math.round(flow.outAmt)}
-                              </span>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <span className="truncate text-xs font-semibold">
+                              {acc.name}
                             </span>
-                          ) : null}
+                            {acc.isDefault && (
+                              <span className="text-[10px] font-medium text-muted-foreground">
+                                · Default
+                              </span>
+                            )}
+                          </div>
+                          <div className="truncate text-[10px] text-muted-foreground">
+                            {FINANCE_ACCOUNT_TYPE_META[acc.type].label}
+                            {flow && (flow.inAmt > 0 || flow.outAmt > 0) ? (
+                              <span className="ml-1.5 font-mono">
+                                <span className="text-emerald-600 dark:text-emerald-400">
+                                  +{Math.round(flow.inAmt)}
+                                </span>
+                                {" / "}
+                                <span className="text-rose-500">
+                                  -{Math.round(flow.outAmt)}
+                                </span>
+                              </span>
+                            ) : null}
+                          </div>
+                        </div>
+                      </div>
+                      <div className="shrink-0 text-right">
+                        <div className="font-mono text-xs font-bold tabular-nums">
+                          {formatMoney(acc.currentBalance, currency)}
+                        </div>
+                        <div className="font-mono text-[10px] text-muted-foreground">
+                          {share}%
                         </div>
                       </div>
                     </div>
-                    <span className="shrink-0 font-mono text-xs font-semibold tabular-nums">
-                      {formatMoney(acc.currentBalance, currency)}
-                    </span>
+                    <div className="h-1 w-full overflow-hidden rounded-full bg-muted">
+                      <div
+                        className="h-full rounded-full bg-emerald-500 transition-all duration-300"
+                        style={{ width: `${share}%` }}
+                      />
+                    </div>
                   </div>
                 );
               })
@@ -823,25 +915,145 @@ export default function FinanceOverviewPage() {
         </Card>
       </div>
 
-      {/* Income by Source + Expense Breakdown + Recent Transactions */}
+      {/* Recent Transactions + Unified Breakdown Card */}
       <div className="grid gap-4 lg:grid-cols-12">
-        <div className="flex flex-col gap-4 lg:col-span-5">
-          <Card>
-            <CardHeader className="pb-3">
+        <Card className="lg:col-span-7">
+          <CardHeader className="flex-row items-center justify-between space-y-0 pb-3">
+            <div>
               <CardTitle className="text-sm font-semibold">
-                Income by Source
+                Recent Transactions
               </CardTitle>
               <CardDescription className="text-xs">
-                Incoming money by app or manual entry
+                Latest money in, out &amp; transfers across all apps
               </CardDescription>
-            </CardHeader>
-            <CardContent>
-              {incomeBySource.length === 0 ? (
-                <p className="py-6 text-center text-xs text-muted-foreground">
-                  No income recorded in selected date range.
+            </div>
+            <Button
+              variant="ghost"
+              size="xs"
+              onClick={() => navigate(`${baseHref}/transactions`)}
+            >
+              View All
+              <ArrowRight className="ml-1 size-3" />
+            </Button>
+          </CardHeader>
+          <CardContent className="p-0">
+            {txs.length === 0 ? (
+              <p className="py-12 text-center text-xs text-muted-foreground">
+                No transactions recorded in this period.
+              </p>
+            ) : (
+              <div className="divide-y border-t">
+                {txs.slice(0, 7).map((tx) => {
+                  const metaInfo = FINANCE_TX_TYPE_META[tx.type];
+                  const isInc = tx.type === "income";
+                  const isExp = tx.type === "expense";
+                  return (
+                    <div
+                      key={tx.id}
+                      className="flex items-center justify-between gap-3 px-5 py-3 text-xs transition-colors hover:bg-muted/20"
+                    >
+                      <div className="flex min-w-0 flex-1 items-center gap-3">
+                        <span
+                          className={`flex size-8 shrink-0 items-center justify-center rounded-full ${
+                            isInc
+                              ? "bg-emerald-500/12 text-emerald-600 dark:text-emerald-400"
+                              : isExp
+                                ? "bg-rose-500/12 text-rose-600 dark:text-rose-400"
+                                : "bg-violet-500/12 text-violet-600 dark:text-violet-400"
+                          }`}
+                        >
+                          {isInc ? (
+                            <ArrowUpRight className="size-4" />
+                          ) : isExp ? (
+                            <ArrowDownRight className="size-4" />
+                          ) : (
+                            <ArrowLeftRight className="size-3.5" />
+                          )}
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-2">
+                            <span className="truncate text-xs font-semibold text-foreground">
+                              {tx.type === "transfer"
+                                ? `${accMap.get(tx.accountId) ?? "Account"} → ${accMap.get(tx.toAccountId ?? 0) ?? "Account"}`
+                                : (catMap.get(tx.categoryId ?? 0)?.name ??
+                                  tx.sourceRef ??
+                                  tx.note ??
+                                  metaInfo.label)}
+                            </span>
+                            {tx.sourceApp ? (
+                              <Badge
+                                variant="outline"
+                                className="h-4 px-1.5 text-[10px] font-medium capitalize"
+                              >
+                                {tx.sourceApp}
+                              </Badge>
+                            ) : null}
+                          </div>
+                          <p className="mt-0.5 truncate text-[11px] text-muted-foreground">
+                            {accMap.get(tx.accountId) ?? "Account"} ·{" "}
+                            {formatShortDate(tx.occurredAt)}
+                            {tx.note && tx.note !== tx.sourceRef
+                              ? ` · ${tx.note}`
+                              : ""}
+                          </p>
+                        </div>
+                      </div>
+                      <span
+                        className={`shrink-0 font-mono text-xs font-bold tabular-nums ${
+                          isInc
+                            ? "text-emerald-600 dark:text-emerald-400"
+                            : isExp
+                              ? "text-rose-500"
+                              : "text-foreground"
+                        }`}
+                      >
+                        {isInc ? "+" : isExp ? "-" : ""}
+                        {formatMoney(tx.amount, currency)}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card className="lg:col-span-5">
+          <CardHeader className="flex flex-col gap-3 pb-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <CardTitle className="text-sm font-semibold">
+                Flow Breakdown
+              </CardTitle>
+              <CardDescription className="text-xs">
+                {breakdownTab === "sources"
+                  ? "Where income is coming from"
+                  : "Top spending categories"}
+              </CardDescription>
+            </div>
+            <Tabs
+              value={breakdownTab}
+              onValueChange={(v) =>
+                setBreakdownTab(v === "expenses" ? "expenses" : "sources")
+              }
+            >
+              <TabsList className="h-8">
+                <TabsTrigger value="sources" className="px-2.5 text-xs">
+                  Sources
+                </TabsTrigger>
+                <TabsTrigger value="expenses" className="px-2.5 text-xs">
+                  Expenses
+                </TabsTrigger>
+              </TabsList>
+            </Tabs>
+          </CardHeader>
+          <CardContent>
+            {breakdownTab === "sources" ? (
+              incomeBySource.length === 0 ? (
+                <p className="py-12 text-center text-xs text-muted-foreground">
+                  No income recorded in this period.
                 </p>
               ) : (
-                <div className="space-y-3">
+                <div className="space-y-4">
                   {incomeBySource.map((item) => (
                     <div key={item.key} className="space-y-1.5">
                       <div className="flex items-center justify-between gap-2 text-xs">
@@ -854,11 +1066,11 @@ export default function FinanceOverviewPage() {
                             {item.label}
                           </span>
                           <span className="text-[10px] text-muted-foreground">
-                            ({item.count})
+                            {item.count} {item.count === 1 ? "entry" : "entries"}
                           </span>
                         </div>
                         <div className="flex shrink-0 items-center gap-2">
-                          <span className="text-[11px] text-muted-foreground tabular-nums">
+                          <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
                             {item.percent}%
                           </span>
                           <span className="font-mono font-semibold tabular-nums">
@@ -878,154 +1090,45 @@ export default function FinanceOverviewPage() {
                     </div>
                   ))}
                 </div>
-              )}
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader className="flex-row items-center justify-between space-y-0 pb-3">
-              <div>
-                <CardTitle className="text-sm font-semibold">
-                  Expense Breakdown
-                </CardTitle>
-                <CardDescription className="text-xs">
-                  Top spending categories in range
-                </CardDescription>
-              </div>
-              <Button
-                variant="ghost"
-                size="xs"
-                onClick={() => navigate(`${baseHref}/categories`)}
-              >
-                Categories
-                <ArrowRight className="ml-1 size-3" />
-              </Button>
-            </CardHeader>
-            <CardContent>
-              {expenseBreakdown.length === 0 ? (
-                <p className="py-6 text-center text-xs text-muted-foreground">
-                  No expenses in selected date range.
-                </p>
-              ) : (
-                <div className="space-y-3">
-                  {expenseBreakdown.map((item) => (
-                    <div key={item.id} className="space-y-1.5">
-                      <div className="flex items-center justify-between gap-2 text-xs">
-                        <div className="flex min-w-0 items-center gap-2">
-                          <span
-                            className="size-2.5 shrink-0 rounded-full"
-                            style={{ backgroundColor: item.color }}
-                          />
-                          <span className="truncate font-medium">
-                            {item.name}
-                          </span>
-                        </div>
-                        <div className="flex shrink-0 items-center gap-2">
-                          <span className="text-[11px] text-muted-foreground tabular-nums">
-                            {item.percent}%
-                          </span>
-                          <span className="font-mono font-semibold tabular-nums">
-                            {formatMoney(item.amount, currency)}
-                          </span>
-                        </div>
-                      </div>
-                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
-                        <div
-                          className="h-full rounded-full transition-all duration-300"
-                          style={{
-                            width: `${Math.max(item.percent, 3)}%`,
-                            backgroundColor: item.color,
-                          }}
-                        />
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </CardContent>
-          </Card>
-        </div>
-
-        <Card className="lg:col-span-7">
-          <CardHeader className="flex-row items-center justify-between space-y-0 pb-3">
-            <div>
-              <CardTitle className="text-sm font-semibold">
-                Recent Transactions
-              </CardTitle>
-              <CardDescription className="text-xs">
-                Latest expenses, income &amp; transfers
-              </CardDescription>
-            </div>
-            <Button
-              variant="ghost"
-              size="xs"
-              onClick={() => navigate(`${baseHref}/transactions`)}
-            >
-              All Transactions
-              <ArrowRight className="ml-1 size-3" />
-            </Button>
-          </CardHeader>
-          <CardContent className="p-0">
-            {txs.length === 0 ? (
-              <p className="py-10 text-center text-xs text-muted-foreground">
-                No transactions recorded yet.
+              )
+            ) : expenseBreakdown.length === 0 ? (
+              <p className="py-12 text-center text-xs text-muted-foreground">
+                No expenses recorded in this period.
               </p>
             ) : (
-              <div className="divide-y border-t">
-                {txs.slice(0, 8).map((tx) => {
-                  const metaInfo = FINANCE_TX_TYPE_META[tx.type];
-                  return (
-                    <div
-                      key={tx.id}
-                      className="flex items-center justify-between gap-3 px-5 py-3 text-xs"
-                    >
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2">
-                          <Badge
-                            variant={metaInfo.badgeVariant}
-                            className="text-[10px]"
-                          >
-                            {metaInfo.label}
-                          </Badge>
-                          {tx.sourceApp ? (
-                            <Badge variant="outline" className="text-[10px] capitalize">
-                              {tx.sourceApp}
-                            </Badge>
-                          ) : null}
-                          <span className="truncate font-medium">
-                            {tx.type === "transfer"
-                              ? `${accMap.get(tx.accountId) ?? "Account"} → ${accMap.get(tx.toAccountId ?? 0) ?? "Account"}`
-                              : (catMap.get(tx.categoryId ?? 0)?.name ??
-                                tx.note ??
-                                metaInfo.label)}
-                          </span>
-                        </div>
-                        <p className="mt-0.5 truncate text-[11px] text-muted-foreground">
-                          {formatShortDate(tx.occurredAt)} ·{" "}
-                          {accMap.get(tx.accountId) ?? "Account"}
-                          {tx.sourceRef ? ` · ${tx.sourceRef}` : ""}
-                          {tx.note ? ` · ${tx.note}` : ""}
-                        </p>
+              <div className="space-y-4">
+                {expenseBreakdown.map((item) => (
+                  <div key={item.id} className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <div className="flex min-w-0 items-center gap-2">
+                        <span
+                          className="size-2.5 shrink-0 rounded-full"
+                          style={{ backgroundColor: item.color }}
+                        />
+                        <span className="truncate font-medium">
+                          {item.name}
+                        </span>
                       </div>
-                      <span
-                        className={`shrink-0 font-mono text-sm font-semibold tabular-nums ${
-                          tx.type === "income"
-                            ? "text-emerald-500"
-                            : tx.type === "expense"
-                              ? "text-rose-500"
-                              : "text-foreground"
-                        }`}
-                      >
-                        {tx.type === "income"
-                          ? "+"
-                          : tx.type === "expense"
-                            ? "-"
-                            : ""}
-                        {formatMoney(tx.amount, currency)}
-                      </span>
+                      <div className="flex shrink-0 items-center gap-2">
+                        <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
+                          {item.percent}%
+                        </span>
+                        <span className="font-mono font-semibold tabular-nums">
+                          {formatMoney(item.amount, currency)}
+                        </span>
+                      </div>
                     </div>
-                  );
-                })}
+                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
+                      <div
+                        className="h-full rounded-full transition-all duration-300"
+                        style={{
+                          width: `${Math.max(item.percent, 3)}%`,
+                          backgroundColor: item.color,
+                        }}
+                      />
+                    </div>
+                  </div>
+                ))}
               </div>
             )}
           </CardContent>

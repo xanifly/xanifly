@@ -1,0 +1,19 @@
+{
+  "name": "@xanos/staff-hiring",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./config.ts",
+    "./config": "./config.ts",
+    "./db": "./db.ts",
+    "./permission": "./permission.ts",
+    "./drawers": "./drawers.tsx"
+  },
+  "dependencies": {
+    "@xanos/employees": "*"
+  },
+  "peerDependencies": {
+    "xanos": "*"
+  }
+}

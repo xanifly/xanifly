@@ -56,6 +56,20 @@ function mapCategory(raw: any): FinanceCategoryRow {
   };
 }
 
+function toIsoDateTime(value: unknown): string {
+  if (value instanceof Date && !Number.isNaN(value.getTime())) {
+    return value.toISOString();
+  }
+  if (typeof value === "string" && value.trim()) {
+    const trimmed = value.trim();
+    if (/^\d{4}-\d{2}-\d{2}/.test(trimmed)) return trimmed;
+    const parsed = new Date(trimmed);
+    if (!Number.isNaN(parsed.getTime())) return parsed.toISOString();
+    return trimmed;
+  }
+  return "";
+}
+
 function mapTransaction(raw: any): FinanceTransactionRow {
   const toAcc = extractRelationId(raw.toAccount);
   const cat = extractRelationId(raw.category);
@@ -75,9 +89,9 @@ function mapTransaction(raw: any): FinanceTransactionRow {
     amount: Number(raw.amount ?? 0),
     reference: typeof raw.reference === "string" ? raw.reference : null,
     note: typeof raw.note === "string" ? raw.note : null,
-    occurredAt: String(raw.occurredAt ?? raw.createdAt ?? ""),
+    occurredAt: toIsoDateTime(raw.occurredAt ?? raw.createdAt),
     createdBy: createdBy > 0 ? createdBy : null,
-    createdAt: String(raw.createdAt ?? ""),
+    createdAt: toIsoDateTime(raw.createdAt),
   };
 }
 
@@ -167,8 +181,8 @@ export async function fetchFinanceTransactions(params: {
   if (params.type && params.type !== "all") where.type = params.type;
   if (params.from && params.to) {
     where.occurredAt = {
-      gte: `${params.from} 00:00:00`,
-      lte: `${params.to} 23:59:59`,
+      gte: new Date(`${params.from}T00:00:00`),
+      lte: new Date(`${params.to}T23:59:59.999`),
     };
   }
 

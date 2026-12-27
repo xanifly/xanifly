@@ -1,0 +1,16 @@
+{
+  "name": "@xanos/employees",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./config.ts",
+    "./config": "./config.ts",
+    "./db": "./db.ts",
+    "./permission": "./permission.ts",
+    "./drawers": "./drawers.tsx"
+  },
+  "peerDependencies": {
+    "xanos": "*"
+  }
+}

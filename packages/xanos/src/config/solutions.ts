@@ -157,16 +157,7 @@ export const SOLUTIONS: readonly SolutionDefinition[] = [
     status: "available",
     icon: UserCheck,
     color: "#6366f1",
-    apps: [
-      "employees",
-      "attendance",
-      "staff-leaves",
-      "payroll",
-      "staff-expenses",
-      "staff-performance",
-      "staff-hiring",
-      "staff-training",
-    ],
+    apps: ["employees", "attendance"],
     keywords: ["hrm", "hr", "staff", "payroll", "attendance", "leave", "employee"],
   },
   {

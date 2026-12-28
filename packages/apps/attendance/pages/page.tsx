@@ -40,7 +40,7 @@ import {
   Textarea,
   toast,
 } from "xanos/ui";
-import { HrmEmployeeModel } from "@xanos/employees/db";
+import { EmployeeModel } from "@xanos/employees/db";
 import {
   HrmAttendanceModel,
   type AttendanceStatus,
@@ -136,7 +136,7 @@ export default function HrmAttendancePage() {
     const empWhere: Record<string, any> = { organization: orgId, status: "active" };
     if (!isOwner && workspace?.branch.id) empWhere.branch = workspace.branch.id;
     const [employees, attendance] = await Promise.all([
-      HrmEmployeeModel.find({ where: empWhere, order: { name: "asc" } }),
+      EmployeeModel.find({ where: empWhere, order: { name: "asc" } }),
       HrmAttendanceModel.find({ where: { organization: orgId, date } }),
     ]);
     const records = new Map<number, AttendanceRecord>();

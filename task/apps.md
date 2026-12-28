@@ -9,26 +9,17 @@
 - [x] `purchases`
 - [x] `suppliers`
 - [x] `finance`
-- [x] `employees` *(base app — directory, departments, designations, org chart, documents, onboarding)*
-- [x] `attendance` *(daily log & work shifts — reuses `@xanos/employees`)*
-- [x] `staff-leaves` *(leave requests & approvals — reuses `@xanos/employees`)*
-- [x] `payroll` *(payroll runs & salary structures — reuses `@xanos/employees`, `@xanos/finance`)*
-- [x] `staff-expenses` *(expense claims & reimbursements — reuses `@xanos/employees`, `@xanos/finance`)*
-- [x] `staff-performance` *(reviews & KPIs — reuses `@xanos/employees`)*
-- [x] `staff-hiring` *(jobs & applicants)*
-- [x] `staff-training` *(training programs)*
+- [ ] `employees` *(directory, departments, designations, org chart, documents, onboarding, **leaves, payroll, salary structures, expenses, performance, training & hiring** — all controlled via granular `employees:*` permissions)*
+- [ ] `attendance` *(standalone daily log & work shifts)*
 - [x] `promotions` *(2 pages, 1 schema)*
 - [ ] `orders` *(core done — courier booking + payment webhook বাকি)*
 - [ ] `shipments` *(core done — courier webhook sync বাকি)*
 - [ ] `invoices` *(core done — payment link + resend email বাকি)*
+- [ ] `warranty` *(customer claims & supplier warranty returns, 10/15/30d return dates & overdue alerts)*
+- [ ] `tasks` *(universal task engine: general, follow-ups, inquiries, checklists, today, kanban board & overdue — reusable across all apps)*
 
 ## Next Apps
-- [ ] `tasks` (customer inquiry & follow-up)
-- [ ] `returns` (return / refund / exchange)
-- [ ] `reports` (sales, profit & courier analytics)
 - [ ] `storefront` (online shop / landing page builder)
 - [ ] `reviews` (customer ratings & feedback)
 - [ ] `campaigns` (SMS / email / WhatsApp broadcast)
-- [ ] `expenses` (daily expense & petty cash tracking)
-- [ ] `automation` (auto-reply, order & webhook workflows)
-- [ ] `ai-assistant` (chatbot / sales agent settings)
+- [ ] `members` *(members & students management — reuses `@xanos/customers` with `customerType: member | student`, plus `attendance` & `finance`)*

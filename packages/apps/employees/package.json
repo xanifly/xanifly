@@ -10,6 +10,9 @@
     "./permission": "./permission.ts",
     "./drawers": "./drawers.tsx"
   },
+  "dependencies": {
+    "@xanos/finance": "*"
+  },
   "peerDependencies": {
     "xanos": "*"
   }

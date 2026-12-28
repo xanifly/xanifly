@@ -1,26 +1,65 @@
 import db from "xanos/db";
-import HrmEmployeeSchema from "./schemas/HrmEmployeeSchema";
-import HrmDepartmentSchema from "./schemas/HrmDepartmentSchema";
-import HrmDesignationSchema from "./schemas/HrmDesignationSchema";
-import HrmDocumentSchema from "./schemas/HrmDocumentSchema";
-import HrmLifecycleTaskSchema from "./schemas/HrmLifecycleTaskSchema";
+import EmployeeApplicantSchema from "./schemas/EmployeeApplicantSchema";
+import EmployeeDepartmentSchema from "./schemas/EmployeeDepartmentSchema";
+import EmployeeDesignationSchema from "./schemas/EmployeeDesignationSchema";
+import EmployeeDocumentSchema from "./schemas/EmployeeDocumentSchema";
+import EmployeeExpenseClaimSchema from "./schemas/EmployeeExpenseClaimSchema";
+import EmployeeJobSchema from "./schemas/EmployeeJobSchema";
+import EmployeeLeaveSchema from "./schemas/EmployeeLeaveSchema";
+import EmployeeLifecycleTaskSchema from "./schemas/EmployeeLifecycleTaskSchema";
+import EmployeePayrollSchema from "./schemas/EmployeePayrollSchema";
+import EmployeePerformanceSchema from "./schemas/EmployeePerformanceSchema";
+import EmployeeSalaryStructureSchema from "./schemas/EmployeeSalaryStructureSchema";
+import EmployeeSchema from "./schemas/EmployeeSchema";
+import EmployeeTrainingSchema from "./schemas/EmployeeTrainingSchema";
 
-export const HrmEmployeeModel = db.model(HrmEmployeeSchema);
-export const HrmDepartmentModel = db.model(HrmDepartmentSchema);
-export const HrmDesignationModel = db.model(HrmDesignationSchema);
-export const HrmDocumentModel = db.model(HrmDocumentSchema);
-export const HrmLifecycleTaskModel = db.model(HrmLifecycleTaskSchema);
+export const EmployeeModel = db.model(EmployeeSchema);
+export const EmployeeDepartmentModel = db.model(EmployeeDepartmentSchema);
+export const EmployeeDesignationModel = db.model(EmployeeDesignationSchema);
+export const EmployeeDocumentModel = db.model(EmployeeDocumentSchema);
+export const EmployeeLifecycleTaskModel = db.model(EmployeeLifecycleTaskSchema);
+export const EmployeeLeaveModel = db.model(EmployeeLeaveSchema);
+export const EmployeeSalaryStructureModel = db.model(EmployeeSalaryStructureSchema);
+export const EmployeePayrollModel = db.model(EmployeePayrollSchema);
+export const EmployeeExpenseClaimModel = db.model(EmployeeExpenseClaimSchema);
+export const EmployeePerformanceModel = db.model(EmployeePerformanceSchema);
+export const EmployeeTrainingModel = db.model(EmployeeTrainingSchema);
+export const EmployeeJobModel = db.model(EmployeeJobSchema);
+export const EmployeeApplicantModel = db.model(EmployeeApplicantSchema);
 
 export {
-  HrmEmployeeSchema,
-  HrmDepartmentSchema,
-  HrmDesignationSchema,
-  HrmDocumentSchema,
-  HrmLifecycleTaskSchema,
+  EmployeeApplicantSchema,
+  EmployeeDepartmentSchema,
+  EmployeeDesignationSchema,
+  EmployeeDocumentSchema,
+  EmployeeExpenseClaimSchema,
+  EmployeeJobSchema,
+  EmployeeLeaveSchema,
+  EmployeeLifecycleTaskSchema,
+  EmployeePayrollSchema,
+  EmployeePerformanceSchema,
+  EmployeeSalaryStructureSchema,
+  EmployeeSchema,
+  EmployeeTrainingSchema,
 };
 
-export type { EmployeeStatus } from "./schemas/HrmEmployeeSchema";
-export type { HrmDocumentType } from "./schemas/HrmDocumentSchema";
-export type { LifecycleType, LifecycleTaskStatus } from "./schemas/HrmLifecycleTaskSchema";
+export type {
+  EmployeeBloodGroup,
+  EmployeeGender,
+  EmployeePaymentMethod,
+  EmployeeStatus,
+  EmploymentType,
+} from "./schemas/EmployeeSchema";
+export type { EmployeeDocumentType } from "./schemas/EmployeeDocumentSchema";
+export type {
+  LifecycleTaskStatus,
+  LifecycleType,
+} from "./schemas/EmployeeLifecycleTaskSchema";
+export type { LeaveStatus, LeaveType } from "./schemas/EmployeeLeaveSchema";
+export type { PayrollStatus } from "./schemas/EmployeePayrollSchema";
+export type { ExpenseClaimStatus } from "./schemas/EmployeeExpenseClaimSchema";
+export type { TrainingStatus } from "./schemas/EmployeeTrainingSchema";
+export type { JobStatus } from "./schemas/EmployeeJobSchema";
+export type { ApplicantStage } from "./schemas/EmployeeApplicantSchema";
 
 export default db;

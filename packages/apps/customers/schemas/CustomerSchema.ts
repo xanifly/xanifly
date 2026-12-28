@@ -6,7 +6,7 @@ import {
   toPublicUploadUrl,
 } from "xanos/db";
 
-export type CustomerType = "retail" | "wholesale" | "vip";
+export type CustomerType = "retail" | "wholesale" | "vip" | "member" | "student";
 export type CustomerStatus = "active" | "blocked" | "inactive";
 
 class CustomerSchema extends Model {
@@ -22,7 +22,13 @@ class CustomerSchema extends Model {
     email: XQL.string(180).nullable().index(),
     company: XQL.string(180).nullable(),
     taxId: XQL.string(80).nullable(),
-    customerType: XQL.enum(["retail", "wholesale", "vip"] as const)
+    customerType: XQL.enum([
+      "retail",
+      "wholesale",
+      "vip",
+      "member",
+      "student",
+    ] as const)
       .default("retail")
       .index(),
     address: XQL.string(400).nullable(),

@@ -6,7 +6,6 @@ import { useUserBranchWorkspace } from "xanos/hooks";
 import {
   Badge,
   Button,
-  Card,
   Empty,
   EmptyDescription,
   EmptyHeader,
@@ -25,8 +24,8 @@ import {
   toast,
 } from "xanos/ui";
 import {
-  HrmEmployeeModel,
-  HrmLifecycleTaskModel,
+  EmployeeModel,
+  EmployeeLifecycleTaskModel,
   type LifecycleType,
 } from "../../db";
 import { employeesPermission } from "../../permission";
@@ -42,8 +41,8 @@ export default function HrmLifecyclePage() {
   const state = useSync(async () => {
     if (!orgId) return { tasks: [], empMap: new Map<number, string>() };
     const [employees, tasks] = await Promise.all([
-      HrmEmployeeModel.find({ where: { organization: orgId } }),
-      HrmLifecycleTaskModel.find({ where: { organization: orgId }, order: { id: "desc" } }),
+      EmployeeModel.find({ where: { organization: orgId } }),
+      EmployeeLifecycleTaskModel.find({ where: { organization: orgId }, order: { id: "desc" } }),
     ]);
     const empMap = new Map<number, string>();
     for (const e of employees) empMap.set(Number(e.id), String(e.name ?? ""));
@@ -55,7 +54,7 @@ export default function HrmLifecyclePage() {
 
   const toggleDone = async (task: any) => {
     const next = task.status === "completed" ? "pending" : "completed";
-    await HrmLifecycleTaskModel.update({ where: { id: Number(task.id) }, data: { status: next } });
+    await EmployeeLifecycleTaskModel.update({ where: { id: Number(task.id) }, data: { status: next } });
     toast.add({ title: `Task marked as ${next}.`, type: "success" });
     await state.reload();
   };
@@ -106,7 +105,7 @@ export default function HrmLifecyclePage() {
           </EmptyHeader>
         </Empty>
       ) : (
-        <Card className="gap-0 overflow-hidden py-0">
+        <div className="min-w-0 overflow-hidden rounded-xl border bg-card">
           <Table>
             <TableHeader>
               <TableRow>
@@ -154,7 +153,7 @@ export default function HrmLifecyclePage() {
                             void Confirm.danger({
                               title: `Delete "${t.title}"?`,
                               onConfirm: async () => {
-                                await HrmLifecycleTaskModel.delete({ where: { id: Number(t.id) } });
+                                await EmployeeLifecycleTaskModel.delete({ where: { id: Number(t.id) } });
                                 toast.add({ title: "Task deleted.", type: "success" });
                                 await state.reload();
                               },
@@ -170,7 +169,7 @@ export default function HrmLifecyclePage() {
               ))}
             </TableBody>
           </Table>
-        </Card>
+        </div>
       )}
     </div>
   );

@@ -1,0 +1,68 @@
+import type { ReactNode } from "react";
+import {
+  AlertTriangle,
+  CalendarClock,
+  Kanban,
+  ListTodo,
+} from "lucide-react";
+import { orgBranchHref } from "xanos";
+import { useUserBranchWorkspace } from "xanos/hooks";
+import { SectionSidebarLayout, type SectionSidebarGroup } from "xanos/ui";
+
+export default function TasksLayout({ children }: { children: ReactNode }) {
+  const workspace = useUserBranchWorkspace();
+  if (!workspace) return null;
+
+  const baseHref = `${orgBranchHref(workspace.org.oid, workspace.branch.bid)}/tasks`;
+
+  const navGroups: SectionSidebarGroup[] = [
+    {
+      label: "Tasks",
+      items: [
+        {
+          label: "All Tasks",
+          title: "Tasks",
+          description: "All tasks across every app",
+          href: baseHref,
+          icon: ListTodo,
+          exact: true,
+        },
+        {
+          label: "Today",
+          title: "Today's Focus",
+          description: "Due today & overdue items",
+          href: `${baseHref}/today`,
+          icon: CalendarClock,
+          exact: true,
+        },
+        {
+          label: "Board",
+          title: "Task Board",
+          description: "Kanban workflow view",
+          href: `${baseHref}/board`,
+          icon: Kanban,
+          exact: true,
+        },
+        {
+          label: "Overdue",
+          title: "Overdue Tasks",
+          description: "Items past their due date",
+          href: `${baseHref}/overdue`,
+          icon: AlertTriangle,
+          exact: true,
+        },
+      ],
+    },
+  ];
+
+  return (
+    <SectionSidebarLayout
+      navGroups={navGroups}
+      drawerTitle="Tasks"
+      drawerDescription="Follow-ups & checklists"
+      defaultTitle="Tasks"
+    >
+      {children}
+    </SectionSidebarLayout>
+  );
+}

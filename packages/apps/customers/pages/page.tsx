@@ -64,6 +64,7 @@ import {
   fetchAllOrgCustomersSummary,
   fetchCustomersMeta,
 } from "../lib/customerData";
+import type { CustomerType } from "../db";
 import {
   buildWhatsAppDueUrl,
   computeCreditStatus,
@@ -271,15 +272,18 @@ export default function CustomersOverviewPage() {
 
   const segmentBarData = useMemo(() => {
     const map = new Map<
-      "retail" | "wholesale" | "vip",
+      CustomerType,
       { label: string; totalSpent: number; dueBalance: number }
     >([
       ["retail", { label: "Retail", totalSpent: 0, dueBalance: 0 }],
       ["wholesale", { label: "Wholesale", totalSpent: 0, dueBalance: 0 }],
       ["vip", { label: "VIP", totalSpent: 0, dueBalance: 0 }],
+      ["member", { label: "Member", totalSpent: 0, dueBalance: 0 }],
+      ["student", { label: "Student", totalSpent: 0, dueBalance: 0 }],
     ]);
     for (const c of scopedCustomers) {
-      const row = map.get(c.customerType)!;
+      const row = map.get(c.customerType);
+      if (!row) continue;
       row.totalSpent = Number((row.totalSpent + c.totalSpent).toFixed(2));
       if (c.dueBalance > 0) {
         row.dueBalance = Number((row.dueBalance + c.dueBalance).toFixed(2));

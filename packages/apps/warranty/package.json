@@ -1,0 +1,22 @@
+{
+  "name": "@xanos/warranty",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./config.ts",
+    "./config": "./config.ts",
+    "./db": "./db.ts",
+    "./permission": "./permission.ts",
+    "./drawers": "./drawers.tsx"
+  },
+  "dependencies": {
+    "@xanos/customers": "*",
+    "@xanos/orders": "*",
+    "@xanos/products": "*",
+    "@xanos/suppliers": "*"
+  },
+  "peerDependencies": {
+    "xanos": "*"
+  }
+}

@@ -12,7 +12,23 @@ export type CalendarProps = {
   showTodayButton?: boolean;
 };
 
+type CalendarView = "days" | "months" | "years";
+
 const WEEKDAYS = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
+const MONTHS = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+];
 
 function isSameDay(a?: Date, b?: Date): boolean {
   if (!a || !b) return false;
@@ -36,6 +52,7 @@ function Calendar({
     return new Date(now.getFullYear(), now.getMonth(), now.getDate());
   }, []);
 
+  const [view, setView] = React.useState<CalendarView>("days");
   const [viewDate, setViewDate] = React.useState<Date>(() => {
     const base = selected ?? defaultMonth ?? today;
     return new Date(base.getFullYear(), base.getMonth(), 1);
@@ -49,6 +66,7 @@ function Calendar({
 
   const year = viewDate.getFullYear();
   const month = viewDate.getMonth();
+  const decadeStart = Math.floor(year / 12) * 12;
 
   const days = React.useMemo(() => {
     const firstDay = new Date(year, month, 1).getDay();
@@ -83,6 +101,31 @@ function Calendar({
     year: "numeric",
   });
 
+  const handlePrev = () => {
+    if (view === "days") setViewDate(new Date(year, month - 1, 1));
+    else if (view === "months") setViewDate(new Date(year - 1, month, 1));
+    else setViewDate(new Date(year - 12, month, 1));
+  };
+
+  const handleNext = () => {
+    if (view === "days") setViewDate(new Date(year, month + 1, 1));
+    else if (view === "months") setViewDate(new Date(year + 1, month, 1));
+    else setViewDate(new Date(year + 12, month, 1));
+  };
+
+  const handleHeaderClick = () => {
+    if (view === "days") setView("years");
+    else if (view === "months") setView("years");
+    else setView("days");
+  };
+
+  const headerLabel =
+    view === "days"
+      ? monthLabel
+      : view === "months"
+        ? String(year)
+        : `${decadeStart} – ${decadeStart + 11}`;
+
   return (
     <div
       data-slot="calendar"
@@ -93,61 +136,133 @@ function Calendar({
           type="button"
           variant="ghost"
           size="icon-xs"
-          aria-label="Previous month"
-          onClick={() => setViewDate(new Date(year, month - 1, 1))}
+          aria-label="Previous"
+          onClick={handlePrev}
         >
           <ChevronLeft className="size-4" />
         </Button>
-        <div className="text-xs font-semibold">{monthLabel}</div>
+
+        <button
+          type="button"
+          onClick={handleHeaderClick}
+          className="cursor-pointer rounded-md px-2 py-1 text-xs font-semibold transition-colors hover:bg-accent hover:text-accent-foreground"
+        >
+          {headerLabel}
+        </button>
+
         <Button
           type="button"
           variant="ghost"
           size="icon-xs"
-          aria-label="Next month"
-          onClick={() => setViewDate(new Date(year, month + 1, 1))}
+          aria-label="Next"
+          onClick={handleNext}
         >
           <ChevronRight className="size-4" />
         </Button>
       </div>
 
-      <div className="mb-1 grid grid-cols-7 text-center">
-        {WEEKDAYS.map((wd) => (
-          <div
-            key={wd}
-            className="py-1 text-[10px] font-medium text-muted-foreground"
-          >
-            {wd}
+      {view === "years" && (
+        <div className="grid grid-cols-3 gap-1 py-1">
+          {Array.from({ length: 12 }, (_, idx) => {
+            const y = decadeStart + idx;
+            const isActive = y === year;
+            const isCurrent = y === today.getFullYear();
+            return (
+              <button
+                key={y}
+                type="button"
+                onClick={() => {
+                  setViewDate(new Date(y, month, 1));
+                  setView("months");
+                }}
+                className={cn(
+                  "flex h-9 items-center justify-center rounded-md text-xs tabular-nums transition-colors",
+                  "hover:bg-accent hover:text-accent-foreground",
+                  isCurrent && !isActive && "bg-accent/60 font-semibold text-accent-foreground",
+                  isActive &&
+                    "bg-primary font-semibold text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground",
+                )}
+              >
+                {y}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {view === "months" && (
+        <div className="grid grid-cols-3 gap-1 py-1">
+          {MONTHS.map((label, idx) => {
+            const isActive = idx === month;
+            const isCurrent =
+              idx === today.getMonth() && year === today.getFullYear();
+            return (
+              <button
+                key={label}
+                type="button"
+                onClick={() => {
+                  setViewDate(new Date(year, idx, 1));
+                  setView("days");
+                }}
+                className={cn(
+                  "flex h-9 items-center justify-center rounded-md text-xs transition-colors",
+                  "hover:bg-accent hover:text-accent-foreground",
+                  isCurrent && !isActive && "bg-accent/60 font-semibold text-accent-foreground",
+                  isActive &&
+                    "bg-primary font-semibold text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground",
+                )}
+              >
+                {label}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {view === "days" && (
+        <>
+          <div className="mb-1 grid grid-cols-7 text-center">
+            {WEEKDAYS.map((wd) => (
+              <div
+                key={wd}
+                className="py-1 text-[10px] font-medium text-muted-foreground"
+              >
+                {wd}
+              </div>
+            ))}
           </div>
-        ))}
-      </div>
 
-      <div className="grid grid-cols-7 gap-0.5">
-        {days.map(({ date, outside }) => {
-          const isSelected = isSameDay(date, selected);
-          const isToday = isSameDay(date, today);
-          const isDisabled = disabled?.(date) ?? false;
+          <div className="grid grid-cols-7 gap-0.5">
+            {days.map(({ date, outside }) => {
+              const isSelected = isSameDay(date, selected);
+              const isToday = isSameDay(date, today);
+              const isDisabled = disabled?.(date) ?? false;
 
-          return (
-            <button
-              key={date.toISOString()}
-              type="button"
-              disabled={isDisabled}
-              onClick={() => onSelect?.(date)}
-              className={cn(
-                "flex h-8 w-full items-center justify-center rounded-md text-xs transition-colors",
-                "hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
-                outside && "text-muted-foreground/45",
-                isToday && !isSelected && "bg-accent/60 font-semibold text-accent-foreground",
-                isSelected &&
-                  "bg-primary font-semibold text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground",
-                isDisabled && "pointer-events-none opacity-40",
-              )}
-            >
-              {date.getDate()}
-            </button>
-          );
-        })}
-      </div>
+              return (
+                <button
+                  key={date.toISOString()}
+                  type="button"
+                  disabled={isDisabled}
+                  onClick={() => onSelect?.(date)}
+                  className={cn(
+                    "flex h-8 w-full items-center justify-center rounded-md text-xs transition-colors",
+                    "hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
+                    outside && "text-muted-foreground/45",
+                    isToday &&
+                      !isSelected &&
+                      "bg-accent/60 font-semibold text-accent-foreground",
+                    isSelected &&
+                      "bg-primary font-semibold text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground",
+                    isDisabled && "pointer-events-none opacity-40",
+                  )}
+                >
+                  {date.getDate()}
+                </button>
+              );
+            })}
+          </div>
+        </>
+      )}
 
       {showTodayButton && (
         <div className="mt-2 border-t pt-2">
@@ -158,6 +273,7 @@ function Calendar({
             className="w-full text-[11px]"
             onClick={() => {
               setViewDate(new Date(today.getFullYear(), today.getMonth(), 1));
+              setView("days");
               onSelect?.(today);
             }}
           >

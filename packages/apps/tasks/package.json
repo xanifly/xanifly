@@ -1,0 +1,19 @@
+{
+  "name": "@xanos/tasks",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./config.ts",
+    "./config": "./config.ts",
+    "./db": "./db.ts",
+    "./permission": "./permission.ts",
+    "./drawers": "./drawers.tsx",
+    "./lib": "./lib/tasks.ts",
+    "./ui": "./partials/EntityTasksPanel.tsx"
+  },
+  "dependencies": {},
+  "peerDependencies": {
+    "xanos": "*"
+  }
+}

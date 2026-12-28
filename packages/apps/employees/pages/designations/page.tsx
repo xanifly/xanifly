@@ -6,7 +6,6 @@ import { useUserBranchWorkspace } from "xanos/hooks";
 import {
   Badge,
   Button,
-  Card,
   Empty,
   EmptyDescription,
   EmptyHeader,
@@ -21,7 +20,7 @@ import {
   TableRow,
   toast,
 } from "xanos/ui";
-import { HrmDepartmentModel, HrmDesignationModel } from "../../db";
+import { EmployeeDepartmentModel, EmployeeDesignationModel } from "../../db";
 import { employeesPermission } from "../../permission";
 
 export default function HrmDesignationsPage() {
@@ -33,11 +32,11 @@ export default function HrmDesignationsPage() {
   const state = useSync(async () => {
     if (!orgId) return { depts: [], desigs: [] };
     const [depts, desigs] = await Promise.all([
-      HrmDepartmentModel.find({
+      EmployeeDepartmentModel.find({
         where: { organization: orgId },
         order: { name: "asc" },
       }),
-      HrmDesignationModel.find({
+      EmployeeDesignationModel.find({
         where: { organization: orgId },
         order: { title: "asc" },
       }),
@@ -96,7 +95,7 @@ export default function HrmDesignationsPage() {
           </EmptyHeader>
         </Empty>
       ) : (
-        <Card className="gap-0 overflow-hidden py-0">
+        <div className="min-w-0 overflow-hidden rounded-xl border bg-card">
           <Table>
             <TableHeader>
               <TableRow>
@@ -158,7 +157,7 @@ export default function HrmDesignationsPage() {
                                 void Confirm.danger({
                                   title: `Delete ${d.title}?`,
                                   onConfirm: async () => {
-                                    await HrmDesignationModel.delete({
+                                    await EmployeeDesignationModel.delete({
                                       where: { id: Number(d.id) },
                                     });
                                     toast.add({
@@ -181,7 +180,7 @@ export default function HrmDesignationsPage() {
               })}
             </TableBody>
           </Table>
-        </Card>
+        </div>
       )}
     </div>
   );

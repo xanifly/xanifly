@@ -70,6 +70,8 @@ export const CUSTOMER_TYPE_META: Record<
   retail: { label: "Retail", variant: "secondary" },
   wholesale: { label: "Wholesale", variant: "outline" },
   vip: { label: "VIP", variant: "default" },
+  member: { label: "Member", variant: "secondary" },
+  student: { label: "Student", variant: "outline" },
 };
 
 export const CUSTOMER_STATUS_META: Record<
@@ -187,7 +189,10 @@ export function mapCustomerRow(rawInput: any): CustomerRow {
     company: raw.company ? String(raw.company) : null,
     taxId: raw.taxId ? String(raw.taxId) : null,
     customerType:
-      raw.customerType === "wholesale" || raw.customerType === "vip"
+      raw.customerType === "wholesale" ||
+      raw.customerType === "vip" ||
+      raw.customerType === "member" ||
+      raw.customerType === "student"
         ? raw.customerType
         : "retail",
     address: raw.address ? String(raw.address) : null,

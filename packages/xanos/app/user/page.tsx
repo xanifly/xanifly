@@ -43,6 +43,7 @@ import { extractOwnerId, extractRelationId, orgBranchHref } from "@/lib/utils";
 import {
   BranchModel,
   OrganizationInvitationModel,
+  OrganizationTeamModel,
   UserOrganizationModel,
   UserSessionModel,
 } from "xanos/db";
@@ -306,6 +307,11 @@ export default function UserOrganizationsPage() {
           id: true,
           permissions: true,
           expiresAt: true,
+          email: true,
+          phone: true,
+          team: true,
+          department: true,
+          designation: true,
           organization: { id: true, oid: true },
           branch: { id: true, bid: true },
         },
@@ -340,12 +346,13 @@ export default function UserOrganizationsPage() {
         ? row.permissions
         : [];
 
+      let memberId = 0;
       if (!existing) {
         const existingCount = await UserOrganizationModel.count({
           user: user.id,
           status: "active",
         });
-        await UserOrganizationModel.create({
+        const createdMember = await UserOrganizationModel.create({
           data: {
             user: user.id,
             organization: orgId,
@@ -355,11 +362,64 @@ export default function UserOrganizationsPage() {
             status: "active",
           },
         });
+        const createdRow = Array.isArray(createdMember)
+          ? createdMember[0]
+          : createdMember;
+        memberId = Number((createdRow as any)?.id ?? 0);
       } else {
+        memberId = Number(existing.id);
         await UserOrganizationModel.update({
           where: { id: existing.id },
           data: { status: "active", permissions: nextPermissions },
         });
+      }
+
+      // Link or create organization_teams record for this accepted member
+      if (memberId > 0) {
+        const inviteTeamId = extractRelationId(row.team);
+        const inviteDeptId = extractRelationId(row.department);
+        const inviteDesigId = extractRelationId(row.designation);
+        const existingByMember = await OrganizationTeamModel.findOne({
+          where: { member: memberId },
+          select: { id: true },
+        });
+
+        if (inviteTeamId > 0 && !existingByMember) {
+          await OrganizationTeamModel.update({
+            where: { id: inviteTeamId },
+            data: {
+              member: memberId,
+              branch: branchId,
+              ...(inviteDeptId > 0 ? { department: inviteDeptId } : {}),
+              ...(inviteDesigId > 0 ? { designation: inviteDesigId } : {}),
+              status: "active",
+            },
+          });
+        } else if (existingByMember) {
+          await OrganizationTeamModel.update({
+            where: { id: existingByMember.id },
+            data: {
+              branch: branchId,
+              ...(inviteDeptId > 0 ? { department: inviteDeptId } : {}),
+              ...(inviteDesigId > 0 ? { designation: inviteDesigId } : {}),
+              status: "active",
+            },
+          });
+        } else {
+          await OrganizationTeamModel.create({
+            data: {
+              organization: orgId,
+              branch: branchId,
+              member: memberId,
+              department: inviteDeptId > 0 ? inviteDeptId : null,
+              designation: inviteDesigId > 0 ? inviteDesigId : null,
+              name: String(user.name || user.email || row.email || "Team Member"),
+              email: user.email ?? row.email ?? null,
+              phone: user.phone ?? row.phone ?? null,
+              status: "active",
+            },
+          });
+        }
       }
 
       await OrganizationInvitationModel.update({

@@ -1,13 +1,7 @@
 import { useState } from "react";
-import {
-  AlertCircleIcon,
-  AlertTriangle,
-  Building2,
-  Loader2,
-  LogOut,
-  MapPin,
-} from "lucide-react";
+import { Briefcase, Building2, AlertCircleIcon, AlertTriangle, Loader2, LogOut, MapPin } from "lucide-react";
 import { navigate } from "xanix";
+import { useSync } from "xansync";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -29,7 +23,14 @@ import {
 } from "@/components/ui/dialog";
 import { getSolutionDefinition } from "@/config/solutions";
 import { setWorkspaceState, type WorkspaceOrg } from "@/hooks";
-import { UserOrganizationModel, UserSessionModel } from "xanos/db";
+import { extractRelationId } from "@/lib/utils";
+import {
+  OrganizationTeamDepartmentModel,
+  OrganizationTeamDesignationModel,
+  OrganizationTeamModel,
+  UserOrganizationModel,
+  UserSessionModel,
+} from "xanos/db";
 
 function getInitials(name: string): string {
   const parts = name.trim().split(/\s+/);
@@ -49,6 +50,38 @@ export function MemberOrgInfo({
   const [error, setError] = useState<string | null>(null);
 
   const typeInfo = getSolutionDefinition(org.businessType);
+
+  const roleInfoState = useSync(async () => {
+    const membership = await UserOrganizationModel.findOne({
+      where: { user: userId, organization: org.id },
+      select: { id: true },
+    });
+    const memberId = Number((membership as any)?.id ?? 0);
+    if (!memberId) return { department: null as string | null, designation: null as string | null };
+
+    const team = (await OrganizationTeamModel.findOne({
+      where: { member: memberId },
+      select: { department: true, designation: true },
+    })) as any;
+    if (!team) return { department: null as string | null, designation: null as string | null };
+
+    const depId = extractRelationId(team.department);
+    const desId = extractRelationId(team.designation);
+    const [dep, des] = await Promise.all([
+      depId > 0
+        ? OrganizationTeamDepartmentModel.findById(depId)
+        : Promise.resolve(null),
+      desId > 0
+        ? OrganizationTeamDesignationModel.findById(desId)
+        : Promise.resolve(null),
+    ]);
+    return {
+      department: typeof (dep as any)?.name === "string" ? String((dep as any).name) : null,
+      designation: typeof (des as any)?.title === "string" ? String((des as any).title) : null,
+    };
+  }, [userId, org.id]);
+
+  const roleInfo = roleInfoState.data;
 
   const handleLeave = async () => {
     setLeaving(true);
@@ -153,6 +186,29 @@ export function MemberOrgInfo({
               </div>
             </div>
           </div>
+
+          {(roleInfo?.department || roleInfo?.designation) && (
+            <div className="grid gap-3 border-t pt-4 text-sm sm:grid-cols-2">
+              <div className="rounded-lg border bg-muted/25 p-3">
+                <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                  <Briefcase className="size-3" />
+                  Your Designation
+                </div>
+                <div className="mt-1 truncate font-medium">
+                  {roleInfo.designation ?? "—"}
+                </div>
+              </div>
+              <div className="rounded-lg border bg-muted/25 p-3">
+                <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                  <Building2 className="size-3" />
+                  Your Department
+                </div>
+                <div className="mt-1 truncate font-medium">
+                  {roleInfo.department ?? "—"}
+                </div>
+              </div>
+            </div>
+          )}
         </CardContent>
       </Card>
 

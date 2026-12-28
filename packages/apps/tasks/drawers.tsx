@@ -510,7 +510,12 @@ function TaskDrawerContent({
                 <SelectContent>
                   {members.map((m) => (
                     <SelectItem key={m.id} value={String(m.id)}>
-                      {m.name}
+                      <span>{m.name}</span>
+                      {(m.designationTitle || m.departmentName) && (
+                        <span className="ml-1.5 text-[11px] text-muted-foreground">
+                          · {[m.designationTitle, m.departmentName].filter(Boolean).join(" / ")}
+                        </span>
+                      )}
                     </SelectItem>
                   ))}
                 </SelectContent>

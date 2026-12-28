@@ -1,6 +1,30 @@
 # Todo
 
+## Core & Next
+- [ ] Reuse `tasks` in `employees` onboarding/offboarding
 - [ ] Rebuild dashboard widgets from all apps
 - [ ] Make context menu customizable
 - [ ] Audit permissions across all apps
-- [ ] Build `tasks` app and reuse it in `employees` onboarding/offboarding (Next)
+
+## Auth & Profile
+- [ ] Add avatar editor
+- [ ] Setup Google login
+- [ ] Setup Facebook login
+
+## Apps & Dock
+- [ ] Load app view details from config on Apps page
+- [ ] Implement `onUninstall` data cleanup callbacks
+- [ ] Require password confirmation on app uninstall
+- [ ] Add collapsible sidebar across all apps
+- [ ] Group dock apps in edit mode
+
+## Features & Apps
+- [ ] Offer app
+- [ ] Push notifications
+- [ ] Scheduled chat messages with automatic notifications
+- [ ] Mark shipping paid/unpaid via courier invoice
+- [ ] Sync 6–12 months of Facebook messages & customers on connect
+- [ ] Build Event Manager app for comment/message token discounts & actions
+
+## Helpers & Config
+- [ ] Create `Http` class for server request handling

@@ -24,6 +24,7 @@ import {
   OrganizationAppModel,
   OrganizationModel,
   OrganizationSolutionModel,
+  OrganizationTeamModel,
   UserOrganizationModel,
   UserSessionModel,
 } from "xanos/db";
@@ -100,7 +101,7 @@ export default function NewOrganizationPage() {
         },
       });
 
-      await UserOrganizationModel.create({
+      const createdMembership = await UserOrganizationModel.create({
         data: {
           user: user.id,
           organization: org!.id,
@@ -110,6 +111,23 @@ export default function NewOrganizationPage() {
           status: "active",
         },
       });
+      const memberRow = Array.isArray(createdMembership)
+        ? createdMembership[0]
+        : createdMembership;
+      const memberId = Number((memberRow as any)?.id ?? 0);
+      if (memberId > 0) {
+        await OrganizationTeamModel.create({
+          data: {
+            organization: org!.id,
+            branch: branch!.id,
+            member: memberId,
+            name: String(user.name || user.email || "Owner"),
+            email: user.email ?? null,
+            phone: user.phone ?? null,
+            status: "active",
+          },
+        });
+      }
 
       // Install selected solutions as primary (locked from uninstall)
       for (const solKey of selectedSolutions) {

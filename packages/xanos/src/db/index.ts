@@ -10,6 +10,9 @@ import OrganizationAppSchema from "./schemas/organization/OrganizationAppSchema"
 import OrganizationSolutionSchema from "./schemas/organization/OrganizationSolutionSchema";
 import BranchSchema from "./schemas/organization/BranchSchema";
 import OrganizationIntegrationSchema from "./schemas/organization/OrganizationIntegrationSchema";
+import OrganizationTeamDepartmentSchema from "./schemas/organization/OrganizationTeamDepartmentSchema";
+import OrganizationTeamDesignationSchema from "./schemas/organization/OrganizationTeamDesignationSchema";
+import OrganizationTeamSchema from "./schemas/organization/OrganizationTeamSchema";
 import UserOrganizationSchema from "./schemas/organization/UserOrganizationSchema";
 import OrganizationInvitationSchema from "./schemas/organization/OrganizationInvitationSchema";
 import WalletSchema from "./schemas/billing/WalletSchema";
@@ -30,7 +33,16 @@ type GlobalWithDb = typeof globalThis & {
 const g = globalThis as GlobalWithDb;
 export const db: Xansql = g[GLOBAL_DB_KEY] ?? (g[GLOBAL_DB_KEY] = new Xansql(config));
 
-export { UserSchema, OrganizationSchema, BranchSchema };
+export {
+  UserSchema,
+  OrganizationSchema,
+  BranchSchema,
+  UserOrganizationSchema,
+  OrganizationTeamSchema,
+  OrganizationTeamDepartmentSchema,
+  OrganizationTeamDesignationSchema,
+};
+export type { OrganizationTeamStatus } from "./schemas/organization/OrganizationTeamSchema";
 export { toPublicUploadUrl } from "./utils";
 export const UserModel = db.model(UserSchema);
 export const UserProfileModel = db.model(UserProfileSchema);
@@ -45,6 +57,13 @@ export const OrganizationIntegrationModel = db.model(
   OrganizationIntegrationSchema,
 );
 export const UserOrganizationModel = db.model(UserOrganizationSchema);
+export const OrganizationTeamModel = db.model(OrganizationTeamSchema);
+export const OrganizationTeamDepartmentModel = db.model(
+  OrganizationTeamDepartmentSchema,
+);
+export const OrganizationTeamDesignationModel = db.model(
+  OrganizationTeamDesignationSchema,
+);
 export const OrganizationInvitationModel = db.model(OrganizationInvitationSchema);
 export const WalletModel = db.model(WalletSchema);
 export const WalletTransactionModel = db.model(WalletTransactionSchema);

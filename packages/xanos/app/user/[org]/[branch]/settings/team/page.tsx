@@ -11,10 +11,8 @@ import {
   Users,
 } from "lucide-react";
 import { useSync } from "xansync";
-import { xv } from "xanv";
 import { SectionPageHeader } from "@/components/layout/SectionSidebarLayout";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { toast } from "@/components/ui/toast";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -41,8 +39,6 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import {
   Select,
   SelectContent,
@@ -51,14 +47,6 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
-import {
   Table,
   TableBody,
   TableCell,
@@ -66,74 +54,52 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { toast } from "@/components/ui/toast";
 import { Auth } from "@/auth/session";
-import { getRegisteredApps, sortOrgApps } from "@/lib/appRegistry";
-import { assertCanInviteToBranch, sendInviteEmail } from "@/mail/actions/invite";
-import { AppPermissionCards } from "@/partials/user/settings/AppPermissionCards";
-import { TeamTableSkeleton } from "@/skeleton/user/settings/TeamSettingsSkeleton";
 import { useUserBranchWorkspace } from "@/hooks";
+import { getRegisteredApps, sortOrgApps } from "@/lib/appRegistry";
+import { extractRelationId } from "@/lib/utils";
+import { sendInviteEmail } from "@/mail/actions/invite";
+import { TeamDepartmentsTab } from "@/partials/user/settings/TeamDepartmentsTab";
+import { TeamDesignationsTab } from "@/partials/user/settings/TeamDesignationsTab";
+import {
+  TeamMemberFormSheet,
+  type TeamDepartmentOption,
+  type TeamDesignationOption,
+  type UnifiedTeamMemberRow,
+} from "@/partials/user/settings/TeamMemberFormSheet";
+import { TeamTableSkeleton } from "@/skeleton/user/settings/TeamSettingsSkeleton";
 import {
   OrganizationInvitationModel,
+  OrganizationTeamDepartmentModel,
+  OrganizationTeamDesignationModel,
+  OrganizationTeamModel,
   UserModel,
   UserOrganizationModel,
 } from "xanos/db";
 
-type TeamMemberRow = {
-  id: number;
-  userId: number;
-  name: string;
-  email: string | null;
-  phone: string | null;
-  avatar: string | null;
-  branchId: number;
-  branchName: string;
-  permissions: string[];
-  status: "active" | "inactive" | "suspended";
-  joinedAt: string | null;
-};
-
 type TeamInviteRow = {
   id: number;
+  teamId: number | null;
   name: string | null;
   avatar: string | null;
   email: string | null;
   phone: string | null;
   branchId: number;
   branchName: string;
+  departmentName: string | null;
+  designationTitle: string | null;
   permissions: string[];
   createdAt: string | null;
   expiresAt: string;
 };
 
-function formatShortDate(value: string | null | undefined): string {
-  if (!value) return "—";
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return "—";
-  return d.toLocaleDateString(undefined, {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  });
-}
-
 type TeamTableEntry =
-  | { kind: "member"; key: string; member: TeamMemberRow }
+  | { kind: "member"; key: string; member: UnifiedTeamMemberRow }
   | { kind: "invite"; key: string; invite: TeamInviteRow };
 
-type TeamStatusTab = "all" | "active" | "pending" | "suspended";
-
-const inviteSchema = xv.object({
-  contact: xv.string().min(3),
-  branchId: xv.string().min(1),
-});
-
-function randomHex64(): string {
-  const bytes = new Uint8Array(32);
-  crypto.getRandomValues(bytes);
-  return Array.from(bytes)
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("");
-}
+type TeamStatusTab = "all" | "active" | "no_login" | "pending" | "suspended";
 
 function getInitials(name: string): string {
   const parts = name.trim().split(/\s+/);
@@ -157,39 +123,49 @@ export default function OrganizationTeamSettingsPage() {
     workspace?.org.businessType,
   ]);
 
-  const [inviteOpen, setInviteOpen] = useState(false);
-  const [contact, setContact] = useState("");
-  const [inviteBranchId, setInviteBranchId] = useState("");
-  const [invitePerms, setInvitePerms] = useState<string[]>([]);
+  const [activeTab, setActiveTab] = useState<
+    "members" | "departments" | "designations"
+  >("members");
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [sheetMode, setSheetMode] = useState<"create" | "edit">("create");
+  const [editingMember, setEditingMember] =
+    useState<UnifiedTeamMemberRow | null>(null);
 
-  const [editingMember, setEditingMember] = useState<TeamMemberRow | null>(
-    null,
-  );
-  const [editBranchId, setEditBranchId] = useState("");
-  const [editStatus, setEditStatus] = useState<"active" | "suspended">("active");
-  const [editPerms, setEditPerms] = useState<string[]>([]);
   const [confirmTarget, setConfirmTarget] = useState<
-    | { kind: "member"; member: TeamMemberRow }
+    | { kind: "member"; member: UnifiedTeamMemberRow }
     | { kind: "invite"; invite: TeamInviteRow }
     | null
   >(null);
   const [statusFilter, setStatusFilter] = useState<TeamStatusTab>("all");
   const [branchFilter, setBranchFilter] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState("");
-
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [sheetError, setSheetError] = useState<string | null>(null);
 
   const orgId = workspace?.org.id ?? 0;
+  const ownerId = workspace?.org.owner ?? 0;
 
   const {
     data: teamData,
-    setData: setTeamData,
     isLoading: teamLoading,
+    reload: reloadTeam,
   } = useSync(async () => {
-    if (!orgId) return { members: [] as TeamMemberRow[], invites: [] as TeamInviteRow[] };
-    const [memberRows, inviteRows] = await Promise.all([
+    if (!orgId) {
+      return {
+        members: [] as UnifiedTeamMemberRow[],
+        invites: [] as TeamInviteRow[],
+        departments: [] as TeamDepartmentOption[],
+        designations: [] as TeamDesignationOption[],
+      };
+    }
+
+    const [
+      memberRows,
+      teamRows,
+      inviteRows,
+      departmentRows,
+      designationRows,
+    ] = await Promise.all([
       UserOrganizationModel.find({
         where: { organization: orgId },
         select: {
@@ -202,10 +178,17 @@ export default function OrganizationTeamSettingsPage() {
         },
         order: { id: "asc" },
       }),
+      OrganizationTeamModel.find({
+        where: { organization: orgId },
+        order: { id: "asc" },
+      }),
       OrganizationInvitationModel.find({
         where: { organization: orgId, status: "pending" },
         select: {
           id: true,
+          team: true,
+          department: true,
+          designation: true,
           email: true,
           phone: true,
           permissions: true,
@@ -215,31 +198,145 @@ export default function OrganizationTeamSettingsPage() {
         },
         order: { id: "desc" },
       }),
+      OrganizationTeamDepartmentModel.find({
+        where: { organization: orgId },
+        order: { name: "asc" },
+      }),
+      OrganizationTeamDesignationModel.find({
+        where: { organization: orgId },
+        order: { title: "asc" },
+      }),
     ]);
 
-    const members: TeamMemberRow[] = (memberRows as any[]).map((m) => ({
-      id: Number(m.id),
-      userId: Number(m.user?.id ?? m.user ?? 0),
-      name: String(m.user?.name || m.user?.email || `User #${m.user?.id ?? ""}`),
-      email: m.user?.email ?? null,
-      phone: m.user?.phone ?? null,
-      avatar: typeof m.user?.avatar === "string" ? m.user.avatar : null,
-      branchId: Number(m.branch?.id ?? m.branch ?? 0),
-      branchName: String(m.branch?.name ?? "Main Branch"),
-      permissions: Array.isArray(m.permissions) ? m.permissions : [],
-      status:
-        m.status === "suspended"
-          ? "suspended"
-          : m.status === "inactive"
-            ? "inactive"
-            : "active",
-      joinedAt:
-        m.joinedAt instanceof Date
-          ? m.joinedAt.toISOString()
-          : m.joinedAt
-            ? String(m.joinedAt)
-            : null,
-    }));
+    const departments: TeamDepartmentOption[] = (departmentRows ?? [])
+      .filter((d: any) => d.status !== "inactive")
+      .map((d: any) => ({
+        id: Number(d.id),
+        name: String(d.name ?? ""),
+      }));
+    const designations: TeamDesignationOption[] = (designationRows ?? [])
+      .filter((d: any) => d.status !== "inactive")
+      .map((d: any) => {
+        const depId = extractRelationId(d.department);
+        return {
+          id: Number(d.id),
+          title: String(d.title ?? ""),
+          departmentId: depId > 0 ? depId : null,
+        };
+      });
+
+    const deptMap = new Map<number, string>();
+    for (const d of departmentRows ?? []) {
+      deptMap.set(Number(d.id), String(d.name ?? ""));
+    }
+    const desigMap = new Map<number, string>();
+    for (const d of designationRows ?? []) {
+      desigMap.set(Number(d.id), String(d.title ?? ""));
+    }
+
+    const branchMap = new Map<number, string>();
+    for (const b of workspace?.branches ?? []) {
+      branchMap.set(b.id, b.name);
+    }
+
+    // Index organization_teams by linked memberId
+    const teamByMemberId = new Map<number, any>();
+    const nonLoginTeams: any[] = [];
+    for (const t of (teamRows ?? []) as any[]) {
+      const linkedMemberId = extractRelationId(t.member);
+      if (linkedMemberId > 0) {
+        teamByMemberId.set(linkedMemberId, t);
+      } else {
+        nonLoginTeams.push(t);
+      }
+    }
+
+    // Build unified login members list
+    const loginMembers: UnifiedTeamMemberRow[] = (memberRows as any[]).map(
+      (m) => {
+        const mId = Number(m.id);
+        const uId = Number(m.user?.id ?? m.user ?? 0);
+        const team = teamByMemberId.get(mId);
+        const depId = team ? extractRelationId(team.department) : 0;
+        const desId = team ? extractRelationId(team.designation) : 0;
+        const bId = Number(m.branch?.id ?? m.branch ?? 0);
+
+        return {
+          key: `member-${mId}`,
+          teamId: team ? Number(team.id) : null,
+          memberId: mId,
+          userId: uId,
+          name: String(m.user?.name || m.user?.email || `User #${uId || ""}`),
+          email: m.user?.email ?? null,
+          phone: m.user?.phone ?? null,
+          avatar: typeof m.user?.avatar === "string" ? m.user.avatar : null,
+          branchId: bId,
+          branchName: String(
+            m.branch?.name ?? branchMap.get(bId) ?? "Main Branch",
+          ),
+          departmentId: depId > 0 ? depId : null,
+          departmentName: depId > 0 ? (deptMap.get(depId) ?? null) : null,
+          designationId: desId > 0 ? desId : null,
+          designationTitle: desId > 0 ? (desigMap.get(desId) ?? null) : null,
+          permissions: Array.isArray(m.permissions) ? m.permissions : [],
+          status:
+            m.status === "suspended"
+              ? "suspended"
+              : m.status === "inactive"
+                ? "inactive"
+                : "active",
+          joinedAt:
+            m.joinedAt instanceof Date
+              ? m.joinedAt.toISOString()
+              : m.joinedAt
+                ? String(m.joinedAt)
+                : null,
+          hasLogin: true,
+          isOwner: uId === ownerId,
+        };
+      },
+    );
+
+    // Build non-login staff rows from organization_teams
+    const staffMembers: UnifiedTeamMemberRow[] = nonLoginTeams.map((t) => {
+      const tId = Number(t.id);
+      const depId = extractRelationId(t.department);
+      const desId = extractRelationId(t.designation);
+      const bId = extractRelationId(t.branch);
+      const st =
+        t.status === "on_leave" ||
+        t.status === "inactive" ||
+        t.status === "terminated"
+          ? t.status
+          : "active";
+
+      return {
+        key: `team-${tId}`,
+        teamId: tId,
+        memberId: null,
+        userId: null,
+        name: String(t.name ?? "Staff Member"),
+        email: typeof t.email === "string" ? t.email : null,
+        phone: typeof t.phone === "string" ? t.phone : null,
+        avatar: typeof t.avatar === "string" ? t.avatar : null,
+        branchId: bId,
+        branchName: bId > 0 ? (branchMap.get(bId) ?? "—") : "—",
+        departmentId: depId > 0 ? depId : null,
+        departmentName: depId > 0 ? (deptMap.get(depId) ?? null) : null,
+        designationId: desId > 0 ? desId : null,
+        designationTitle: desId > 0 ? (desigMap.get(desId) ?? null) : null,
+        permissions: [],
+        status: st,
+        joinedAt:
+          t.createdAt instanceof Date
+            ? t.createdAt.toISOString()
+            : t.createdAt
+              ? String(t.createdAt)
+              : null,
+        hasLogin: false,
+        isOwner: false,
+      };
+    });
 
     const now = Date.now();
     const activeInviteRows = (inviteRows as any[]).filter(
@@ -250,9 +347,7 @@ export default function OrganizationTeamSettingsPage() {
       new Set(
         activeInviteRows
           .map((inv) =>
-            typeof inv.email === "string"
-              ? inv.email.trim().toLowerCase()
-              : "",
+            typeof inv.email === "string" ? inv.email.trim().toLowerCase() : "",
           )
           .filter(Boolean),
       ),
@@ -260,9 +355,7 @@ export default function OrganizationTeamSettingsPage() {
     const invitePhones = Array.from(
       new Set(
         activeInviteRows
-          .map((inv) =>
-            typeof inv.phone === "string" ? inv.phone.trim() : "",
-          )
+          .map((inv) => (typeof inv.phone === "string" ? inv.phone.trim() : ""))
           .filter(Boolean),
       ),
     );
@@ -282,20 +375,28 @@ export default function OrganizationTeamSettingsPage() {
         : Promise.resolve([]),
     ]);
 
-    const userByEmail = new Map<string, { name: string | null; avatar: string | null }>();
+    const userByEmail = new Map<
+      string,
+      { name: string | null; avatar: string | null }
+    >();
     for (const u of usersByEmail as any[]) {
       if (typeof u.email === "string") {
         userByEmail.set(u.email.toLowerCase(), {
-          name: typeof u.name === "string" && u.name.trim() ? u.name.trim() : null,
+          name:
+            typeof u.name === "string" && u.name.trim() ? u.name.trim() : null,
           avatar: typeof u.avatar === "string" ? u.avatar : null,
         });
       }
     }
-    const userByPhone = new Map<string, { name: string | null; avatar: string | null }>();
+    const userByPhone = new Map<
+      string,
+      { name: string | null; avatar: string | null }
+    >();
     for (const u of usersByPhone as any[]) {
       if (typeof u.phone === "string") {
         userByPhone.set(u.phone, {
-          name: typeof u.name === "string" && u.name.trim() ? u.name.trim() : null,
+          name:
+            typeof u.name === "string" && u.name.trim() ? u.name.trim() : null,
           avatar: typeof u.avatar === "string" ? u.avatar : null,
         });
       }
@@ -309,15 +410,21 @@ export default function OrganizationTeamSettingsPage() {
       const matchedUser =
         (cleanInvEmail ? userByEmail.get(cleanInvEmail) : undefined) ??
         (cleanInvPhone ? userByPhone.get(cleanInvPhone) : undefined);
+      const depId = extractRelationId(inv.department);
+      const desId = extractRelationId(inv.designation);
+      const tId = extractRelationId(inv.team);
 
       return {
         id: Number(inv.id),
+        teamId: tId > 0 ? tId : null,
         name: matchedUser?.name ?? null,
         avatar: matchedUser?.avatar ?? null,
         email: cleanInvEmail,
         phone: cleanInvPhone,
         branchId: Number(inv.branch?.id ?? inv.branch ?? 0),
         branchName: String(inv.branch?.name ?? "Main Branch"),
+        departmentName: depId > 0 ? (deptMap.get(depId) ?? null) : null,
+        designationTitle: desId > 0 ? (desigMap.get(desId) ?? null) : null,
         permissions: Array.isArray(inv.permissions) ? inv.permissions : [],
         createdAt:
           inv.createdAt instanceof Date
@@ -332,8 +439,10 @@ export default function OrganizationTeamSettingsPage() {
       };
     });
 
-    return { members, invites };
-  }, [orgId]);
+    // If a non-login staff row already has a pending upgrade invite, mark/hide duplicate display gently
+    const members = [...loginMembers, ...staffMembers];
+    return { members, invites, departments, designations };
+  }, [orgId, ownerId]);
 
   if (!workspace) return null;
   const { org, branch, branches } = workspace;
@@ -351,24 +460,32 @@ export default function OrganizationTeamSettingsPage() {
 
   const members = teamData?.members ?? [];
   const invites = teamData?.invites ?? [];
+  const departments = teamData?.departments ?? [];
+  const designations = teamData?.designations ?? [];
+  const pendingTeamIds = new Set(
+    invites.map((i) => i.teamId).filter((id): id is number => Boolean(id)),
+  );
+
   const needle = searchQuery.trim().toLowerCase();
-  const branchFilterId =
-    branchFilter !== "all" ? Number(branchFilter) : null;
+  const branchFilterId = branchFilter !== "all" ? Number(branchFilter) : null;
   const hasActiveFilter =
     Boolean(needle) || statusFilter !== "all" || branchFilter !== "all";
+
   const tableRows: TeamTableEntry[] = [
-    ...(statusFilter === "all" ||
-    statusFilter === "active" ||
-    statusFilter === "suspended"
+    ...(statusFilter !== "pending"
       ? members
           .filter((m) => {
             if (statusFilter === "active" && m.status !== "active") {
               return false;
             }
+            if (statusFilter === "no_login" && m.hasLogin) {
+              return false;
+            }
             if (
               statusFilter === "suspended" &&
               m.status !== "suspended" &&
-              m.status !== "inactive"
+              m.status !== "inactive" &&
+              m.status !== "terminated"
             ) {
               return false;
             }
@@ -380,12 +497,14 @@ export default function OrganizationTeamSettingsPage() {
               m.name.toLowerCase().includes(needle) ||
               (m.email ?? "").toLowerCase().includes(needle) ||
               (m.phone ?? "").toLowerCase().includes(needle) ||
+              (m.departmentName ?? "").toLowerCase().includes(needle) ||
+              (m.designationTitle ?? "").toLowerCase().includes(needle) ||
               m.branchName.toLowerCase().includes(needle)
             );
           })
           .map((member) => ({
             kind: "member" as const,
-            key: `member-${member.id}`,
+            key: member.key,
             member,
           }))
       : []),
@@ -400,6 +519,8 @@ export default function OrganizationTeamSettingsPage() {
               (inv.name ?? "").toLowerCase().includes(needle) ||
               (inv.email ?? "").toLowerCase().includes(needle) ||
               (inv.phone ?? "").toLowerCase().includes(needle) ||
+              (inv.departmentName ?? "").toLowerCase().includes(needle) ||
+              (inv.designationTitle ?? "").toLowerCase().includes(needle) ||
               inv.branchName.toLowerCase().includes(needle)
             );
           })
@@ -411,194 +532,18 @@ export default function OrganizationTeamSettingsPage() {
       : []),
   ];
 
-  const openInviteDialog = () => {
-    setContact("");
-    setInviteBranchId(String(branch.id));
-    setInvitePerms([]);
+  const openAddMember = () => {
+    setSheetMode("create");
+    setEditingMember(null);
     setError(null);
-    setSheetError(null);
-    setInviteOpen(true);
+    setSheetOpen(true);
   };
 
-  const handleSendInvite = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setBusy(true);
+  const openEditMember = (m: UnifiedTeamMemberRow) => {
+    setSheetMode("edit");
+    setEditingMember(m);
     setError(null);
-    setSheetError(null);
-    try {
-      const parsed = inviteSchema.parse({
-        contact: contact.trim(),
-        branchId: inviteBranchId,
-      })!;
-      const isEmail = parsed.contact.includes("@");
-      const cleanEmail = isEmail ? parsed.contact.toLowerCase() : null;
-      const cleanPhone = !isEmail ? parsed.contact : null;
-
-      if (cleanEmail) {
-        xv.string().email().parse(cleanEmail);
-      }
-
-      if (invitePerms.length === 0) {
-        throw new Error(
-          "Please select at least one permission before sending an invitation.",
-        );
-      }
-
-      const targetBranchId = Number(parsed.branchId);
-      const targetBranch = branches.find((b) => b.id === targetBranchId);
-      const targetBranchName = targetBranch?.name ?? branch.name;
-
-      const { existingUser } = await assertCanInviteToBranch({
-        organizationId: org.id,
-        branchId: targetBranchId,
-        branchName: targetBranchName,
-        email: cleanEmail,
-        phone: cleanPhone,
-      });
-
-      const token = randomHex64();
-      const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
-      const created = await OrganizationInvitationModel.create({
-        data: {
-          organization: org.id,
-          branch: Number(parsed.branchId),
-          invitedBy: user.id,
-          email: cleanEmail,
-          phone: cleanPhone,
-          permissions: invitePerms,
-          token,
-          status: "pending",
-          expiresAt,
-        },
-      });
-      const createdRow = Array.isArray(created) ? created[0] : created;
-
-      let mailResult: { ok: boolean; delivered: boolean; error?: string } | null =
-        null;
-      if (cleanEmail) {
-        mailResult = await sendInviteEmail({
-          to: cleanEmail,
-          organizationName: org.name,
-          branchName: targetBranch?.name ?? branch.name,
-          inviterName: user.name ?? user.email ?? "Owner",
-        });
-      }
-
-      if (createdRow?.id) {
-        const newInvite: TeamInviteRow = {
-          id: Number(createdRow.id),
-          name: existingUser?.name ?? null,
-          avatar: existingUser?.avatar ?? null,
-          email: cleanEmail,
-          phone: cleanPhone,
-          branchId: targetBranchId,
-          branchName: targetBranchName,
-          permissions: invitePerms,
-          createdAt: new Date().toISOString(),
-          expiresAt: expiresAt.toISOString(),
-        };
-        setTeamData((prev) =>
-          prev
-            ? { ...prev, invites: [newInvite, ...prev.invites] }
-            : { members: [], invites: [newInvite] },
-        );
-      }
-      setInviteOpen(false);
-      if (mailResult && !mailResult.ok) {
-        toast.add({
-          title: "Invitation saved, but email failed",
-          description: mailResult.error,
-          type: "warning",
-        });
-      } else if (mailResult && mailResult.delivered) {
-        toast.add({
-          title: `Invitation email sent to ${parsed.contact}.`,
-          type: "success",
-        });
-      } else {
-        toast.add({
-          title: `Invitation created for ${parsed.contact}.`,
-          type: "success",
-        });
-      }
-    } catch (err) {
-      setSheetError(
-        err instanceof Error ? err.message : "Failed to send invitation",
-      );
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleSaveMember = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!editingMember) return;
-    setBusy(true);
-    setError(null);
-    setSheetError(null);
-    try {
-      const nextBranchId = Number(editBranchId);
-      const duplicateAssignment = members.some(
-        (m) =>
-          m.id !== editingMember.id &&
-          m.userId === editingMember.userId &&
-          m.branchId === nextBranchId,
-      );
-      if (duplicateAssignment) {
-        throw new Error(
-          "This member already has a separate access record for the selected branch.",
-        );
-      }
-
-      if (editPerms.length === 0) {
-        throw new Error(
-          "Please select at least one permission for this member.",
-        );
-      }
-
-      await UserOrganizationModel.update({
-        where: { id: editingMember.id },
-        data: {
-          branch: nextBranchId,
-          status: editStatus,
-          permissions: editPerms,
-        },
-      });
-      const nextBranchName =
-        branches.find((b) => String(b.id) === editBranchId)?.name ??
-        editingMember.branchName;
-      const targetId = editingMember.id;
-      const targetName = editingMember.name;
-      setTeamData((prev) =>
-        prev
-          ? {
-              ...prev,
-              members: prev.members.map((m) =>
-                m.id === targetId
-                  ? {
-                      ...m,
-                      branchId: Number(editBranchId),
-                      branchName: nextBranchName,
-                      status: editStatus,
-                      permissions: editPerms,
-                    }
-                  : m,
-              ),
-            }
-          : prev,
-      );
-      setEditingMember(null);
-      toast.add({
-        title: `Permissions updated for ${targetName}.`,
-        type: "success",
-      });
-    } catch (err) {
-      setSheetError(
-        err instanceof Error ? err.message : "Failed to update member",
-      );
-    } finally {
-      setBusy(false);
-    }
+    setSheetOpen(true);
   };
 
   const handleResendInviteEmail = async (inv: TeamInviteRow) => {
@@ -632,39 +577,34 @@ export default function OrganizationTeamSettingsPage() {
     try {
       if (confirmTarget.kind === "member") {
         const { member } = confirmTarget;
-        if (member.userId === org.owner) return;
-        await UserOrganizationModel.delete({ where: { id: member.id } });
-        setTeamData((prev) =>
-          prev
-            ? {
-                ...prev,
-                members: prev.members.filter((m) => m.id !== member.id),
-              }
-            : prev,
-        );
-        toast.add({
-          title: `${member.name} removed from ${member.branchName}.`,
-          type: "success",
-        });
+        if (member.isOwner) return;
+        if (member.hasLogin && member.memberId) {
+          await UserOrganizationModel.delete({ where: { id: member.memberId } });
+          toast.add({
+            title: `${member.name}'s login access removed from ${member.branchName}.`,
+            type: "success",
+          });
+        } else if (member.teamId) {
+          await OrganizationTeamModel.delete({ where: { id: member.teamId } });
+          toast.add({
+            title: `${member.name} removed from team.`,
+            type: "success",
+          });
+        }
       } else {
         const { invite } = confirmTarget;
         await OrganizationInvitationModel.update({
           where: { id: invite.id },
           data: { status: "revoked" },
         });
-        setTeamData((prev) =>
-          prev
-            ? {
-                ...prev,
-                invites: prev.invites.filter((i) => i.id !== invite.id),
-              }
-            : prev,
-        );
         toast.add({ title: "Invitation revoked.", type: "success" });
       }
       setConfirmTarget(null);
+      await reloadTeam();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to complete action");
+      setError(
+        err instanceof Error ? err.message : "Failed to complete action",
+      );
     } finally {
       setBusy(false);
     }
@@ -675,548 +615,429 @@ export default function OrganizationTeamSettingsPage() {
       <SectionPageHeader
         title={<>Team &amp; Access Control</>}
         headingAs="h2"
-        description="Manage members, assign branches, and set granular app permissions."
+        description="Manage members, departments, designations, branches, and app permissions."
         actions={
-          <Button
-            type="button"
-            size="sm"
-            responsiveIcon
-            aria-label="Invite Member"
-            title="Invite Member"
-            onClick={openInviteDialog}
-          >
-            <UserPlus data-icon="inline-start" />
-            <span className="hidden sm:inline">Invite Member</span>
-          </Button>
+          activeTab === "members" ? (
+            <Button
+              type="button"
+              size="sm"
+              responsiveIcon
+              aria-label="Add Member"
+              title="Add Member"
+              onClick={openAddMember}
+            >
+              <UserPlus data-icon="inline-start" />
+              <span className="hidden sm:inline">Add Member</span>
+            </Button>
+          ) : null
         }
       />
 
-      {error && (
-        <Alert variant="destructive">
-          <AlertCircleIcon />
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      )}
+      <Tabs
+        value={activeTab}
+        onValueChange={(v) => setActiveTab(v as typeof activeTab)}
+      >
+        <TabsList variant="line">
+          <TabsTrigger value="members">All Members</TabsTrigger>
+          <TabsTrigger value="departments">Departments</TabsTrigger>
+          <TabsTrigger value="designations">Designations</TabsTrigger>
+        </TabsList>
+      </Tabs>
 
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="relative w-full sm:w-64">
-          <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            placeholder="Filter members"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="h-8 rounded-lg bg-card pl-8 text-sm"
-          />
-        </div>
-
-        <Select
-          value={statusFilter}
-          onValueChange={(v) => v && setStatusFilter(v as TeamStatusTab)}
-        >
-          <SelectTrigger
-            size="sm"
-            className="rounded-lg bg-card text-muted-foreground data-[state=open]:text-foreground"
-          >
-            <SelectValue>
-              {statusFilter === "all" ? (
-                "Status"
-              ) : (
-                <span className="text-foreground capitalize">
-                  {statusFilter}
-                </span>
-              )}
-            </SelectValue>
-          </SelectTrigger>
-          <SelectContent className="shadow-none">
-            <SelectItem value="all">All statuses</SelectItem>
-            <SelectItem value="active">Active</SelectItem>
-            <SelectItem value="pending">Pending</SelectItem>
-            <SelectItem value="suspended">Suspended</SelectItem>
-          </SelectContent>
-        </Select>
-
-        <Select
-          value={branchFilter}
-          onValueChange={(v) => v && setBranchFilter(v)}
-        >
-          <SelectTrigger
-            size="sm"
-            className="rounded-lg bg-card text-muted-foreground data-[state=open]:text-foreground"
-          >
-            <SelectValue>
-              {branchFilter === "all" ? (
-                "Branches"
-              ) : (
-                <span className="text-foreground">
-                  {branches.find((b) => String(b.id) === branchFilter)?.name ??
-                    "Branches"}
-                </span>
-              )}
-            </SelectValue>
-          </SelectTrigger>
-          <SelectContent className="shadow-none">
-            <SelectItem value="all">All branches</SelectItem>
-            {branches.map((b) => (
-              <SelectItem key={b.id} value={String(b.id)}>
-                {b.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-
-        {hasActiveFilter && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="h-8 px-2 text-xs text-muted-foreground"
-            onClick={() => {
-              setSearchQuery("");
-              setStatusFilter("all");
-              setBranchFilter("all");
-            }}
-          >
-            Reset
-          </Button>
-        )}
-      </div>
-
-      {teamLoading ? (
-        <TeamTableSkeleton />
-      ) : tableRows.length === 0 ? (
-        <Empty className="border bg-card py-8">
-          <EmptyHeader>
-            <EmptyMedia variant="icon">
-              {hasActiveFilter ? <Search /> : <Users />}
-            </EmptyMedia>
-            <EmptyTitle>
-              {hasActiveFilter ? "No matching members" : "No team members yet"}
-            </EmptyTitle>
-            <EmptyDescription>
-              {hasActiveFilter
-                ? "No team members or invitations matched your active filters."
-                : `Invite teammates by email or phone to collaborate on ${org.name}.`}
-            </EmptyDescription>
-          </EmptyHeader>
-        </Empty>
+      {activeTab === "departments" ? (
+        <TeamDepartmentsTab orgId={orgId} onChanged={() => void reloadTeam()} />
+      ) : activeTab === "designations" ? (
+        <TeamDesignationsTab orgId={orgId} onChanged={() => void reloadTeam()} />
       ) : (
-        <div className="overflow-hidden rounded-xl border bg-card">
-          <Table className="[&_th:first-child]:pl-4 [&_td:first-child]:pl-4 [&_th:last-child]:pr-4 [&_td:last-child]:pr-4">
-            <TableHeader>
-              <TableRow>
-                <TableHead>Member</TableHead>
-                <TableHead>Branch</TableHead>
-                <TableHead>Permissions</TableHead>
-                <TableHead>Joined</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead className="text-right">Actions</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {tableRows.map((entry) => {
-                if (entry.kind === "invite") {
-                  const inv = entry.invite;
-                  return (
-                    <TableRow key={entry.key}>
-                      <TableCell>
-                        <div className="flex items-center gap-3">
-                          {inv.name ? (
+        <>
+          {error && (
+            <Alert variant="destructive">
+              <AlertCircleIcon />
+              <AlertDescription>{error}</AlertDescription>
+            </Alert>
+          )}
+
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative w-full sm:w-64">
+              <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                placeholder="Filter members"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="h-8 rounded-lg bg-card pl-8 text-sm"
+              />
+            </div>
+
+            <Select
+              value={statusFilter}
+              onValueChange={(v) => v && setStatusFilter(v as TeamStatusTab)}
+            >
+              <SelectTrigger
+                size="sm"
+                className="rounded-lg bg-card text-muted-foreground data-[state=open]:text-foreground"
+              >
+                <SelectValue>
+                  {statusFilter === "all" ? (
+                    "Status"
+                  ) : statusFilter === "no_login" ? (
+                    <span className="text-foreground">No Login</span>
+                  ) : (
+                    <span className="text-foreground capitalize">
+                      {statusFilter}
+                    </span>
+                  )}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent className="shadow-none">
+                <SelectItem value="all">All statuses</SelectItem>
+                <SelectItem value="active">Active</SelectItem>
+                <SelectItem value="no_login">No Login</SelectItem>
+                <SelectItem value="pending">Pending</SelectItem>
+                <SelectItem value="suspended">Suspended / Inactive</SelectItem>
+              </SelectContent>
+            </Select>
+
+            <Select
+              value={branchFilter}
+              onValueChange={(v) => v && setBranchFilter(v)}
+            >
+              <SelectTrigger
+                size="sm"
+                className="rounded-lg bg-card text-muted-foreground data-[state=open]:text-foreground"
+              >
+                <SelectValue>
+                  {branchFilter === "all" ? (
+                    "Branches"
+                  ) : (
+                    <span className="text-foreground">
+                      {branches.find((b) => String(b.id) === branchFilter)
+                        ?.name ?? "Branches"}
+                    </span>
+                  )}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent className="shadow-none">
+                <SelectItem value="all">All branches</SelectItem>
+                {branches.map((b) => (
+                  <SelectItem key={b.id} value={String(b.id)}>
+                    {b.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+
+            {hasActiveFilter && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="h-8 px-2 text-xs text-muted-foreground"
+                onClick={() => {
+                  setSearchQuery("");
+                  setStatusFilter("all");
+                  setBranchFilter("all");
+                }}
+              >
+                Reset
+              </Button>
+            )}
+          </div>
+
+          {teamLoading ? (
+            <TeamTableSkeleton />
+          ) : tableRows.length === 0 ? (
+            <Empty className="rounded-xl border bg-card py-10">
+              <EmptyHeader>
+                <EmptyMedia variant="icon">
+                  {hasActiveFilter ? <Search /> : <Users />}
+                </EmptyMedia>
+                <EmptyTitle>
+                  {hasActiveFilter ? "No matching members" : "No team members yet"}
+                </EmptyTitle>
+                <EmptyDescription>
+                  {hasActiveFilter
+                    ? "No team members or invitations matched your active filters."
+                    : `Add staff members or send login invitations for ${org.name}.`}
+                </EmptyDescription>
+              </EmptyHeader>
+            </Empty>
+          ) : (
+            <div className="overflow-hidden rounded-xl border bg-card">
+              <Table className="[&_th:first-child]:pl-4 [&_td:first-child]:pl-4 [&_th:last-child]:pr-4 [&_td:last-child]:pr-4">
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Member</TableHead>
+                    <TableHead>Role &amp; Dept</TableHead>
+                    <TableHead>Branch</TableHead>
+                    <TableHead>Access</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead className="text-right">Actions</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {tableRows.map((entry) => {
+                    if (entry.kind === "invite") {
+                      const inv = entry.invite;
+                      return (
+                        <TableRow key={entry.key}>
+                          <TableCell>
+                            <div className="flex items-center gap-3">
+                              {inv.name ? (
+                                <Avatar className="size-8 shrink-0 rounded-full">
+                                  {inv.avatar && (
+                                    <AvatarImage
+                                      src={inv.avatar}
+                                      alt={inv.name}
+                                    />
+                                  )}
+                                  <AvatarFallback className="text-xs font-medium">
+                                    {getInitials(inv.name)}
+                                  </AvatarFallback>
+                                </Avatar>
+                              ) : (
+                                <div className="flex size-8 shrink-0 items-center justify-center rounded-full border bg-muted">
+                                  <Mail className="size-3.5 text-muted-foreground" />
+                                </div>
+                              )}
+                              <div className="min-w-0">
+                                <div
+                                  className={
+                                    inv.name
+                                      ? "truncate font-medium"
+                                      : "truncate font-medium text-muted-foreground"
+                                  }
+                                >
+                                  {inv.name ?? "Invited user"}
+                                </div>
+                                <div className="truncate text-xs text-muted-foreground">
+                                  {inv.email ?? inv.phone ?? "No contact"}
+                                </div>
+                              </div>
+                            </div>
+                          </TableCell>
+                          <TableCell className="text-xs text-muted-foreground">
+                            {inv.designationTitle || inv.departmentName ? (
+                              <div>
+                                <div className="text-foreground">
+                                  {inv.designationTitle || "—"}
+                                </div>
+                                {inv.departmentName && (
+                                  <div className="text-[11px] text-muted-foreground">
+                                    {inv.departmentName}
+                                  </div>
+                                )}
+                              </div>
+                            ) : (
+                              "—"
+                            )}
+                          </TableCell>
+                          <TableCell>
+                            <Badge variant="outline">{inv.branchName}</Badge>
+                          </TableCell>
+                          <TableCell className="text-xs text-muted-foreground">
+                            {inv.permissions.length} permissions
+                          </TableCell>
+                          <TableCell>
+                            <Badge variant="warning">Pending</Badge>
+                          </TableCell>
+                          <TableCell className="text-right">
+                            <DropdownMenu>
+                              <DropdownMenuTrigger
+                                render={
+                                  <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="icon-sm"
+                                    aria-label={`Actions for ${inv.email ?? inv.phone ?? "invitation"}`}
+                                  />
+                                }
+                              >
+                                <MoreHorizontal className="size-4" />
+                              </DropdownMenuTrigger>
+                              <DropdownMenuContent
+                                align="end"
+                                className="w-40 shadow-none"
+                              >
+                                {inv.email && (
+                                  <>
+                                    <DropdownMenuItem
+                                      onClick={() =>
+                                        void handleResendInviteEmail(inv)
+                                      }
+                                    >
+                                      <Mail />
+                                      Resend email
+                                    </DropdownMenuItem>
+                                    <DropdownMenuSeparator />
+                                  </>
+                                )}
+                                <DropdownMenuItem
+                                  variant="destructive"
+                                  onClick={() =>
+                                    setConfirmTarget({
+                                      kind: "invite",
+                                      invite: inv,
+                                    })
+                                  }
+                                >
+                                  <Trash2 />
+                                  Remove
+                                </DropdownMenuItem>
+                              </DropdownMenuContent>
+                            </DropdownMenu>
+                          </TableCell>
+                        </TableRow>
+                      );
+                    }
+
+                    const m = entry.member;
+                    const hasPendingUpgrade = Boolean(
+                      !m.hasLogin && m.teamId && pendingTeamIds.has(m.teamId),
+                    );
+
+                    return (
+                      <TableRow key={entry.key}>
+                        <TableCell>
+                          <div className="flex items-center gap-3">
                             <Avatar className="size-8 shrink-0 rounded-full">
-                              {inv.avatar && (
-                                <AvatarImage src={inv.avatar} alt={inv.name} />
+                              {m.avatar && (
+                                <AvatarImage src={m.avatar} alt={m.name} />
                               )}
                               <AvatarFallback className="text-xs font-medium">
-                                {getInitials(inv.name)}
+                                {getInitials(m.name)}
                               </AvatarFallback>
                             </Avatar>
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5">
+                                <span className="truncate font-medium">
+                                  {m.name}
+                                </span>
+                                {m.isOwner && (
+                                  <Badge variant="secondary">Owner</Badge>
+                                )}
+                                {!m.hasLogin && (
+                                  <Badge variant="outline" className="text-[10px]">
+                                    No Login
+                                  </Badge>
+                                )}
+                              </div>
+                              <div className="truncate text-xs text-muted-foreground">
+                                {m.email ?? m.phone ?? "No contact"}
+                              </div>
+                            </div>
+                          </div>
+                        </TableCell>
+                        <TableCell className="text-xs">
+                          {m.designationTitle || m.departmentName ? (
+                            <div>
+                              <div className="font-medium">
+                                {m.designationTitle || "—"}
+                              </div>
+                              {m.departmentName && (
+                                <div className="text-[11px] text-muted-foreground">
+                                  {m.departmentName}
+                                </div>
+                              )}
+                            </div>
                           ) : (
-                            <div className="flex size-8 shrink-0 items-center justify-center rounded-full border bg-muted">
-                              <Mail className="size-3.5 text-muted-foreground" />
-                            </div>
+                            <span className="text-muted-foreground">—</span>
                           )}
-                          <div className="min-w-0">
-                            <div
-                              className={
-                                inv.name
-                                  ? "truncate font-medium"
-                                  : "truncate font-medium text-muted-foreground"
-                              }
-                            >
-                              {inv.name ?? "Invited user"}
-                            </div>
-                            <div className="truncate text-xs text-muted-foreground">
-                              {inv.email ?? inv.phone ?? "No contact"}
-                            </div>
-                          </div>
-                        </div>
-                      </TableCell>
-                      <TableCell>
-                        <Badge variant="outline">{inv.branchName}</Badge>
-                      </TableCell>
-                      <TableCell className="text-muted-foreground">
-                        {inv.permissions.length} permissions
-                      </TableCell>
-                      <TableCell className="text-xs text-muted-foreground">
-                        Invited {formatShortDate(inv.createdAt)}
-                      </TableCell>
-                      <TableCell>
-                        <Badge variant="warning">Pending</Badge>
-                      </TableCell>
-                      <TableCell className="text-right">
-                        <DropdownMenu>
-                          <DropdownMenuTrigger
-                            render={
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="icon-sm"
-                                aria-label={`Actions for ${inv.email ?? inv.phone ?? "invitation"}`}
-                              />
-                            }
-                          >
-                            <MoreHorizontal className="size-4" />
-                          </DropdownMenuTrigger>
-                          <DropdownMenuContent
-                            align="end"
-                            className="w-40 shadow-none"
-                          >
-                            {inv.email && (
-                              <>
-                                <DropdownMenuItem
-                                  onClick={() => handleResendInviteEmail(inv)}
-                                >
-                                  <Mail />
-                                  Resend email
-                                </DropdownMenuItem>
-                                <DropdownMenuSeparator />
-                              </>
-                            )}
-                            <DropdownMenuItem
-                              variant="destructive"
-                              onClick={() =>
-                                setConfirmTarget({ kind: "invite", invite: inv })
-                              }
-                            >
-                              <Trash2 />
-                              Remove
-                            </DropdownMenuItem>
-                          </DropdownMenuContent>
-                        </DropdownMenu>
-                      </TableCell>
-                    </TableRow>
-                  );
-                }
-
-                const m = entry.member;
-                const isOrgOwner = m.userId === org.owner;
-
-                return (
-                  <TableRow key={entry.key}>
-                    <TableCell>
-                      <div className="flex items-center gap-3">
-                        <Avatar className="size-8 shrink-0 rounded-full">
-                          {m.avatar && (
-                            <AvatarImage src={m.avatar} alt={m.name} />
+                        </TableCell>
+                        <TableCell>
+                          <Badge variant="outline">{m.branchName}</Badge>
+                        </TableCell>
+                        <TableCell className="text-xs text-muted-foreground">
+                          {!m.hasLogin
+                            ? hasPendingUpgrade
+                              ? "Invite pending"
+                              : "No login"
+                            : m.isOwner || m.permissions.includes("*")
+                              ? "Full permissions (*)"
+                              : `${m.permissions.length} permissions`}
+                        </TableCell>
+                        <TableCell>
+                          {m.status === "suspended" ? (
+                            <Badge variant="destructive">Suspended</Badge>
+                          ) : m.status === "terminated" ? (
+                            <Badge variant="destructive">Terminated</Badge>
+                          ) : m.status === "on_leave" ? (
+                            <Badge variant="warning">On Leave</Badge>
+                          ) : m.status === "inactive" ? (
+                            <Badge variant="secondary">Inactive</Badge>
+                          ) : (
+                            <Badge variant="success">Active</Badge>
                           )}
-                          <AvatarFallback className="text-xs font-medium">
-                            {getInitials(m.name)}
-                          </AvatarFallback>
-                        </Avatar>
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5">
-                            <span className="truncate font-medium">
-                              {m.name}
-                            </span>
-                            {isOrgOwner && (
-                              <Badge variant="secondary">Owner</Badge>
-                            )}
-                          </div>
-                          <div className="truncate text-xs text-muted-foreground">
-                            {m.email ?? m.phone ?? "No contact"}
-                          </div>
-                        </div>
-                      </div>
-                    </TableCell>
-                    <TableCell>
-                      <Badge variant="outline">{m.branchName}</Badge>
-                    </TableCell>
-                    <TableCell className="text-muted-foreground">
-                      {isOrgOwner || m.permissions.includes("*")
-                        ? "Full permissions (*)"
-                        : `${m.permissions.length} permissions`}
-                    </TableCell>
-                    <TableCell className="text-xs text-muted-foreground">
-                      {formatShortDate(m.joinedAt)}
-                    </TableCell>
-                    <TableCell>
-                      {m.status === "suspended" ? (
-                        <Badge variant="destructive">Suspended</Badge>
-                      ) : m.status === "inactive" ? (
-                        <Badge variant="secondary">Inactive</Badge>
-                      ) : (
-                        <Badge variant="success">Active</Badge>
-                      )}
-                    </TableCell>
-                    <TableCell className="text-right">
-                      {isOrgOwner ? (
-                        <span className="text-xs text-muted-foreground">—</span>
-                      ) : (
-                        <DropdownMenu>
-                          <DropdownMenuTrigger
-                            render={
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="icon-sm"
-                                aria-label={`Actions for ${m.name}`}
-                              />
-                            }
-                          >
-                            <MoreHorizontal className="size-4" />
-                          </DropdownMenuTrigger>
-                          <DropdownMenuContent
-                            align="end"
-                            className="w-40 shadow-none"
-                          >
-                            <DropdownMenuItem
-                              onClick={() => {
-                                setEditingMember(m);
-                                setEditBranchId(String(m.branchId));
-                                setEditStatus(
-                                  m.status === "suspended"
-                                    ? "suspended"
-                                    : "active",
-                                );
-                                setEditPerms(m.permissions);
-                                setError(null);
-                                setSheetError(null);
-                              }}
-                            >
-                              <Pencil />
-                              Edit
-                            </DropdownMenuItem>
-                            <DropdownMenuSeparator />
-                            <DropdownMenuItem
-                              variant="destructive"
-                              onClick={() =>
-                                setConfirmTarget({ kind: "member", member: m })
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <DropdownMenu>
+                            <DropdownMenuTrigger
+                              render={
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="icon-sm"
+                                  aria-label={`Actions for ${m.name}`}
+                                />
                               }
                             >
-                              <Trash2 />
-                              Remove
-                            </DropdownMenuItem>
-                          </DropdownMenuContent>
-                        </DropdownMenu>
-                      )}
-                    </TableCell>
-                  </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
-        </div>
+                              <MoreHorizontal className="size-4" />
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent
+                              align="end"
+                              className="w-40 shadow-none"
+                            >
+                              <DropdownMenuItem
+                                onClick={() => openEditMember(m)}
+                              >
+                                <Pencil />
+                                Edit
+                              </DropdownMenuItem>
+                              {!m.isOwner && (
+                                <>
+                                  <DropdownMenuSeparator />
+                                  <DropdownMenuItem
+                                    variant="destructive"
+                                    onClick={() =>
+                                      setConfirmTarget({
+                                        kind: "member",
+                                        member: m,
+                                      })
+                                    }
+                                  >
+                                    <Trash2 />
+                                    Remove
+                                  </DropdownMenuItem>
+                                </>
+                              )}
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            </div>
+          )}
+        </>
       )}
 
-      {/* Invite Member Drawer */}
-      <Sheet
-        open={inviteOpen}
-        onOpenChange={(open) => {
-          if (!busy) setInviteOpen(open);
-        }}
-      >
-        <SheetContent
-          side="right"
-          className="w-full p-0 sm:max-w-2xl"
-        >
-          <SheetHeader className="border-b px-4 py-3.5 pr-12 sm:px-6 sm:py-4">
-            <SheetTitle>Invite Team Member</SheetTitle>
-            <SheetDescription>
-              Send an email or phone invitation with branch access and app
-              permissions.
-            </SheetDescription>
-          </SheetHeader>
-
-          <form
-            onSubmit={handleSendInvite}
-            className="flex min-h-0 flex-1 flex-col"
-          >
-            <ScrollArea className="min-h-0 flex-1">
-              <div className="flex min-w-0 flex-col gap-5 p-4 sm:p-6">
-                {sheetError && (
-                  <Alert variant="destructive">
-                    <AlertCircleIcon />
-                    <AlertDescription>{sheetError}</AlertDescription>
-                  </Alert>
-                )}
-
-                <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="invite-contact">Email or phone</Label>
-                  <Input
-                    id="invite-contact"
-                    className="w-full"
-                    placeholder="teammate@company.com"
-                    value={contact}
-                    onChange={(e) => setContact(e.target.value)}
-                    required
-                  />
-                </div>
-
-                <div className="flex flex-col gap-1.5">
-                  <Label>Assign branch</Label>
-                  <Select
-                    value={inviteBranchId}
-                    onValueChange={(v) => v && setInviteBranchId(v)}
-                  >
-                    <SelectTrigger className="w-full">
-                      <SelectValue>
-                        {branches.find((b) => String(b.id) === inviteBranchId)
-                          ?.name ?? "Select a branch"}
-                      </SelectValue>
-                    </SelectTrigger>
-                    <SelectContent className="shadow-none">
-                      {branches.map((b) => (
-                        <SelectItem key={b.id} value={String(b.id)}>
-                          {b.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                <AppPermissionCards
-                  apps={installedApps}
-                  value={invitePerms}
-                  onChange={(next) => {
-                    setInvitePerms(next);
-                    if (next.length > 0 && sheetError) {
-                      setSheetError(null);
-                    }
-                  }}
-                />
-              </div>
-            </ScrollArea>
-
-            <SheetFooter className="flex-row flex-wrap justify-end gap-2 border-t px-4 py-3.5 sm:px-6 sm:py-4">
-              <Button
-                type="button"
-                variant="outline"
-                disabled={busy}
-                onClick={() => setInviteOpen(false)}
-              >
-                Cancel
-              </Button>
-              <Button type="submit" disabled={busy || invitePerms.length === 0}>
-                {busy && (
-                  <Loader2 data-icon="inline-start" className="animate-spin" />
-                )}
-                Send Invitation
-              </Button>
-            </SheetFooter>
-          </form>
-        </SheetContent>
-      </Sheet>
-
-      {/* Edit Member Access Drawer */}
-      <Sheet
-        open={Boolean(editingMember)}
-        onOpenChange={(open) => {
-          if (!open && !busy) setEditingMember(null);
-        }}
-      >
-        <SheetContent
-          side="right"
-          className="w-full p-0 sm:max-w-2xl"
-        >
-          <SheetHeader className="border-b px-4 py-3.5 pr-12 sm:px-6 sm:py-4">
-            <SheetTitle>Edit Member Access</SheetTitle>
-            <SheetDescription>
-              Update branch assignment, status, and permissions for{" "}
-              {editingMember?.name}.
-            </SheetDescription>
-          </SheetHeader>
-
-          <form
-            onSubmit={handleSaveMember}
-            className="flex min-h-0 flex-1 flex-col"
-          >
-            <ScrollArea className="min-h-0 flex-1">
-              <div className="flex min-w-0 flex-col gap-5 p-4 sm:p-6">
-                {sheetError && (
-                  <Alert variant="destructive">
-                    <AlertCircleIcon />
-                    <AlertDescription>{sheetError}</AlertDescription>
-                  </Alert>
-                )}
-
-                <div className="flex flex-col gap-1.5">
-                  <Label>Branch</Label>
-                  <Select
-                    value={editBranchId}
-                    onValueChange={(v) => v && setEditBranchId(v)}
-                  >
-                    <SelectTrigger className="w-full">
-                      <SelectValue>
-                        {branches.find((b) => String(b.id) === editBranchId)
-                          ?.name ?? "Select a branch"}
-                      </SelectValue>
-                    </SelectTrigger>
-                    <SelectContent className="shadow-none">
-                      {branches.map((b) => (
-                        <SelectItem key={b.id} value={String(b.id)}>
-                          {b.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                <div className="flex flex-col gap-1.5">
-                  <Label>Status</Label>
-                  <Select
-                    value={editStatus}
-                    onValueChange={(v) =>
-                      setEditStatus(v === "suspended" ? "suspended" : "active")
-                    }
-                  >
-                    <SelectTrigger className="w-full">
-                      <SelectValue>
-                        {editStatus === "suspended" ? "Suspended" : "Active"}
-                      </SelectValue>
-                    </SelectTrigger>
-                    <SelectContent className="shadow-none">
-                      <SelectItem value="active">Active</SelectItem>
-                      <SelectItem value="suspended">Suspended</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                <AppPermissionCards
-                  apps={installedApps}
-                  value={editPerms}
-                  onChange={setEditPerms}
-                />
-              </div>
-            </ScrollArea>
-
-            <SheetFooter className="flex-row flex-wrap justify-end gap-2 border-t px-4 py-3.5 sm:px-6 sm:py-4">
-              <Button
-                type="button"
-                variant="outline"
-                disabled={busy}
-                onClick={() => setEditingMember(null)}
-              >
-                Cancel
-              </Button>
-              <Button type="submit" disabled={busy || editPerms.length === 0}>
-                {busy && (
-                  <Loader2 data-icon="inline-start" className="animate-spin" />
-                )}
-                Save Access
-              </Button>
-            </SheetFooter>
-          </form>
-        </SheetContent>
-      </Sheet>
+      <TeamMemberFormSheet
+        open={sheetOpen}
+        onOpenChange={setSheetOpen}
+        mode={sheetMode}
+        member={editingMember}
+        existingMembers={members}
+        org={{ id: org.id, name: org.name }}
+        defaultBranchId={branch.id}
+        branches={branches}
+        departments={departments}
+        designations={designations}
+        installedApps={installedApps}
+        inviterName={user.name ?? user.email ?? "Owner"}
+        inviterId={user.id}
+        onSuccess={() => void reloadTeam()}
+      />
 
       <Dialog
         open={Boolean(confirmTarget)}
@@ -1233,7 +1054,9 @@ export default function OrganizationTeamSettingsPage() {
             </DialogTitle>
             <DialogDescription>
               {confirmTarget?.kind === "member"
-                ? `This will remove ${confirmTarget.member.name}'s access to ${confirmTarget.member.branchName} in ${org.name}.`
+                ? confirmTarget.member.hasLogin
+                  ? `This will remove ${confirmTarget.member.name}'s login access to ${confirmTarget.member.branchName} in ${org.name}. Their team record will remain safely preserved.`
+                  : `This will permanently remove ${confirmTarget.member.name} from ${org.name}'s team.`
                 : `This will revoke the pending invitation for ${confirmTarget?.invite.email ?? confirmTarget?.invite.phone} (${confirmTarget?.invite.branchName}).`}
             </DialogDescription>
           </DialogHeader>
@@ -1250,7 +1073,7 @@ export default function OrganizationTeamSettingsPage() {
               type="button"
               variant="destructive"
               disabled={busy}
-              onClick={handleConfirmRemove}
+              onClick={() => void handleConfirmRemove()}
             >
               {busy && (
                 <Loader2 data-icon="inline-start" className="animate-spin" />

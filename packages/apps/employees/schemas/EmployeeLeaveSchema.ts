@@ -1,6 +1,5 @@
 import { Model, XQL } from "xansql";
-import { BranchSchema, OrganizationSchema } from "xanos/db";
-import EmployeeSchema from "./EmployeeSchema";
+import { BranchSchema, OrganizationSchema, OrganizationTeamSchema } from "xanos/db";
 
 export type LeaveType = "casual" | "sick" | "annual" | "unpaid" | "emergency";
 export type LeaveStatus = "pending" | "approved" | "rejected";
@@ -11,7 +10,7 @@ class EmployeeLeaveSchema extends Model {
     id: XQL.id(),
     organization: XQL.one(OrganizationSchema).onDelete("CASCADE").index(),
     branch: XQL.one(BranchSchema).onDelete("CASCADE").index(),
-    employee: XQL.one(EmployeeSchema).onDelete("CASCADE").index(),
+    employee: XQL.one(OrganizationTeamSchema).onDelete("CASCADE").index(),
     type: XQL.enum(["casual", "sick", "annual", "unpaid", "emergency"] as const)
       .default("casual")
       .index(),

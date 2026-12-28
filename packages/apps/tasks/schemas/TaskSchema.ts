@@ -21,9 +21,12 @@ export const TASK_STATUSES = [
 
 export const TASK_PRIORITIES = ["low", "medium", "high", "urgent"] as const;
 
+export const TASK_RECURRENCES = ["none", "daily", "weekly", "monthly"] as const;
+
 export type TaskType = (typeof TASK_TYPES)[number];
 export type TaskStatus = (typeof TASK_STATUSES)[number];
 export type TaskPriority = (typeof TASK_PRIORITIES)[number];
+export type TaskRecurrence = (typeof TASK_RECURRENCES)[number];
 
 class TaskSchema extends Model {
   table = "tasks";
@@ -36,6 +39,7 @@ class TaskSchema extends Model {
     type: XQL.enum(TASK_TYPES).default("general").index(),
     status: XQL.enum(TASK_STATUSES).default("todo").index(),
     priority: XQL.enum(TASK_PRIORITIES).default("medium").index(),
+    recurrence: XQL.enum(TASK_RECURRENCES).default("none").index(),
     dueDate: XQL.string(10).nullable().index(), // YYYY-MM-DD
     dueTime: XQL.string(5).nullable(), // HH:mm
     completedAt: XQL.date().nullable(),

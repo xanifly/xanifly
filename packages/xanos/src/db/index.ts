@@ -42,7 +42,13 @@ export {
   OrganizationTeamDepartmentSchema,
   OrganizationTeamDesignationSchema,
 };
-export type { OrganizationTeamStatus } from "./schemas/organization/OrganizationTeamSchema";
+export type {
+  OrganizationTeamBloodGroup,
+  OrganizationTeamEmploymentType,
+  OrganizationTeamGender,
+  OrganizationTeamPaymentMethod,
+  OrganizationTeamStatus,
+} from "./schemas/organization/OrganizationTeamSchema";
 export { toPublicUploadUrl } from "./utils";
 export const UserModel = db.model(UserSchema);
 export const UserProfileModel = db.model(UserProfileSchema);

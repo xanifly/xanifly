@@ -1,7 +1,5 @@
 import db from "xanos/db";
 import EmployeeApplicantSchema from "./schemas/EmployeeApplicantSchema";
-import EmployeeDepartmentSchema from "./schemas/EmployeeDepartmentSchema";
-import EmployeeDesignationSchema from "./schemas/EmployeeDesignationSchema";
 import EmployeeDocumentSchema from "./schemas/EmployeeDocumentSchema";
 import EmployeeExpenseClaimSchema from "./schemas/EmployeeExpenseClaimSchema";
 import EmployeeJobSchema from "./schemas/EmployeeJobSchema";
@@ -10,12 +8,8 @@ import EmployeeLifecycleTaskSchema from "./schemas/EmployeeLifecycleTaskSchema";
 import EmployeePayrollSchema from "./schemas/EmployeePayrollSchema";
 import EmployeePerformanceSchema from "./schemas/EmployeePerformanceSchema";
 import EmployeeSalaryStructureSchema from "./schemas/EmployeeSalaryStructureSchema";
-import EmployeeSchema from "./schemas/EmployeeSchema";
 import EmployeeTrainingSchema from "./schemas/EmployeeTrainingSchema";
 
-export const EmployeeModel = db.model(EmployeeSchema);
-export const EmployeeDepartmentModel = db.model(EmployeeDepartmentSchema);
-export const EmployeeDesignationModel = db.model(EmployeeDesignationSchema);
 export const EmployeeDocumentModel = db.model(EmployeeDocumentSchema);
 export const EmployeeLifecycleTaskModel = db.model(EmployeeLifecycleTaskSchema);
 export const EmployeeLeaveModel = db.model(EmployeeLeaveSchema);
@@ -29,8 +23,6 @@ export const EmployeeApplicantModel = db.model(EmployeeApplicantSchema);
 
 export {
   EmployeeApplicantSchema,
-  EmployeeDepartmentSchema,
-  EmployeeDesignationSchema,
   EmployeeDocumentSchema,
   EmployeeExpenseClaimSchema,
   EmployeeJobSchema,
@@ -39,17 +31,15 @@ export {
   EmployeePayrollSchema,
   EmployeePerformanceSchema,
   EmployeeSalaryStructureSchema,
-  EmployeeSchema,
   EmployeeTrainingSchema,
 };
 
 export type {
-  EmployeeBloodGroup,
-  EmployeeGender,
-  EmployeePaymentMethod,
-  EmployeeStatus,
-  EmploymentType,
-} from "./schemas/EmployeeSchema";
+  OrganizationTeamBloodGroup as EmployeeBloodGroup,
+  OrganizationTeamEmploymentType as EmploymentType,
+  OrganizationTeamGender as EmployeeGender,
+  OrganizationTeamPaymentMethod as EmployeePaymentMethod,
+} from "xanos/db";
 export type { EmployeeDocumentType } from "./schemas/EmployeeDocumentSchema";
 export type {
   LifecycleTaskStatus,

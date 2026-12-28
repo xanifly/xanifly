@@ -1,13 +1,10 @@
-import { Plus, Users } from "lucide-react";
+import { Users } from "lucide-react";
 import type { AppConfig } from "xanos";
 import { employeesDrawers } from "./drawers";
 import { employeesPermission } from "./permission";
 import {
   EmployeeApplicantModel,
-  EmployeeDepartmentModel,
-  EmployeeDesignationModel,
   EmployeeDocumentModel,
-  EmployeeModel,
   EmployeeExpenseClaimModel,
   EmployeeJobModel,
   EmployeeLeaveModel,
@@ -22,7 +19,8 @@ const config: AppConfig = {
   type: "app",
   id: "employees",
   name: "Employees",
-  description: "Staff directory, attendance, leaves, payroll, expenses, reviews & training — controlled by permissions.",
+  description:
+    "HR profiles, payroll, leaves, expenses, documents, performance, training & hiring built on top of your organization Team.",
   icon: Users,
   color: "#ec4899",
   category: "hr",
@@ -47,20 +45,14 @@ const config: AppConfig = {
   order: 90,
   onUninstall: {
     message:
-      "Uninstalling Employees will permanently delete all staff records, attendance, leaves, payroll & claims.",
+      "Uninstalling Employees will permanently delete all HR profiles, leaves, payroll & claims. Core team members remain safe.",
     callback() {},
   },
   permissions: employeesPermission,
   drawers: employeesDrawers,
-  contextMenu: [
-    { label: "Add Employee", icon: Plus, drawer: "employees:employee", permission: "manage" },
-    { label: "Employees", icon: Users, href: "/", permission: "view" },
-  ],
+  contextMenu: [{ label: "Employees", icon: Users, href: "/", permission: "view" }],
   ai: {
     models: {
-      EmployeeModel,
-      EmployeeDepartmentModel,
-      EmployeeDesignationModel,
       EmployeeDocumentModel,
       EmployeeLifecycleTaskModel,
       EmployeeLeaveModel,
@@ -74,9 +66,7 @@ const config: AppConfig = {
     },
     navigate: [
       { name: "employees_list", url: "/employees", description: "All employees directory" },
-      { name: "employees_departments", url: "/employees/departments", description: "Departments directory" },
-      { name: "employees_designations", url: "/employees/designations", description: "Job designations" },
-      { name: "employees_org_chart", url: "/employees/org-chart", description: "Organization chart" },
+      { name: "employees_org_chart", url: "/employees/org-chart", description: "Employee reporting chart" },
       { name: "employees_documents", url: "/employees/documents", description: "Employee documents" },
       { name: "employees_lifecycle", url: "/employees/lifecycle", description: "Onboarding & offboarding tasks" },
       { name: "employees_leaves", url: "/employees/leaves", description: "Staff leave requests" },
@@ -88,9 +78,6 @@ const config: AppConfig = {
       { name: "employees_hiring", url: "/employees/hiring", description: "Job openings & applicants" },
     ],
     actions: [
-      { name: "create_employee", description: "Open the Add Employee drawer.", drawer: "employees:employee" },
-      { name: "create_department", description: "Open the Add Department drawer.", drawer: "employees:department" },
-      { name: "create_designation", description: "Open the Add Designation drawer.", drawer: "employees:designation" },
       { name: "create_leave", description: "Open the Leave Request drawer.", drawer: "employees:leave" },
       { name: "create_expense_claim", description: "Open the Expense Claim drawer.", drawer: "employees:claim" },
     ],

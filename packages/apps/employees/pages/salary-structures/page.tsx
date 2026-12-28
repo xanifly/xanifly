@@ -10,6 +10,7 @@ import {
   EmptyMedia,
   EmptyTitle,
   SectionPageHeader,
+  Skeleton,
   Table,
   TableBody,
   TableCell,
@@ -62,7 +63,41 @@ export default function HrmSalaryStructuresPage() {
         }
       />
 
-      {rows.length === 0 ? (
+      {state.isLoading ? (
+        <div className="min-w-0 overflow-hidden rounded-xl border bg-card">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Structure</TableHead>
+                <TableHead className="text-right">Base</TableHead>
+                <TableHead className="text-right">Allowances</TableHead>
+                <TableHead className="text-right">Deductions</TableHead>
+                <TableHead className="text-right">Net Total</TableHead>
+                {(canPayroll || canDelete) && <TableHead className="w-24 text-right">Actions</TableHead>}
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {[0, 1, 2, 3].map((idx) => (
+                <TableRow key={idx}>
+                  <TableCell><Skeleton className="h-3.5 w-32" /></TableCell>
+                  <TableCell className="text-right"><Skeleton className="ml-auto h-3.5 w-20" /></TableCell>
+                  <TableCell className="text-right"><Skeleton className="ml-auto h-3.5 w-20" /></TableCell>
+                  <TableCell className="text-right"><Skeleton className="ml-auto h-3.5 w-20" /></TableCell>
+                  <TableCell className="text-right"><Skeleton className="ml-auto h-3.5 w-20" /></TableCell>
+                  {(canPayroll || canDelete) && (
+                    <TableCell className="text-right">
+                      <div className="inline-flex gap-1">
+                        <Skeleton className="size-7 rounded-md" />
+                        <Skeleton className="size-7 rounded-md" />
+                      </div>
+                    </TableCell>
+                  )}
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      ) : rows.length === 0 ? (
         <Empty className="border bg-card py-14">
           <EmptyHeader>
             <EmptyMedia variant="icon"><Layers /></EmptyMedia>

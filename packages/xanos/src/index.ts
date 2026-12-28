@@ -5,14 +5,28 @@ export { Auth, type AuthUser, type LoginCredentials } from "./auth";
 export {
   Confirm,
   ConfirmHost,
+  SecureConfirmDialog,
   type ConfirmOptions,
   type ConfirmVariant,
+  type SecureConfirmDialogProps,
 } from "./components/layout/ConfirmHost";
 export {
   Drawer,
   DrawerHost,
   type DrawerOpenOptions,
 } from "./components/layout/DrawerHost";
+export {
+  TeamMemberDrawer,
+  TeamMemberFormContent,
+  TeamMemberFormSheet,
+  type TeamDepartmentOption,
+  type TeamDesignationOption,
+  type TeamMemberDrawerProps,
+  type TeamMemberFormProps,
+  type TeamMemberFormSheetProps,
+  type TeamMemberSaveResult,
+  type UnifiedTeamMemberRow,
+} from "./partials/user/settings/TeamMemberFormSheet";
 export {
   Notification,
   type NotificationSendInput,

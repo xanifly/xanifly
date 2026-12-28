@@ -11,6 +11,7 @@ import {
   EmptyMedia,
   EmptyTitle,
   SectionPageHeader,
+  Skeleton,
   Table,
   TableBody,
   TableCell,
@@ -62,7 +63,41 @@ export default function HrmTrainingPage() {
         }
       />
 
-      {rows.length === 0 ? (
+      {state.isLoading ? (
+        <div className="min-w-0 overflow-hidden rounded-xl border bg-card">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Program</TableHead>
+                <TableHead>Trainer</TableHead>
+                <TableHead>Dates</TableHead>
+                <TableHead className="text-right">Participants</TableHead>
+                <TableHead>Status</TableHead>
+                {(canManage || canDelete) && <TableHead className="w-24 text-right">Actions</TableHead>}
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {[0, 1, 2, 3].map((idx) => (
+                <TableRow key={idx}>
+                  <TableCell><Skeleton className="h-3.5 w-36" /></TableCell>
+                  <TableCell><Skeleton className="h-3.5 w-24" /></TableCell>
+                  <TableCell><Skeleton className="h-3.5 w-32" /></TableCell>
+                  <TableCell className="text-right"><Skeleton className="ml-auto h-3.5 w-10" /></TableCell>
+                  <TableCell><Skeleton className="h-5 w-16 rounded-full" /></TableCell>
+                  {(canManage || canDelete) && (
+                    <TableCell className="text-right">
+                      <div className="inline-flex gap-1">
+                        <Skeleton className="size-7 rounded-md" />
+                        <Skeleton className="size-7 rounded-md" />
+                      </div>
+                    </TableCell>
+                  )}
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      ) : rows.length === 0 ? (
         <Empty className="border bg-card py-14">
           <EmptyHeader>
             <EmptyMedia variant="icon"><GraduationCap /></EmptyMedia>

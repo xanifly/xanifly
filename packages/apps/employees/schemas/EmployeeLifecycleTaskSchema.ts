@@ -1,6 +1,5 @@
 import { Model, XQL } from "xansql";
-import { OrganizationSchema } from "xanos/db";
-import EmployeeSchema from "./EmployeeSchema";
+import { OrganizationSchema, OrganizationTeamSchema } from "xanos/db";
 
 export type LifecycleType = "onboarding" | "offboarding";
 export type LifecycleTaskStatus = "pending" | "in_progress" | "completed";
@@ -10,7 +9,7 @@ class EmployeeLifecycleTaskSchema extends Model {
   schema = {
     id: XQL.id(),
     organization: XQL.one(OrganizationSchema).onDelete("CASCADE").index(),
-    employee: XQL.one(EmployeeSchema).onDelete("CASCADE").index(),
+    employee: XQL.one(OrganizationTeamSchema).onDelete("CASCADE").index(),
     type: XQL.enum(["onboarding", "offboarding"] as const)
       .default("onboarding")
       .index(),

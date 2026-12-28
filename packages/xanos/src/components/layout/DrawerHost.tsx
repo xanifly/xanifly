@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { getRegisteredApps } from "@/lib/appRegistry";
 import { createPermissionChecker } from "@/lib/permissions";
+import { TeamMemberDrawer } from "@/partials/user/settings/TeamMemberFormSheet";
 import type { AppDrawerConfig, AppDrawerSize } from "@/types/app";
 import {
   Sheet,
@@ -60,6 +61,16 @@ function getSnapshot(): DrawerEntry[] {
   return stack;
 }
 
+const coreDrawers: Record<string, AppDrawerConfig<any, any>> = {
+  "team-member": {
+    title: "Add Team Member",
+    description:
+      "Add a staff member or send a login invitation with department, designation, and permissions.",
+    className: "w-full sm:max-w-2xl",
+    component: TeamMemberDrawer,
+  },
+};
+
 function resolveDrawerConfig(
   id: string,
 ): {
@@ -71,6 +82,11 @@ function resolveDrawerConfig(
   if (sep <= 0 || sep >= id.length - 1) return null;
   const appId = id.slice(0, sep);
   const drawerKey = id.slice(sep + 1);
+  if (appId === "core") {
+    const config = coreDrawers[drawerKey];
+    if (!config) return null;
+    return { appId, drawerKey, config };
+  }
   const app = getRegisteredApps().find((a) => a.id === appId);
   const config = app?.drawers?.[drawerKey];
   if (!app || !config) return null;
@@ -126,7 +142,10 @@ export const Drawer = {
         isOwner: workspaceGuard.isOwner,
         installedApps: [...workspaceGuard.installedApps],
       });
-      if (!workspaceGuard.installedApps.includes(resolved.appId)) {
+      if (
+        resolved.appId !== "core" &&
+        !workspaceGuard.installedApps.includes(resolved.appId)
+      ) {
         toast.add({
           title: `App "${resolved.appId}" is not installed in this organization.`,
           type: "error",

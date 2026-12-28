@@ -40,7 +40,7 @@ import {
   Textarea,
   toast,
 } from "xanos/ui";
-import { EmployeeModel } from "@xanos/employees/db";
+import { loadOrgStaff } from "@xanos/employees/lib";
 import {
   HrmAttendanceModel,
   type AttendanceStatus,
@@ -133,15 +133,32 @@ export default function HrmAttendancePage() {
         records: new Map<number, AttendanceRecord>(),
       };
     }
-    const empWhere: Record<string, any> = { organization: orgId, status: "active" };
-    if (!isOwner && workspace?.branch.id) empWhere.branch = workspace.branch.id;
-    const [employees, attendance] = await Promise.all([
-      EmployeeModel.find({ where: empWhere, order: { name: "asc" } }),
+    const [staff, attendance] = await Promise.all([
+      loadOrgStaff(orgId, {
+        branchId: !isOwner ? workspace?.branch.id : null,
+      }),
       HrmAttendanceModel.find({ where: { organization: orgId, date } }),
     ]);
+    const activeStaff = staff.filter((s) => s.status === "active");
+    const teamByEmployeeId = new Map<number, number>();
+    for (const s of activeStaff) {
+      teamByEmployeeId.set(s.teamId, s.teamId);
+    }
+    const employees = activeStaff.map((s) => ({
+      id: s.teamId,
+      teamId: s.teamId,
+      employeeId: s.employeeId,
+      branch: s.branchId,
+      name: s.name,
+      roleTitle: s.designationTitle,
+      department: s.departmentName,
+    }));
     const records = new Map<number, AttendanceRecord>();
     for (const a of attendance) {
-      records.set(extractRelationId(a.employee), {
+      const empId = extractRelationId(a.employee);
+      const key = teamByEmployeeId.get(empId);
+      if (!key) continue;
+      records.set(key, {
         id: Number(a.id),
         status: (a.status ?? "present") as AttendanceStatus,
         note: typeof a.note === "string" ? a.note : "",
@@ -234,11 +251,12 @@ export default function HrmAttendancePage() {
           data: { status },
         });
       } else {
+        const resolvedEmpId = Number(emp.teamId);
         const created: any = await HrmAttendanceModel.create({
           data: {
             organization: orgId,
             branch: extractRelationId(emp.branch) || workspace.branch.id,
-            employee: empId,
+            employee: resolvedEmpId,
             date,
             status,
             note: prevRec?.note || null,
@@ -322,7 +340,7 @@ export default function HrmAttendancePage() {
             data: {
               organization: orgId,
               branch: extractRelationId(emp.branch) || workspace.branch.id,
-              employee: Number(emp.id),
+              employee: Number(emp.teamId),
               date,
               status: "present",
             },

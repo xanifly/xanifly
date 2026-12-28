@@ -24,6 +24,7 @@ import {
   EmptyMedia,
   EmptyTitle,
   SectionPageHeader,
+  Skeleton,
   Table,
   TableBody,
   TableCell,
@@ -32,7 +33,8 @@ import {
   TableRow,
   toast,
 } from "xanos/ui";
-import { EmployeeDocumentModel, EmployeeModel } from "../../db";
+import { EmployeeDocumentModel } from "../../db";
+import { buildEmployeeNameMap } from "../../lib/staffLoader";
 import { employeesPermission } from "../../permission";
 
 function isPdfUrl(url: string): boolean {
@@ -105,15 +107,13 @@ export default function EmployeeDocumentsPage() {
 
   const state = useSync(async () => {
     if (!orgId) return { docs: [], empMap: new Map<number, string>() };
-    const [employees, docs] = await Promise.all([
-      EmployeeModel.find({ where: { organization: orgId } }),
+    const [empMap, docs] = await Promise.all([
+      buildEmployeeNameMap(orgId),
       EmployeeDocumentModel.find({
         where: { organization: orgId },
         order: { id: "desc" },
       }),
     ]);
-    const empMap = new Map<number, string>();
-    for (const e of employees) empMap.set(Number(e.id), String(e.name ?? ""));
     return { docs, empMap };
   }, [orgId]);
 
@@ -193,7 +193,38 @@ export default function EmployeeDocumentsPage() {
         }
       />
 
-      {docs.length === 0 ? (
+      {state.isLoading ? (
+        <div className="min-w-0 overflow-hidden rounded-xl border bg-card">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Document</TableHead>
+                <TableHead>Employee</TableHead>
+                <TableHead>Type</TableHead>
+                <TableHead>Expires</TableHead>
+                <TableHead className="w-36 text-right">Actions</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {[0, 1, 2, 3].map((idx) => (
+                <TableRow key={idx}>
+                  <TableCell><Skeleton className="h-3.5 w-36" /></TableCell>
+                  <TableCell><Skeleton className="h-3.5 w-28" /></TableCell>
+                  <TableCell><Skeleton className="h-5 w-20 rounded-full" /></TableCell>
+                  <TableCell><Skeleton className="h-3.5 w-20" /></TableCell>
+                  <TableCell className="text-right">
+                    <div className="inline-flex items-center gap-1">
+                      <Skeleton className="size-7 rounded-md" />
+                      <Skeleton className="size-7 rounded-md" />
+                      <Skeleton className="size-7 rounded-md" />
+                    </div>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      ) : docs.length === 0 ? (
         <Empty className="rounded-xl border bg-card py-14">
           <EmptyHeader>
             <EmptyMedia variant="icon">

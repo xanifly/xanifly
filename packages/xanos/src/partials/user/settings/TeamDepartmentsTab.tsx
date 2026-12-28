@@ -30,6 +30,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "@/components/ui/toast";
+import { TeamDepartmentsTableSkeleton } from "@/skeleton/user/settings/TeamSettingsSkeleton";
 import { OrganizationTeamDepartmentModel } from "xanos/db";
 
 export type TeamDepartmentRow = {
@@ -157,7 +158,9 @@ export function TeamDepartmentsTab({
         </Button>
       </div>
 
-      {rows.length === 0 ? (
+      {state.isLoading ? (
+        <TeamDepartmentsTableSkeleton />
+      ) : rows.length === 0 ? (
         <Empty className="rounded-xl border bg-card py-10">
           <EmptyHeader>
             <EmptyMedia variant="icon">

@@ -1,13 +1,12 @@
 import { Model, XQL } from "xansql";
-import { OrganizationSchema } from "xanos/db";
-import EmployeeSchema from "./EmployeeSchema";
+import { OrganizationSchema, OrganizationTeamSchema } from "xanos/db";
 
 class EmployeePerformanceSchema extends Model {
   table = "employee_performance_reviews";
   schema = {
     id: XQL.id(),
     organization: XQL.one(OrganizationSchema).onDelete("CASCADE").index(),
-    employee: XQL.one(EmployeeSchema).onDelete("CASCADE").index(),
+    employee: XQL.one(OrganizationTeamSchema).onDelete("CASCADE").index(),
     period: XQL.string(40), // e.g. Q4 2026
     rating: XQL.number().int().default(3), // 1-5
     goals: XQL.string(400).nullable(),

@@ -19,7 +19,7 @@ import {
   Users,
 } from "lucide-react";
 import { useSync } from "xansync";
-import { Drawer, extractRelationId } from "xanos";
+import { Drawer } from "xanos";
 import { useUserBranchWorkspace } from "xanos/hooks";
 import {
   Avatar,
@@ -33,12 +33,9 @@ import {
   EmptyTitle,
   Input,
   SectionPageHeader,
+  Skeleton,
 } from "xanos/ui";
-import {
-  EmployeeDepartmentModel,
-  EmployeeDesignationModel,
-  EmployeeModel,
-} from "../../db";
+import { loadOrgStaff, type StaffMember } from "../../lib/staffLoader";
 import { employeesPermission } from "../../permission";
 
 type OrgNode = {
@@ -48,7 +45,7 @@ type OrgNode = {
   roleTitle: string;
   department: string | null;
   status: string;
-  raw: any;
+  staff: StaffMember;
   children: OrgNode[];
 };
 
@@ -115,13 +112,13 @@ function FlowOrgNode({
         ref={(el) => registerNode(node.id, el)}
         data-org-node="true"
         onClick={() => {
-          if (canManage) onEdit(node.raw);
+          if (canManage) onEdit(node.staff);
         }}
         className={[
           "group relative z-10 w-60 overflow-visible rounded-xl border bg-card shadow-sm transition-all select-none",
           depth === 0
-            ? "border-primary/40 shadow-[0_2px_12px_rgba(0,0,0,0.06)]"
-            : "border-border hover:border-primary/45",
+            ? "border-primary/45 shadow-[0_2px_12px_rgba(0,0,0,0.08)]"
+            : "border-foreground/12 hover:border-primary/45 dark:border-border",
           canManage ? "cursor-pointer hover:shadow-md" : "",
           isMatch
             ? "scale-[1.03] border-primary ring-2 ring-primary/50 shadow-[0_0_0_4px_color-mix(in_oklab,var(--primary)_18%,transparent)]"
@@ -252,44 +249,27 @@ export default function EmployeeOrgChartPage() {
         totalDepartments: 0,
       };
     }
-    const [rows, departments, designations] = await Promise.all([
-      EmployeeModel.find({
-        where: { organization: orgId },
-        order: { name: "asc" },
-      }),
-      EmployeeDepartmentModel.find({ where: { organization: orgId } }),
-      EmployeeDesignationModel.find({ where: { organization: orgId } }),
-    ]);
-
-    const deptMap = new Map<number, string>();
-    for (const d of departments ?? []) {
-      deptMap.set(Number(d.id), String(d.name ?? ""));
-    }
-    const desigMap = new Map<number, string>();
-    for (const d of designations ?? []) {
-      desigMap.set(Number(d.id), String(d.title ?? ""));
-    }
-
+    const staff = await loadOrgStaff(orgId);
+    const deptSet = new Set<string>();
     const map = new Map<number, OrgNode>();
-    for (const r of rows ?? []) {
-      const deptId = extractRelationId(r.department);
-      const desigId = extractRelationId(r.designation);
-      map.set(Number(r.id), {
-        id: Number(r.id),
-        name: String(r.name ?? ""),
-        avatar: typeof r.avatar === "string" ? r.avatar : null,
-        roleTitle: desigId > 0 ? (desigMap.get(desigId) ?? "Staff") : "Staff",
-        department: deptId > 0 ? (deptMap.get(deptId) ?? null) : null,
-        status: String(r.status ?? "active"),
-        raw: r,
+    for (const s of staff) {
+      if (s.departmentName) deptSet.add(s.departmentName);
+      map.set(s.teamId, {
+        id: s.teamId,
+        name: s.name,
+        avatar: s.avatar,
+        roleTitle: s.designationTitle,
+        department: s.departmentName,
+        status: s.status,
+        staff: s,
         children: [],
       });
     }
 
     const roots: OrgNode[] = [];
-    for (const r of rows ?? []) {
-      const node = map.get(Number(r.id))!;
-      const mgrId = r.managerId ? Number(r.managerId) : 0;
+    for (const s of staff) {
+      const node = map.get(s.teamId)!;
+      const mgrId = s.managerId ?? 0;
       if (mgrId && mgrId !== node.id && map.has(mgrId)) {
         map.get(mgrId)!.children.push(node);
       } else {
@@ -299,8 +279,8 @@ export default function EmployeeOrgChartPage() {
 
     return {
       roots,
-      totalEmployees: (rows ?? []).length,
-      totalDepartments: (departments ?? []).length,
+      totalEmployees: staff.length,
+      totalDepartments: deptSet.size,
     };
   }, [orgId]);
 
@@ -373,12 +353,12 @@ export default function EmployeeOrgChartPage() {
 
   if (!workspace) return null;
 
-  const handleEdit = (raw: any) => {
+  const handleEdit = (staff: StaffMember) => {
     Drawer.open(
       "employees:employee",
-      { employee: raw },
+      { staff },
       {
-        title: `Edit ${raw.name}`,
+        title: `HR Profile — ${staff.name}`,
         onSuccess: () => void state.reload(),
       },
     );
@@ -441,9 +421,13 @@ export default function EmployeeOrgChartPage() {
     <div className="flex flex-col gap-4">
       <SectionPageHeader
         title="Employee Chart"
-        description={`${totalEmployees} employees · ${roots.length} top-level · ${totalDepartments} departments`}
+        description={
+          state.isLoading
+            ? "Loading employee hierarchy..."
+            : `${totalEmployees} employees · ${roots.length} top-level · ${totalDepartments} departments`
+        }
         actions={
-          totalEmployees > 0 && (
+          !state.isLoading && totalEmployees > 0 && (
             <div className="relative w-56">
               <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
               <Input
@@ -461,7 +445,50 @@ export default function EmployeeOrgChartPage() {
         }
       />
 
-      {roots.length === 0 ? (
+      {state.isLoading ? (
+        <div
+          className="relative flex min-h-[540px] flex-col items-center justify-start overflow-hidden rounded-xl border border-foreground/12 bg-[color-mix(in_oklab,var(--background)_95%,black_5%)] p-12 dark:border-border dark:bg-[color-mix(in_oklab,var(--background)_75%,black_25%)]"
+          style={{
+            backgroundImage:
+              "radial-gradient(color-mix(in oklab, var(--foreground) 14%, transparent) 1.25px, transparent 1.25px)",
+            backgroundSize: "20px 20px",
+          }}
+        >
+          {/* Root node skeleton */}
+          <div className="flex w-60 items-center gap-3 rounded-xl border border-foreground/12 bg-card p-3.5 shadow-sm dark:border-border">
+            <Skeleton className="size-10 shrink-0 rounded-full" />
+            <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+              <Skeleton className="h-3.5 w-28" />
+              <Skeleton className="h-3 w-36" />
+            </div>
+          </div>
+
+          {/* Connector lines skeleton */}
+          <div className="h-8 w-px bg-muted-foreground/25" />
+          <div className="h-px w-[520px] max-w-[75%] bg-muted-foreground/25" />
+          <div className="grid w-[560px] max-w-full grid-cols-3 justify-items-center gap-8">
+            <div className="h-8 w-px bg-muted-foreground/25" />
+            <div className="h-8 w-px bg-muted-foreground/25" />
+            <div className="h-8 w-px bg-muted-foreground/25" />
+          </div>
+
+          {/* Child nodes skeleton */}
+          <div className="flex flex-wrap items-start justify-center gap-8">
+            {[0, 1, 2].map((idx) => (
+              <div
+                key={idx}
+                className="flex w-60 items-center gap-3 rounded-xl border border-foreground/12 bg-card p-3.5 shadow-sm dark:border-border"
+              >
+                <Skeleton className="size-10 shrink-0 rounded-full" />
+                <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                  <Skeleton className="h-3.5 w-24" />
+                  <Skeleton className="h-3 w-32" />
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : roots.length === 0 ? (
         <Empty className="rounded-xl border bg-card py-14">
           <EmptyHeader>
             <EmptyMedia variant="icon">
@@ -481,13 +508,15 @@ export default function EmployeeOrgChartPage() {
           onPointerUp={handlePointerUp}
           onPointerCancel={handlePointerUp}
           className={[
-            "relative overflow-hidden bg-background",
-            isFullscreen ? "h-screen w-screen rounded-none border-0" : "min-h-[540px] rounded-xl border",
+            "relative overflow-hidden bg-[color-mix(in_oklab,var(--background)_95%,black_5%)] dark:bg-[color-mix(in_oklab,var(--background)_75%,black_25%)]",
+            isFullscreen
+              ? "h-screen w-screen rounded-none border-0"
+              : "min-h-[540px] rounded-xl border border-foreground/12 dark:border-border",
             isPanning ? "cursor-grabbing" : "cursor-grab",
           ].join(" ")}
           style={{
             backgroundImage:
-              "radial-gradient(color-mix(in oklab, var(--border) 95%, transparent) 1.25px, transparent 1.25px)",
+              "radial-gradient(color-mix(in oklab, var(--foreground) 14%, transparent) 1.25px, transparent 1.25px)",
             backgroundSize: "20px 20px",
             backgroundPosition: `${pan.x}px ${pan.y}px`,
           }}

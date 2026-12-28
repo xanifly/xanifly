@@ -2,12 +2,8 @@ import type { ReactNode } from "react";
 import {
   Award,
   Banknote,
-  Briefcase,
-  Building2,
-  CalendarCheck,
   CalendarOff,
   ClipboardCheck,
-  Clock,
   FileText,
   GraduationCap,
   Layers,
@@ -129,25 +125,9 @@ export default function EmployeesLayout({ children }: { children: ReactNode }) {
         {
           label: "Directory",
           title: "Employees",
-          description: "Manage staff profiles & salaries",
+          description: "Team directory & HR profiles",
           href: baseHref,
           icon: Users,
-          exact: true,
-        },
-        {
-          label: "Departments",
-          title: "Departments",
-          description: "Organize teams & departments",
-          href: `${baseHref}/departments`,
-          icon: Building2,
-          exact: true,
-        },
-        {
-          label: "Designations",
-          title: "Designations",
-          description: "Job titles & roles",
-          href: `${baseHref}/designations`,
-          icon: Briefcase,
           exact: true,
         },
         {
@@ -177,7 +157,9 @@ export default function EmployeesLayout({ children }: { children: ReactNode }) {
       ],
     },
     ...(timeItems.length > 0 ? [{ label: "Leaves", items: timeItems }] : []),
-    ...(financeItems.length > 0 ? [{ label: "Payroll & Claims", items: financeItems }] : []),
+    ...(financeItems.length > 0
+      ? [{ label: "Payroll & Claims", items: financeItems }]
+      : []),
     ...(growthItems.length > 0 ? [{ label: "Growth", items: growthItems }] : []),
   ];
 
@@ -185,7 +167,7 @@ export default function EmployeesLayout({ children }: { children: ReactNode }) {
     <SectionSidebarLayout
       navGroups={navGroups}
       drawerTitle="Employees"
-      drawerDescription="Staff, attendance, leaves & payroll"
+      drawerDescription="HR profiles, leaves & payroll"
       defaultTitle="Employees"
     >
       {children}

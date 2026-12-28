@@ -12,6 +12,7 @@ import {
   EmptyMedia,
   EmptyTitle,
   SectionPageHeader,
+  Skeleton,
   Table,
   TableBody,
   TableCell,
@@ -24,11 +25,10 @@ import {
   toast,
 } from "xanos/ui";
 import {
-  EmployeeApplicantModel,
-  EmployeeDepartmentModel,
-  EmployeeDesignationModel,
-  EmployeeJobModel,
-} from "../../db";
+  OrganizationTeamDepartmentModel,
+  OrganizationTeamDesignationModel,
+} from "xanos/db";
+import { EmployeeApplicantModel, EmployeeJobModel } from "../../db";
 import { employeesPermission } from "../../permission";
 
 export default function HrmRecruitmentPage() {
@@ -51,8 +51,8 @@ export default function HrmRecruitmentPage() {
     const [jobs, applicants, departments, designations] = await Promise.all([
       EmployeeJobModel.find({ where: { organization: orgId }, order: { id: "desc" } }),
       EmployeeApplicantModel.find({ where: { organization: orgId }, order: { id: "desc" } }),
-      EmployeeDepartmentModel.find({ where: { organization: orgId } }),
-      EmployeeDesignationModel.find({ where: { organization: orgId } }),
+      OrganizationTeamDepartmentModel.find({ where: { organization: orgId } }),
+      OrganizationTeamDesignationModel.find({ where: { organization: orgId } }),
     ]);
     const deptMap = new Map<number, string>();
     for (const d of departments ?? []) deptMap.set(Number(d.id), String(d.name ?? ""));
@@ -118,7 +118,77 @@ export default function HrmRecruitmentPage() {
         </TabsList>
       </Tabs>
 
-      {tab === "jobs" ? (
+      {state.isLoading ? (
+        <div className="min-w-0 overflow-hidden rounded-xl border bg-card">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                {tab === "jobs" ? (
+                  <>
+                    <TableHead>Title</TableHead>
+                    <TableHead>Department</TableHead>
+                    <TableHead>Type</TableHead>
+                    <TableHead className="text-right">Openings</TableHead>
+                    <TableHead>Status</TableHead>
+                    {(canManage || canDelete) && <TableHead className="w-24 text-right">Actions</TableHead>}
+                  </>
+                ) : (
+                  <>
+                    <TableHead>Candidate</TableHead>
+                    <TableHead>Job Opening</TableHead>
+                    <TableHead>Contact</TableHead>
+                    <TableHead>Stage</TableHead>
+                    {(canManage || canDelete) && <TableHead className="w-24 text-right">Actions</TableHead>}
+                  </>
+                )}
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {[0, 1, 2, 3].map((idx) => (
+                <TableRow key={idx}>
+                  {tab === "jobs" ? (
+                    <>
+                      <TableCell>
+                        <div className="flex flex-col gap-1">
+                          <Skeleton className="h-3.5 w-32" />
+                          <Skeleton className="h-3 w-20" />
+                        </div>
+                      </TableCell>
+                      <TableCell><Skeleton className="h-3.5 w-24" /></TableCell>
+                      <TableCell><Skeleton className="h-3.5 w-20" /></TableCell>
+                      <TableCell className="text-right"><Skeleton className="ml-auto h-3.5 w-8" /></TableCell>
+                      <TableCell><Skeleton className="h-5 w-14 rounded-full" /></TableCell>
+                      {(canManage || canDelete) && (
+                        <TableCell className="text-right">
+                          <div className="inline-flex gap-1">
+                            <Skeleton className="size-7 rounded-md" />
+                            <Skeleton className="size-7 rounded-md" />
+                          </div>
+                        </TableCell>
+                      )}
+                    </>
+                  ) : (
+                    <>
+                      <TableCell><Skeleton className="h-3.5 w-28" /></TableCell>
+                      <TableCell><Skeleton className="h-3.5 w-32" /></TableCell>
+                      <TableCell><Skeleton className="h-3.5 w-28" /></TableCell>
+                      <TableCell><Skeleton className="h-5 w-16 rounded-full" /></TableCell>
+                      {(canManage || canDelete) && (
+                        <TableCell className="text-right">
+                          <div className="inline-flex gap-1">
+                            <Skeleton className="size-7 rounded-md" />
+                            <Skeleton className="size-7 rounded-md" />
+                          </div>
+                        </TableCell>
+                      )}
+                    </>
+                  )}
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      ) : tab === "jobs" ? (
         jobs.length === 0 ? (
           <Empty className="border bg-card py-14">
             <EmptyHeader>

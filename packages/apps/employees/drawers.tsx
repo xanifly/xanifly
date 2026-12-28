@@ -1,9 +1,28 @@
 import { useRef, useState } from "react";
-import { Calendar as CalendarIcon, Camera, FileText, Loader2, Trash2, Upload, X } from "lucide-react";
+import {
+  Calendar as CalendarIcon,
+  FileText,
+  Loader2,
+  Trash2,
+  Upload,
+  X,
+} from "lucide-react";
 import { useSync } from "xansync";
-import { extractRelationId, type AppDrawerConfig, type AppDrawerComponentProps } from "xanos";
+import {
+  extractRelationId,
+  type AppDrawerComponentProps,
+  type AppDrawerConfig,
+} from "xanos";
+import {
+  OrganizationTeamDepartmentModel,
+  OrganizationTeamDesignationModel,
+  OrganizationTeamModel,
+} from "xanos/db";
 import { useUserBranchWorkspace } from "xanos/hooks";
 import {
+  Avatar,
+  AvatarFallback,
+  AvatarImage,
   Button,
   Calendar,
   Input,
@@ -24,13 +43,9 @@ import {
   toast,
 } from "xanos/ui";
 import { Finance } from "@xanos/finance/ledger";
-import { employeesPermission } from "./permission";
 import {
   EmployeeApplicantModel,
-  EmployeeDepartmentModel,
-  EmployeeDesignationModel,
   EmployeeDocumentModel,
-  EmployeeModel,
   EmployeeExpenseClaimModel,
   EmployeeJobModel,
   EmployeeLeaveModel,
@@ -43,7 +58,6 @@ import {
   type EmployeeDocumentType,
   type EmployeeGender,
   type EmployeePaymentMethod,
-  type EmployeeStatus,
   type EmploymentType,
   type ExpenseClaimStatus,
   type JobStatus,
@@ -53,6 +67,11 @@ import {
   type LifecycleType,
   type TrainingStatus,
 } from "./db";
+import {
+  loadOrgStaff,
+  type StaffMember,
+} from "./lib/staffLoader";
+import { employeesPermission } from "./permission";
 
 function toDateInputValue(val: unknown): string {
   if (!val) return "";
@@ -153,6 +172,80 @@ function DatePickerField({
   );
 }
 
+/**
+ * Shared employee selector backed by core `organization_teams`.
+ * Stores `organization_teams.id` directly as the employee reference.
+ */
+function StaffSelectField({
+  label = "Employee *",
+  staff,
+  value,
+  onChange,
+  placeholder = "Select team member",
+  allowClear = false,
+}: {
+  label?: string;
+  staff: StaffMember[];
+  value: string;
+  onChange: (teamId: string) => void;
+  placeholder?: string;
+  allowClear?: boolean;
+}) {
+  const selected = value
+    ? staff.find((s) => String(s.teamId) === value)
+    : undefined;
+
+  return (
+    <div className="flex flex-col gap-1.5">
+      <Label>{label}</Label>
+      <Select
+        value={value || null}
+        onValueChange={(v) => onChange(v ? String(v) : "")}
+      >
+        <SelectTrigger
+          className="w-full"
+          onClear={allowClear && value ? () => onChange("") : undefined}
+          clearLabel="Clear selection"
+        >
+          <SelectValue placeholder={placeholder}>
+            {selected ? selected.name : placeholder}
+          </SelectValue>
+        </SelectTrigger>
+        <SelectContent>
+          {staff.map((s) => (
+            <SelectItem key={s.teamId} value={String(s.teamId)}>
+              <span>{s.name}</span>
+              {s.departmentName && (
+                <span className="ml-1.5 text-[11px] text-muted-foreground">
+                  · {s.departmentName}
+                </span>
+              )}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </div>
+  );
+}
+
+function useStaffOptions(orgId: number) {
+  return useSync(
+    () => (orgId ? loadOrgStaff(orgId) : Promise.resolve([] as StaffMember[])),
+    [orgId],
+  );
+}
+
+function resolveInitialTeamId(
+  staff: StaffMember[],
+  existingEmployeeId: number,
+  currentTeamId: string,
+): string {
+  if (currentTeamId) return currentTeamId;
+  if (!existingEmployeeId) return "";
+  const match = staff.find((s) => s.employeeId === existingEmployeeId);
+  return match ? String(match.teamId) : "";
+}
+
 const BLOOD_GROUPS: EmployeeBloodGroup[] = [
   "A+",
   "A-",
@@ -163,15 +256,6 @@ const BLOOD_GROUPS: EmployeeBloodGroup[] = [
   "AB+",
   "AB-",
 ];
-
-const STATUS_LABELS: Record<EmployeeStatus, string> = {
-  active: "Active",
-  probation: "Probation",
-  on_leave: "On Leave",
-  suspended: "Suspended",
-  resigned: "Resigned",
-  terminated: "Terminated",
-};
 
 const EMPLOYMENT_TYPE_LABELS: Record<EmploymentType, string> = {
   full_time: "Full Time",
@@ -189,210 +273,184 @@ const PAYMENT_METHOD_LABELS: Record<EmployeePaymentMethod, string> = {
   rocket: "Rocket",
 };
 
-function EmployeeDrawerContent({ props, close, success }: AppDrawerComponentProps<{ employee?: any; item?: any }>) {
-  const workspace = useUserBranchWorkspace();
-  const existing = props?.employee ?? props?.item ?? null;
-  const isEdit = Boolean(existing?.id);
-  const canPayroll = employeesPermission.has("payroll");
+const DOCUMENT_TYPE_LABELS: Record<EmployeeDocumentType, string> = {
+  nid_card: "NID Card",
+  passport: "Passport",
+  driving_license: "Driving License",
+  birth_certificate: "Birth Certificate",
+  resume_cv: "Resume / CV",
+  offer_letter: "Offer Letter",
+  appointment_letter: "Appointment Letter",
+  contract: "Employment Contract",
+  nda: "NDA / Confidentiality",
+  academic_certificate: "Academic Certificate",
+  experience_certificate: "Experience Certificate",
+  training_certificate: "Training Certificate",
+  tin_certificate: "TIN / Tax Certificate",
+  bank_document: "Bank / Cheque Document",
+  medical_report: "Medical / Health Report",
+  police_clearance: "Police Clearance",
+  visa_work_permit: "Visa / Work Permit",
+  salary_slip: "Salary Slip / Payslip",
+  promotion_letter: "Promotion / Increment Letter",
+  warning_letter: "Warning / Notice Letter",
+  resignation_letter: "Resignation / Relieving Letter",
+  id_card: "Company ID Card",
+  certificate: "Certificate",
+  other: "Other",
+};
 
-  const [tab, setTab] = useState<"basic" | "job" | "salary" | "emergency">("basic");
-
-  // Photo (uploaded directly to Cloudflare R2 via XQL.file)
-  const fileInputRef = useRef<HTMLInputElement>(null);
-  const [avatarFile, setAvatarFile] = useState<File | null>(null);
-  const [removeAvatar, setRemoveAvatar] = useState(false);
-  const [avatarPreview, setAvatarPreview] = useState<string>(
-    typeof existing?.avatar === "string" ? existing.avatar : "",
-  );
-
-  // Basic & Identity
-  const [employeeCode, setEmployeeCode] = useState(String(existing?.employeeCode ?? ""));
-  const [name, setName] = useState(String(existing?.name ?? ""));
-  const [phone, setPhone] = useState(String(existing?.phone ?? ""));
-  const [email, setEmail] = useState(String(existing?.email ?? ""));
-  const [dateOfBirth, setDateOfBirth] = useState(toDateInputValue(existing?.dateOfBirth));
-  const [gender, setGender] = useState<string>(String(existing?.gender ?? ""));
-  const [nidNumber, setNidNumber] = useState(String(existing?.nidNumber ?? ""));
-  const [bloodGroup, setBloodGroup] = useState<string>(String(existing?.bloodGroup ?? ""));
-
-  // Job & Organization
-  const [departmentId, setDepartmentId] = useState<string>(() => {
-    const id = extractRelationId(existing?.department);
-    return id > 0 ? String(id) : "";
-  });
-  const [designationId, setDesignationId] = useState<string>(() => {
-    const id = extractRelationId(existing?.designation);
-    return id > 0 ? String(id) : "";
-  });
-  const [managerId, setManagerId] = useState<string>(() =>
-    existing?.managerId ? String(existing.managerId) : "",
-  );
-  const [employmentType, setEmploymentType] = useState<EmploymentType>(
-    (existing?.employmentType as EmploymentType) || "full_time",
-  );
-  const [status, setStatus] = useState<EmployeeStatus>(
-    (existing?.status as EmployeeStatus) || "active",
-  );
-  const [joinedAt, setJoinedAt] = useState(toDateInputValue(existing?.joinedAt));
-  const [probationEndsAt, setProbationEndsAt] = useState(
-    toDateInputValue(existing?.probationEndsAt),
-  );
-
-  // Salary & Payment
-  const [salaryStructureId, setSalaryStructureId] = useState<string>(() => {
-    const id = extractRelationId(existing?.salaryStructure);
-    return id > 0 ? String(id) : "";
-  });
-  const [baseSalary, setBaseSalary] = useState(String(existing?.baseSalary ?? "0"));
-  const [paymentMethod, setPaymentMethod] = useState<EmployeePaymentMethod>(
-    (existing?.paymentMethod as EmployeePaymentMethod) || "cash",
-  );
-  const [bankName, setBankName] = useState(String(existing?.bankName ?? ""));
-  const [bankAccountName, setBankAccountName] = useState(
-    String(existing?.bankAccountName ?? ""),
-  );
-  const [bankAccountNumber, setBankAccountNumber] = useState(
-    String(existing?.bankAccountNumber ?? ""),
-  );
-
-  // Address, Emergency & Note
-  const [address, setAddress] = useState(String(existing?.address ?? ""));
-  const [emergencyContactName, setEmergencyContactName] = useState(
-    String(existing?.emergencyContactName ?? ""),
-  );
-  const [emergencyContactRelation, setEmergencyContactRelation] = useState(
-    String(existing?.emergencyContactRelation ?? ""),
-  );
-  const [emergencyContactPhone, setEmergencyContactPhone] = useState(
-    String(existing?.emergencyContactPhone ?? ""),
-  );
-  const [note, setNote] = useState(String(existing?.note ?? ""));
-  const [saving, setSaving] = useState(false);
-
-  const { data: orgOptions } = useSync(async () => {
-    if (!workspace?.org.id) {
-      return {
-        departments: [],
-        designations: [],
-        employees: [],
-        salaryStructures: [],
-      };
-    }
-    const [departments, designations, employees, salaryStructures] = await Promise.all([
-      EmployeeDepartmentModel.find({
-        where: { organization: workspace.org.id },
-        order: { name: "asc" },
-      }),
-      EmployeeDesignationModel.find({
-        where: { organization: workspace.org.id },
-        order: { title: "asc" },
-      }),
-      EmployeeModel.find({
-        where: { organization: workspace.org.id },
-        order: { name: "asc" },
-      }),
-      canPayroll
-        ? EmployeeSalaryStructureModel.find({
-            where: { organization: workspace.org.id },
-            order: { name: "asc" },
-          })
-        : Promise.resolve([]),
-    ]);
-    return {
-      departments: (departments ?? []).filter((d: any) => d.status !== "inactive"),
-      designations: (designations ?? []).filter((d: any) => d.status !== "inactive"),
-      employees: (employees ?? []).filter(
-        (emp: any) => Number(emp.id) !== Number(existing?.id ?? 0),
-      ),
-      salaryStructures: (salaryStructures ?? []).filter(
-        (s: any) => s.status !== "inactive",
-      ),
-    };
-  }, [workspace?.org.id, existing?.id]);
-
-  if (!workspace) return null;
-
-  const departments = orgOptions?.departments ?? [];
-  const allDesignations = orgOptions?.designations ?? [];
-  const managers = orgOptions?.employees ?? [];
-  const salaryStructures = orgOptions?.salaryStructures ?? [];
-  const selectedDeptIdNum = departmentId ? Number(departmentId) : 0;
-  const designations = selectedDeptIdNum
-    ? allDesignations.filter((des: any) => {
-        const deptId = extractRelationId(des.department);
-        return !deptId || deptId === selectedDeptIdNum;
-      })
-    : allDesignations;
-
-  const initials =
+function getInitials(name: string): string {
+  return (
     name
       .trim()
       .split(/\s+/)
       .slice(0, 2)
       .map((p) => p[0]?.toUpperCase() ?? "")
-      .join("") || "EM";
+      .join("") || "EM"
+  );
+}
 
-  const handleAvatarChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = "";
-    if (!file) return;
-    if (file.size > 2 * 1024 * 1024) {
-      toast.add({ title: "Photo must be under 2 MB.", type: "error" });
-      return;
-    }
-    setAvatarFile(file);
-    setRemoveAvatar(false);
-    setAvatarPreview((prev) => {
-      if (prev.startsWith("blob:")) URL.revokeObjectURL(prev);
-      return URL.createObjectURL(file);
-    });
-  };
+/* -------------------------------------------------------------------------- */
+/* Employee HR Profile Drawer (built on top of core `organization_teams`)     */
+/* -------------------------------------------------------------------------- */
 
-  const handleRemoveAvatar = () => {
-    setAvatarFile(null);
-    setRemoveAvatar(true);
-    setAvatarPreview((prev) => {
-      if (prev.startsWith("blob:")) URL.revokeObjectURL(prev);
-      return "";
-    });
-  };
+function EmployeeDrawerContent({
+  props,
+  close,
+  success,
+}: AppDrawerComponentProps<{ staff?: StaffMember; team?: any; item?: any }>) {
+  const workspace = useUserBranchWorkspace();
+  const orgId = workspace?.org.id ?? 0;
+  const staffMember = props?.staff ?? null;
+  const row = staffMember?.team ?? props?.team ?? props?.item ?? null;
+  const teamId = staffMember?.teamId ?? Number(row?.id ?? 0);
+  const canPayroll = employeesPermission.has("payroll");
+
+  const [tab, setTab] = useState<"personal" | "job" | "salary" | "emergency">(
+    "personal",
+  );
+
+  // Personal & ID
+  const [employeeCode, setEmployeeCode] = useState(
+    String(row?.employeeCode ?? ""),
+  );
+  const [dateOfBirth, setDateOfBirth] = useState(
+    toDateInputValue(row?.dateOfBirth),
+  );
+  const [gender, setGender] = useState<string>(String(row?.gender ?? ""));
+  const [nidNumber, setNidNumber] = useState(String(row?.nidNumber ?? ""));
+  const [bloodGroup, setBloodGroup] = useState<string>(
+    String(row?.bloodGroup ?? ""),
+  );
+
+  // Job & Reporting (managerId lives on core organization_teams)
+  const [managerId, setManagerId] = useState<string>(() =>
+    staffMember?.managerId
+      ? String(staffMember.managerId)
+      : row?.managerId
+        ? String(row.managerId)
+        : "",
+  );
+  const [employmentType, setEmploymentType] = useState<EmploymentType>(
+    (row?.employmentType as EmploymentType) || "full_time",
+  );
+  const [joinedAt, setJoinedAt] = useState(toDateInputValue(row?.joinedAt));
+  const [probationEndsAt, setProbationEndsAt] = useState(
+    toDateInputValue(row?.probationEndsAt),
+  );
+
+  // Salary & Bank
+  const [salaryStructureId, setSalaryStructureId] = useState<string>(() =>
+    row?.salaryStructureId ? String(row.salaryStructureId) : "",
+  );
+  const [baseSalary, setBaseSalary] = useState(String(row?.baseSalary ?? "0"));
+  const [paymentMethod, setPaymentMethod] = useState<EmployeePaymentMethod>(
+    (row?.paymentMethod as EmployeePaymentMethod) || "cash",
+  );
+  const [bankName, setBankName] = useState(String(row?.bankName ?? ""));
+  const [bankAccountName, setBankAccountName] = useState(
+    String(row?.bankAccountName ?? ""),
+  );
+  const [bankAccountNumber, setBankAccountNumber] = useState(
+    String(row?.bankAccountNumber ?? ""),
+  );
+
+  // Address & Emergency
+  const [address, setAddress] = useState(String(row?.address ?? ""));
+  const [emergencyContactName, setEmergencyContactName] = useState(
+    String(row?.emergencyContactName ?? ""),
+  );
+  const [emergencyContactRelation, setEmergencyContactRelation] = useState(
+    String(row?.emergencyContactRelation ?? ""),
+  );
+  const [emergencyContactPhone, setEmergencyContactPhone] = useState(
+    String(row?.emergencyContactPhone ?? ""),
+  );
+  const [note, setNote] = useState(String(row?.note ?? ""));
+  const [saving, setSaving] = useState(false);
+
+  const { data: options } = useSync(async () => {
+    if (!orgId) return { staff: [] as StaffMember[], salaryStructures: [] };
+    const [staff, salaryStructures] = await Promise.all([
+      loadOrgStaff(orgId),
+      canPayroll
+        ? EmployeeSalaryStructureModel.find({
+            where: { organization: orgId },
+            order: { name: "asc" },
+          })
+        : Promise.resolve([]),
+    ]);
+    return {
+      staff: staff.filter((s) => s.teamId !== teamId),
+      salaryStructures: (salaryStructures ?? []).filter(
+        (s: any) => s.status !== "inactive",
+      ),
+    };
+  }, [orgId, teamId, canPayroll]);
+
+  if (!workspace) return null;
+
+  const managers = options?.staff ?? [];
+  const salaryStructures = options?.salaryStructures ?? [];
+  const displayName = staffMember?.name ?? "Team Member";
+  const displayRole = [
+    staffMember?.designationTitle,
+    staffMember?.departmentName,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim()) {
-      setTab("basic");
-      toast.add({ title: "Employee name is required.", type: "error" });
+    if (!teamId) {
+      toast.add({
+        title: "Select a member from Settings → Team first.",
+        type: "error",
+      });
       return;
     }
     setSaving(true);
     try {
       const code =
         employeeCode.trim() ||
-        (!isEdit
-          ? `EMP-${String(Date.now()).slice(-4)}`
-          : null);
+        (!row?.employeeCode ? `EMP-${String(Date.now()).slice(-4)}` : null);
 
       const data = {
-        organization: workspace.org.id,
-        branch: workspace.branch.id,
+        managerId: managerId ? Number(managerId) : null,
         employeeCode: code,
-        name: name.trim(),
-        phone: phone.trim() || null,
-        email: email.trim() || null,
         dateOfBirth: dateOfBirth.trim() || null,
         gender: gender ? (gender as EmployeeGender) : null,
         nidNumber: nidNumber.trim() || null,
         bloodGroup: bloodGroup ? (bloodGroup as EmployeeBloodGroup) : null,
-        department: departmentId ? Number(departmentId) : null,
-        designation: designationId ? Number(designationId) : null,
-        managerId: managerId ? Number(managerId) : null,
         employmentType,
-        status,
         joinedAt: joinedAt ? new Date(`${joinedAt}T00:00:00`) : null,
         probationEndsAt: probationEndsAt.trim() || null,
         ...(canPayroll
           ? {
-              salaryStructure: salaryStructureId ? Number(salaryStructureId) : null,
+              salaryStructureId: salaryStructureId
+                ? Number(salaryStructureId)
+                : null,
               baseSalary: Math.max(0, Number(baseSalary) || 0),
               paymentMethod,
               bankName: bankName.trim() || null,
@@ -405,28 +463,18 @@ function EmployeeDrawerContent({ props, close, success }: AppDrawerComponentProp
         emergencyContactRelation: emergencyContactRelation.trim() || null,
         emergencyContactPhone: emergencyContactPhone.trim() || null,
         note: note.trim() || null,
-        ...(avatarFile
-          ? { avatar: avatarFile }
-          : removeAvatar
-            ? { avatar: null }
-            : {}),
       };
 
-      let saved: any = existing;
-      if (isEdit && existing?.id) {
-        await EmployeeModel.update({ where: { id: existing.id }, data });
-        saved = await EmployeeModel.findById(existing.id);
-        toast.add({ title: "Employee updated.", type: "success" });
-      } else {
-        const res = await EmployeeModel.create({ data });
-        const id = Number((Array.isArray(res) ? res[0]?.id : (res as any)?.id) ?? 0);
-        saved = id ? await EmployeeModel.findById(id) : res;
-        toast.add({ title: "Employee added.", type: "success" });
-      }
-      success(saved);
+      await OrganizationTeamModel.update({ where: { id: teamId }, data });
+
+      toast.add({
+        title: `Profile saved for ${displayName}.`,
+        type: "success",
+      });
+      success();
     } catch (err) {
       toast.add({
-        title: err instanceof Error ? err.message : "Failed to save employee.",
+        title: err instanceof Error ? err.message : "Failed to save HR profile.",
         type: "error",
       });
     } finally {
@@ -436,11 +484,29 @@ function EmployeeDrawerContent({ props, close, success }: AppDrawerComponentProp
 
   return (
     <form onSubmit={handleSubmit} className="flex h-full min-h-0 flex-1 flex-col">
-      <div className="border-b px-5 pt-3">
+      {/* Read-only core Team identity header */}
+      <div className="flex items-center gap-3 border-b bg-muted/20 px-5 py-3.5">
+        <Avatar className="size-11 shrink-0 border">
+          {staffMember?.avatar && (
+            <AvatarImage src={staffMember.avatar} alt={displayName} />
+          )}
+          <AvatarFallback className="text-xs font-semibold">
+            {getInitials(displayName)}
+          </AvatarFallback>
+        </Avatar>
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-sm font-semibold">{displayName}</div>
+          <div className="truncate text-xs text-muted-foreground">
+            {displayRole || staffMember?.email || staffMember?.phone || "Team member"}
+          </div>
+        </div>
+      </div>
+
+      <div className="border-b px-5 pt-2.5">
         <Tabs value={tab} onValueChange={(v) => setTab(v as typeof tab)}>
           <TabsList variant="line">
-            <TabsTrigger value="basic">Basic &amp; ID</TabsTrigger>
-            <TabsTrigger value="job">Job &amp; Status</TabsTrigger>
+            <TabsTrigger value="personal">Personal &amp; ID</TabsTrigger>
+            <TabsTrigger value="job">Job &amp; Reporting</TabsTrigger>
             {canPayroll && (
               <TabsTrigger value="salary">Salary &amp; Bank</TabsTrigger>
             )}
@@ -451,79 +517,10 @@ function EmployeeDrawerContent({ props, close, success }: AppDrawerComponentProp
 
       <ScrollArea className="min-h-0 flex-1">
         <div className="flex flex-col gap-4 p-5">
-          {tab === "basic" && (
+          {tab === "personal" && (
             <>
-              {/* Photo Upload */}
-              <div className="flex items-center gap-4 rounded-xl border bg-muted/20 p-4">
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  className="relative flex size-16 shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-full border bg-muted transition-opacity hover:opacity-90"
-                  title="Choose employee photo"
-                >
-                  {avatarPreview ? (
-                    <img
-                      src={avatarPreview}
-                      alt={name || "Employee"}
-                      className="size-full object-cover"
-                    />
-                  ) : (
-                    <span className="text-base font-semibold text-muted-foreground">
-                      {initials}
-                    </span>
-                  )}
-                </button>
-                <div className="flex flex-1 flex-col gap-1.5">
-                  <div className="text-sm font-medium">Employee Photo</div>
-                  <p className="text-xs text-muted-foreground">
-                    JPG, PNG, or WebP up to 2 MB.
-                  </p>
-                  <div className="mt-1 flex items-center gap-2">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      className="h-8 gap-1.5 text-xs"
-                      onClick={() => fileInputRef.current?.click()}
-                    >
-                      <Camera className="size-3.5" />
-                      {avatarPreview ? "Change Photo" : "Upload Photo"}
-                    </Button>
-                    <input
-                      ref={fileInputRef}
-                      type="file"
-                      accept="image/jpeg,image/png,image/webp"
-                      onChange={handleAvatarChange}
-                      className="sr-only"
-                    />
-                    {avatarPreview && (
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        className="h-8 text-xs text-destructive hover:text-destructive"
-                        onClick={handleRemoveAvatar}
-                      >
-                        <Trash2 className="mr-1 size-3.5" />
-                        Remove
-                      </Button>
-                    )}
-                  </div>
-                </div>
-              </div>
-
-              <div className="grid gap-3 sm:grid-cols-3">
-                <div className="space-y-1.5 sm:col-span-2">
-                  <Label htmlFor="emp-name">Full Name *</Label>
-                  <Input
-                    id="emp-name"
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder="e.g. Tanvir Ahmed"
-                    required
-                  />
-                </div>
-                <div className="space-y-1.5">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="flex flex-col gap-1.5">
                   <Label htmlFor="emp-code">Employee ID</Label>
                   <Input
                     id="emp-code"
@@ -533,26 +530,14 @@ function EmployeeDrawerContent({ props, close, success }: AppDrawerComponentProp
                     className="font-mono"
                   />
                 </div>
-              </div>
-
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div className="space-y-1.5">
-                  <Label htmlFor="emp-phone">Phone</Label>
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="emp-nid">NID / Passport Number</Label>
                   <Input
-                    id="emp-phone"
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                    placeholder="01XXXXXXXXX"
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="emp-email">Email</Label>
-                  <Input
-                    id="emp-email"
-                    type="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="name@company.com"
+                    id="emp-nid"
+                    value={nidNumber}
+                    onChange={(e) => setNidNumber(e.target.value)}
+                    placeholder="National ID or Passport"
+                    className="font-mono"
                   />
                 </div>
               </div>
@@ -563,10 +548,10 @@ function EmployeeDrawerContent({ props, close, success }: AppDrawerComponentProp
                   <DatePickerField
                     value={dateOfBirth}
                     onChange={setDateOfBirth}
-                    placeholder="Select date of birth"
+                    placeholder="Select DOB"
                   />
                 </div>
-                <div className="space-y-1.5">
+                <div className="flex flex-col gap-1.5">
                   <Label>Gender</Label>
                   <Select
                     value={gender || null}
@@ -590,7 +575,7 @@ function EmployeeDrawerContent({ props, close, success }: AppDrawerComponentProp
                     </SelectContent>
                   </Select>
                 </div>
-                <div className="space-y-1.5">
+                <div className="flex flex-col gap-1.5">
                   <Label>Blood Group</Label>
                   <Select
                     value={bloodGroup || null}
@@ -615,162 +600,44 @@ function EmployeeDrawerContent({ props, close, success }: AppDrawerComponentProp
                   </Select>
                 </div>
               </div>
-
-              <div className="space-y-1.5">
-                <Label htmlFor="emp-nid">NID / Passport Number</Label>
-                <Input
-                  id="emp-nid"
-                  value={nidNumber}
-                  onChange={(e) => setNidNumber(e.target.value)}
-                  placeholder="National ID or Passport number"
-                  className="font-mono"
-                />
-              </div>
+              <p className="text-[11px] text-muted-foreground">
+                Name, photo, department, designation &amp; login access are
+                managed from Settings → Team.
+              </p>
             </>
           )}
 
           {tab === "job" && (
             <>
               <div className="grid gap-3 sm:grid-cols-2">
-                <div className="space-y-1.5">
-                  <Label>Department</Label>
-                  <Select
-                    value={departmentId || null}
-                    onValueChange={(v) => {
-                      const next = v ? String(v) : "";
-                      setDepartmentId(next);
-                      const nextId = next ? Number(next) : 0;
-                      if (nextId && designationId) {
-                        const stillValid = allDesignations.some((des: any) => {
-                          const deptId = extractRelationId(des.department);
-                          return (
-                            String(des.id) === designationId &&
-                            (!deptId || deptId === nextId)
-                          );
-                        });
-                        if (!stillValid) setDesignationId("");
-                      }
-                    }}
-                  >
-                    <SelectTrigger
-                      className="w-full"
-                      onClear={departmentId ? () => setDepartmentId("") : undefined}
-                      clearLabel="Clear department"
-                    >
-                      <SelectValue placeholder="Select department">
-                        {departmentId
-                          ? (departments.find((d: any) => String(d.id) === departmentId)?.name ?? "Select department")
-                          : "Select department"}
-                      </SelectValue>
-                    </SelectTrigger>
-                    <SelectContent>
-                      {departments.map((d: any) => (
-                        <SelectItem key={d.id} value={String(d.id)}>
-                          {d.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="space-y-1.5">
-                  <Label>Designation</Label>
-                  <Select
-                    value={designationId || null}
-                    onValueChange={(v) => {
-                      const next = v ? String(v) : "";
-                      setDesignationId(next);
-                      if (next) {
-                        const des = allDesignations.find((d: any) => String(d.id) === next);
-                        const linkedDeptId = extractRelationId(des?.department);
-                        if (linkedDeptId > 0) setDepartmentId(String(linkedDeptId));
-                      }
-                    }}
-                  >
-                    <SelectTrigger
-                      className="w-full"
-                      onClear={designationId ? () => setDesignationId("") : undefined}
-                      clearLabel="Clear designation"
-                    >
-                      <SelectValue placeholder="Select designation">
-                        {designationId
-                          ? (designations.find((d: any) => String(d.id) === designationId)?.title ??
-                            allDesignations.find((d: any) => String(d.id) === designationId)?.title ??
-                            "Select designation")
-                          : "Select designation"}
-                      </SelectValue>
-                    </SelectTrigger>
-                    <SelectContent>
-                      {designations.map((d: any) => (
-                        <SelectItem key={d.id} value={String(d.id)}>
-                          {d.title}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-
-              <div className="space-y-1.5">
-                <Label>Reports To (Manager)</Label>
-                <Select
-                  value={managerId || null}
-                  onValueChange={(v) => setManagerId(v ? String(v) : "")}
-                >
-                  <SelectTrigger
-                    className="w-full"
-                    onClear={managerId ? () => setManagerId("") : undefined}
-                    clearLabel="Clear manager"
-                  >
-                    <SelectValue placeholder="Select manager">
-                      {managerId
-                        ? (managers.find((m: any) => String(m.id) === managerId)?.name ?? "Select manager")
-                        : "Select manager"}
-                    </SelectValue>
-                  </SelectTrigger>
-                  <SelectContent>
-                    {managers.map((m: any) => (
-                      <SelectItem key={m.id} value={String(m.id)}>
-                        {m.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div className="space-y-1.5">
+                <StaffSelectField
+                  label="Reports To (Manager)"
+                  staff={managers}
+                  value={managerId}
+                  onChange={setManagerId}
+                  placeholder="Select manager"
+                  allowClear
+                />
+                <div className="flex flex-col gap-1.5">
                   <Label>Employment Type</Label>
                   <Select
                     value={employmentType}
-                    onValueChange={(v) => v && setEmploymentType(v as EmploymentType)}
+                    onValueChange={(v) =>
+                      v && setEmploymentType(v as EmploymentType)
+                    }
                   >
                     <SelectTrigger className="w-full">
                       <SelectValue>
-                        {EMPLOYMENT_TYPE_LABELS[employmentType] ?? employmentType}
+                        {EMPLOYMENT_TYPE_LABELS[employmentType] ??
+                          employmentType}
                       </SelectValue>
                     </SelectTrigger>
                     <SelectContent>
-                      {(Object.keys(EMPLOYMENT_TYPE_LABELS) as EmploymentType[]).map((key) => (
+                      {(
+                        Object.keys(EMPLOYMENT_TYPE_LABELS) as EmploymentType[]
+                      ).map((key) => (
                         <SelectItem key={key} value={key}>
                           {EMPLOYMENT_TYPE_LABELS[key]}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="space-y-1.5">
-                  <Label>Status</Label>
-                  <Select
-                    value={status}
-                    onValueChange={(v) => v && setStatus(v as EmployeeStatus)}
-                  >
-                    <SelectTrigger className="w-full">
-                      <SelectValue>{STATUS_LABELS[status] ?? status}</SelectValue>
-                    </SelectTrigger>
-                    <SelectContent>
-                      {(Object.keys(STATUS_LABELS) as EmployeeStatus[]).map((key) => (
-                        <SelectItem key={key} value={key}>
-                          {STATUS_LABELS[key]}
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -802,7 +669,7 @@ function EmployeeDrawerContent({ props, close, success }: AppDrawerComponentProp
           {canPayroll && tab === "salary" && (
             <>
               <div className="grid gap-3 sm:grid-cols-2">
-                <div className="space-y-1.5">
+                <div className="flex flex-col gap-1.5">
                   <Label>Salary Structure</Label>
                   <Select
                     value={salaryStructureId || null}
@@ -845,7 +712,7 @@ function EmployeeDrawerContent({ props, close, success }: AppDrawerComponentProp
                     </SelectContent>
                   </Select>
                 </div>
-                <div className="space-y-1.5">
+                <div className="flex flex-col gap-1.5">
                   <Label htmlFor="emp-salary">Base Salary</Label>
                   <Input
                     id="emp-salary"
@@ -859,7 +726,7 @@ function EmployeeDrawerContent({ props, close, success }: AppDrawerComponentProp
                 </div>
               </div>
 
-              <div className="space-y-1.5">
+              <div className="flex flex-col gap-1.5">
                 <Label>Payment Method</Label>
                 <Select
                   value={paymentMethod}
@@ -873,13 +740,15 @@ function EmployeeDrawerContent({ props, close, success }: AppDrawerComponentProp
                     </SelectValue>
                   </SelectTrigger>
                   <SelectContent>
-                    {(Object.keys(PAYMENT_METHOD_LABELS) as EmployeePaymentMethod[]).map(
-                      (key) => (
-                        <SelectItem key={key} value={key}>
-                          {PAYMENT_METHOD_LABELS[key]}
-                        </SelectItem>
-                      ),
-                    )}
+                    {(
+                      Object.keys(
+                        PAYMENT_METHOD_LABELS,
+                      ) as EmployeePaymentMethod[]
+                    ).map((key) => (
+                      <SelectItem key={key} value={key}>
+                        {PAYMENT_METHOD_LABELS[key]}
+                      </SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
               </div>
@@ -887,7 +756,7 @@ function EmployeeDrawerContent({ props, close, success }: AppDrawerComponentProp
               {paymentMethod !== "cash" && (
                 <div className="grid gap-3 border-t pt-4 sm:grid-cols-2">
                   {paymentMethod === "bank" && (
-                    <div className="space-y-1.5 sm:col-span-2">
+                    <div className="flex flex-col gap-1.5 sm:col-span-2">
                       <Label htmlFor="emp-bank-name">Bank Name</Label>
                       <Input
                         id="emp-bank-name"
@@ -897,7 +766,7 @@ function EmployeeDrawerContent({ props, close, success }: AppDrawerComponentProp
                       />
                     </div>
                   )}
-                  <div className="space-y-1.5">
+                  <div className="flex flex-col gap-1.5">
                     <Label htmlFor="emp-acc-name">
                       {paymentMethod === "bank"
                         ? "Account Holder Name"
@@ -910,7 +779,7 @@ function EmployeeDrawerContent({ props, close, success }: AppDrawerComponentProp
                       placeholder="Full name"
                     />
                   </div>
-                  <div className="space-y-1.5">
+                  <div className="flex flex-col gap-1.5">
                     <Label htmlFor="emp-acc-no">
                       {paymentMethod === "bank"
                         ? "Account Number"
@@ -935,7 +804,7 @@ function EmployeeDrawerContent({ props, close, success }: AppDrawerComponentProp
 
           {tab === "emergency" && (
             <>
-              <div className="space-y-1.5">
+              <div className="flex flex-col gap-1.5">
                 <Label htmlFor="emp-address">Present Address</Label>
                 <Textarea
                   id="emp-address"
@@ -951,7 +820,7 @@ function EmployeeDrawerContent({ props, close, success }: AppDrawerComponentProp
                   Emergency Contact
                 </div>
                 <div className="grid gap-3 sm:grid-cols-3">
-                  <div className="space-y-1.5">
+                  <div className="flex flex-col gap-1.5">
                     <Label htmlFor="emp-ec-name">Contact Name</Label>
                     <Input
                       id="emp-ec-name"
@@ -960,7 +829,7 @@ function EmployeeDrawerContent({ props, close, success }: AppDrawerComponentProp
                       placeholder="Full name"
                     />
                   </div>
-                  <div className="space-y-1.5">
+                  <div className="flex flex-col gap-1.5">
                     <Label htmlFor="emp-ec-rel">Relation</Label>
                     <Input
                       id="emp-ec-rel"
@@ -971,7 +840,7 @@ function EmployeeDrawerContent({ props, close, success }: AppDrawerComponentProp
                       placeholder="e.g. Father, Spouse"
                     />
                   </div>
-                  <div className="space-y-1.5">
+                  <div className="flex flex-col gap-1.5">
                     <Label htmlFor="emp-ec-phone">Phone</Label>
                     <Input
                       id="emp-ec-phone"
@@ -983,7 +852,7 @@ function EmployeeDrawerContent({ props, close, success }: AppDrawerComponentProp
                 </div>
               </div>
 
-              <div className="space-y-1.5">
+              <div className="flex flex-col gap-1.5">
                 <Label htmlFor="emp-note">Internal Note</Label>
                 <Textarea
                   id="emp-note"
@@ -1004,220 +873,51 @@ function EmployeeDrawerContent({ props, close, success }: AppDrawerComponentProp
         </Button>
         <Button type="submit" disabled={saving}>
           {saving && <Loader2 className="mr-1.5 size-4 animate-spin" />}
-          {isEdit ? "Save Changes" : "Add Employee"}
+          Save HR Profile
         </Button>
       </div>
     </form>
   );
 }
 
-function DepartmentDrawerContent({ props, close, success }: AppDrawerComponentProps<{ department?: any; item?: any }>) {
-  const workspace = useUserBranchWorkspace();
-  const existing = props?.department ?? props?.item ?? null;
-  const [name, setName] = useState(String(existing?.name ?? ""));
-  const [code, setCode] = useState(String(existing?.code ?? ""));
-  const [description, setDescription] = useState(String(existing?.description ?? ""));
-  const [saving, setSaving] = useState(false);
+/* -------------------------------------------------------------------------- */
+/* Document Drawer (Cloudflare R2 via xansql XQL.file)                        */
+/* -------------------------------------------------------------------------- */
 
-  if (!workspace) return null;
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!name.trim()) return;
-    setSaving(true);
-    try {
-      const data = {
-        organization: workspace.org.id,
-        name: name.trim(),
-        code: code.trim() || null,
-        description: description.trim() || null,
-      };
-      if (existing?.id) {
-        await EmployeeDepartmentModel.update({ where: { id: existing.id }, data });
-        toast.add({ title: "Department updated.", type: "success" });
-      } else {
-        await EmployeeDepartmentModel.create({ data });
-        toast.add({ title: "Department created.", type: "success" });
-      }
-      success();
-    } catch (err) {
-      toast.add({ title: err instanceof Error ? err.message : "Failed to save.", type: "error" });
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  return (
-    <form onSubmit={handleSubmit} className="flex h-full min-h-0 flex-1 flex-col">
-      <ScrollArea className="min-h-0 flex-1">
-        <div className="flex flex-col gap-4 p-5">
-          <div className="space-y-1.5">
-            <Label htmlFor="dept-name">Department Name *</Label>
-            <Input id="dept-name" value={name} onChange={(e) => setName(e.target.value)} required />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="dept-code">Code</Label>
-            <Input id="dept-code" value={code} onChange={(e) => setCode(e.target.value)} placeholder="e.g. SALES" />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="dept-desc">Description</Label>
-            <Textarea id="dept-desc" rows={3} value={description} onChange={(e) => setDescription(e.target.value)} />
-          </div>
-        </div>
-      </ScrollArea>
-      <div className="flex justify-end gap-2 border-t p-4">
-        <Button type="button" variant="outline" onClick={close}>Cancel</Button>
-        <Button type="submit" disabled={saving}>
-          {saving && <Loader2 className="mr-1.5 size-4 animate-spin" />}
-          Save Department
-        </Button>
-      </div>
-    </form>
-  );
-}
-
-function DesignationDrawerContent({ props, close, success }: AppDrawerComponentProps<{ designation?: any; item?: any }>) {
-  const workspace = useUserBranchWorkspace();
-  const orgId = workspace?.org.id ?? 0;
-  const existing = props?.designation ?? props?.item ?? null;
-  const deptsState = useSync(
-    () => (orgId ? EmployeeDepartmentModel.find({ where: { organization: orgId }, order: { name: "asc" } }) : Promise.resolve([])),
-    [orgId],
-  );
-  const [title, setTitle] = useState(String(existing?.title ?? existing?.name ?? ""));
-  const [departmentId, setDepartmentId] = useState(
-    existing?.department ? String(extractRelationId(existing.department)) : "",
-  );
-  const [saving, setSaving] = useState(false);
-
-  if (!workspace) return null;
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!title.trim()) return;
-    setSaving(true);
-    try {
-      const data = {
-        organization: workspace.org.id,
-        title: title.trim(),
-        department: departmentId ? Number(departmentId) : null,
-      };
-      if (existing?.id) {
-        await EmployeeDesignationModel.update({ where: { id: existing.id }, data });
-        toast.add({ title: "Designation updated.", type: "success" });
-      } else {
-        await EmployeeDesignationModel.create({ data });
-        toast.add({ title: "Designation created.", type: "success" });
-      }
-      success();
-    } catch (err) {
-      toast.add({ title: err instanceof Error ? err.message : "Failed to save.", type: "error" });
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  return (
-    <form onSubmit={handleSubmit} className="flex h-full min-h-0 flex-1 flex-col">
-      <ScrollArea className="min-h-0 flex-1">
-        <div className="flex flex-col gap-4 p-5">
-          <div className="space-y-1.5">
-            <Label htmlFor="desig-title">Job Title *</Label>
-            <Input id="desig-title" value={title} onChange={(e) => setTitle(e.target.value)} required />
-          </div>
-          <div className="space-y-1.5">
-            <Label>Department</Label>
-            <Select
-              value={departmentId || null}
-              onValueChange={(v) => setDepartmentId(v ? String(v) : "")}
-            >
-              <SelectTrigger
-                className="w-full"
-                onClear={departmentId ? () => setDepartmentId("") : undefined}
-                clearLabel="Clear department"
-              >
-                <SelectValue placeholder="Select department">
-                  {departmentId
-                    ? ((deptsState.data ?? []).find((d: any) => String(d.id) === departmentId)?.name ?? "Select department")
-                    : "Select department"}
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                {(deptsState.data ?? []).map((d: any) => (
-                  <SelectItem key={d.id} value={String(d.id)}>{d.name}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-        </div>
-      </ScrollArea>
-      <div className="flex justify-end gap-2 border-t p-4">
-        <Button type="button" variant="outline" onClick={close}>Cancel</Button>
-        <Button type="submit" disabled={saving}>
-          {saving && <Loader2 className="mr-1.5 size-4 animate-spin" />}
-          Save Designation
-        </Button>
-      </div>
-    </form>
-  );
-}
-
-const DOCUMENT_TYPE_LABELS: Record<EmployeeDocumentType, string> = {
-  nid_card: "NID Card",
-  passport: "Passport",
-  driving_license: "Driving License",
-  birth_certificate: "Birth Certificate",
-  resume_cv: "Resume / CV",
-  offer_letter: "Offer Letter",
-  appointment_letter: "Appointment Letter",
-  contract: "Employment Contract",
-  nda: "NDA / Confidentiality",
-  academic_certificate: "Academic Certificate",
-  experience_certificate: "Experience Certificate",
-  training_certificate: "Training Certificate",
-  tin_certificate: "TIN / Tax Certificate",
-  bank_document: "Bank / Cheque Document",
-  medical_report: "Medical / Health Report",
-  police_clearance: "Police Clearance",
-  visa_work_permit: "Visa / Work Permit",
-  salary_slip: "Salary Slip / Payslip",
-  promotion_letter: "Promotion / Increment Letter",
-  warning_letter: "Warning / Notice Letter",
-  resignation_letter: "Resignation / Relieving Letter",
-  id_card: "Company ID Card",
-  certificate: "Certificate",
-  other: "Other",
-};
-
-function DocumentDrawerContent({ props, close, success }: AppDrawerComponentProps<{ document?: any; item?: any }>) {
+function DocumentDrawerContent({
+  props,
+  close,
+  success,
+}: AppDrawerComponentProps<{ document?: any; item?: any }>) {
   const workspace = useUserBranchWorkspace();
   const orgId = workspace?.org.id ?? 0;
   const existing = props?.document ?? props?.item ?? null;
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const empState = useSync(
-    () => (orgId ? EmployeeModel.find({ where: { organization: orgId }, order: { name: "asc" } }) : Promise.resolve([])),
-    [orgId],
-  );
-  const [employeeId, setEmployeeId] = useState(
-    existing?.employee ? String(extractRelationId(existing.employee)) : "",
+  const staffState = useStaffOptions(orgId);
+  const staff = staffState.data ?? [];
+  const [teamId, setTeamId] = useState("");
+  const resolvedTeamId = resolveInitialTeamId(
+    staff,
+    extractRelationId(existing?.employee),
+    teamId,
   );
   const [title, setTitle] = useState(String(existing?.title ?? ""));
   const [type, setType] = useState<EmployeeDocumentType>(
-    (existing?.type as EmployeeDocumentType) || "contract",
+    (existing?.type as EmployeeDocumentType) || "nid_card",
   );
   const [docFile, setDocFile] = useState<File | null>(null);
   const [removeFile, setRemoveFile] = useState(false);
   const [existingFileUrl, setExistingFileUrl] = useState<string>(
     typeof existing?.fileUrl === "string" ? existing.fileUrl : "",
   );
-  const [expiresAt, setExpiresAt] = useState(toDateInputValue(existing?.expiresAt));
+  const [expiresAt, setExpiresAt] = useState(
+    toDateInputValue(existing?.expiresAt),
+  );
   const [note, setNote] = useState(String(existing?.note ?? ""));
   const [saving, setSaving] = useState(false);
 
   if (!workspace) return null;
-
-  const employees = empState.data ?? [];
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -1244,7 +944,7 @@ function DocumentDrawerContent({ props, close, success }: AppDrawerComponentProp
     e.preventDefault();
     const resolvedTitle =
       type === "other" ? title.trim() : DOCUMENT_TYPE_LABELS[type];
-    if (!employeeId || (type === "other" && !resolvedTitle)) {
+    if (!resolvedTeamId || (type === "other" && !resolvedTitle)) {
       toast.add({
         title:
           type === "other"
@@ -1256,9 +956,10 @@ function DocumentDrawerContent({ props, close, success }: AppDrawerComponentProp
     }
     setSaving(true);
     try {
+      const empId = Number(resolvedTeamId);
       const data = {
         organization: workspace.org.id,
-        employee: Number(employeeId),
+        employee: empId,
         title: resolvedTitle,
         type,
         expiresAt: expiresAt.trim() || null,
@@ -1278,7 +979,10 @@ function DocumentDrawerContent({ props, close, success }: AppDrawerComponentProp
       }
       success();
     } catch (err) {
-      toast.add({ title: err instanceof Error ? err.message : "Failed to save.", type: "error" });
+      toast.add({
+        title: err instanceof Error ? err.message : "Failed to save.",
+        type: "error",
+      });
     } finally {
       setSaving(false);
     }
@@ -1288,31 +992,14 @@ function DocumentDrawerContent({ props, close, success }: AppDrawerComponentProp
     <form onSubmit={handleSubmit} className="flex h-full min-h-0 flex-1 flex-col">
       <ScrollArea className="min-h-0 flex-1">
         <div className="flex flex-col gap-4 p-5">
-          <div className="space-y-1.5">
-            <Label>Employee *</Label>
-            <Select
-              value={employeeId || null}
-              onValueChange={(v) => setEmployeeId(v ? String(v) : "")}
-            >
-              <SelectTrigger className="w-full">
-                <SelectValue placeholder="Select employee">
-                  {employeeId
-                    ? (employees.find((emp: any) => String(emp.id) === employeeId)?.name ?? "Select employee")
-                    : "Select employee"}
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                {employees.map((emp: any) => (
-                  <SelectItem key={emp.id} value={String(emp.id)}>
-                    {emp.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
+          <StaffSelectField
+            staff={staff}
+            value={resolvedTeamId}
+            onChange={setTeamId}
+          />
 
           <div className="grid gap-3 sm:grid-cols-2">
-            <div className="space-y-1.5">
+            <div className="flex flex-col gap-1.5">
               <Label>Type *</Label>
               <Select
                 value={type}
@@ -1333,13 +1020,13 @@ function DocumentDrawerContent({ props, close, success }: AppDrawerComponentProp
                   </SelectValue>
                 </SelectTrigger>
                 <SelectContent>
-                  {(Object.keys(DOCUMENT_TYPE_LABELS) as EmployeeDocumentType[]).map(
-                    (key) => (
-                      <SelectItem key={key} value={key}>
-                        {DOCUMENT_TYPE_LABELS[key]}
-                      </SelectItem>
-                    ),
-                  )}
+                  {(
+                    Object.keys(DOCUMENT_TYPE_LABELS) as EmployeeDocumentType[]
+                  ).map((key) => (
+                    <SelectItem key={key} value={key}>
+                      {DOCUMENT_TYPE_LABELS[key]}
+                    </SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
             </div>
@@ -1354,7 +1041,7 @@ function DocumentDrawerContent({ props, close, success }: AppDrawerComponentProp
           </div>
 
           {type === "other" && (
-            <div className="space-y-1.5">
+            <div className="flex flex-col gap-1.5">
               <Label htmlFor="doc-title">Document Title *</Label>
               <Input
                 id="doc-title"
@@ -1366,8 +1053,7 @@ function DocumentDrawerContent({ props, close, success }: AppDrawerComponentProp
             </div>
           )}
 
-          {/* File Upload (Cloudflare R2 via xansql XQL.file) */}
-          <div className="space-y-1.5">
+          <div className="flex flex-col gap-1.5">
             <Label>Document File</Label>
             <input
               ref={fileInputRef}
@@ -1388,16 +1074,6 @@ function DocumentDrawerContent({ props, close, success }: AppDrawerComponentProp
                       <div className="text-[11px] text-muted-foreground">
                         {(docFile.size / 1024).toFixed(1)} KB
                       </div>
-                    )}
-                    {!docFile && existingFileUrl && (
-                      <a
-                        href={existingFileUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="text-[11px] text-primary hover:underline"
-                      >
-                        Open current file
-                      </a>
                     )}
                   </div>
                 </div>
@@ -1438,7 +1114,7 @@ function DocumentDrawerContent({ props, close, success }: AppDrawerComponentProp
             )}
           </div>
 
-          <div className="space-y-1.5">
+          <div className="flex flex-col gap-1.5">
             <Label htmlFor="doc-note">Note</Label>
             <Textarea
               id="doc-note"
@@ -1451,7 +1127,9 @@ function DocumentDrawerContent({ props, close, success }: AppDrawerComponentProp
         </div>
       </ScrollArea>
       <div className="flex justify-end gap-2 border-t p-4">
-        <Button type="button" variant="outline" onClick={close}>Cancel</Button>
+        <Button type="button" variant="outline" onClick={close}>
+          Cancel
+        </Button>
         <Button type="submit" disabled={saving}>
           {saving && <Loader2 className="mr-1.5 size-4 animate-spin" />}
           Save Document
@@ -1461,19 +1139,30 @@ function DocumentDrawerContent({ props, close, success }: AppDrawerComponentProp
   );
 }
 
-function LifecycleTaskDrawerContent({ props, close, success }: AppDrawerComponentProps<{ task?: any; item?: any }>) {
+/* -------------------------------------------------------------------------- */
+/* Lifecycle Task Drawer                                                      */
+/* -------------------------------------------------------------------------- */
+
+function LifecycleTaskDrawerContent({
+  props,
+  close,
+  success,
+}: AppDrawerComponentProps<{ task?: any; item?: any; defaultType?: LifecycleType }>) {
   const workspace = useUserBranchWorkspace();
   const orgId = workspace?.org.id ?? 0;
   const existing = props?.task ?? props?.item ?? null;
-  const empState = useSync(
-    () => (orgId ? EmployeeModel.find({ where: { organization: orgId }, order: { name: "asc" } }) : Promise.resolve([])),
-    [orgId],
-  );
-  const [employeeId, setEmployeeId] = useState(
-    existing?.employee ? String(extractRelationId(existing.employee)) : "",
+  const staffState = useStaffOptions(orgId);
+  const staff = staffState.data ?? [];
+  const [teamId, setTeamId] = useState("");
+  const resolvedTeamId = resolveInitialTeamId(
+    staff,
+    extractRelationId(existing?.employee),
+    teamId,
   );
   const [title, setTitle] = useState(String(existing?.title ?? ""));
-  const [type, setType] = useState<LifecycleType>((existing?.type as LifecycleType) || "onboarding");
+  const [type, setType] = useState<LifecycleType>(
+    (existing?.type as LifecycleType) || props?.defaultType || "onboarding",
+  );
   const [status, setStatus] = useState<LifecycleTaskStatus>(
     (existing?.status as LifecycleTaskStatus) || "pending",
   );
@@ -1483,21 +1172,28 @@ function LifecycleTaskDrawerContent({ props, close, success }: AppDrawerComponen
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!title.trim() || !employeeId) {
-      toast.add({ title: "Employee and task title are required.", type: "error" });
+    if (!title.trim() || !resolvedTeamId) {
+      toast.add({
+        title: "Employee and task title are required.",
+        type: "error",
+      });
       return;
     }
     setSaving(true);
     try {
+      const empId = Number(resolvedTeamId);
       const data = {
         organization: workspace.org.id,
-        employee: Number(employeeId),
+        employee: empId,
         title: title.trim(),
         type,
         status,
       };
       if (existing?.id) {
-        await EmployeeLifecycleTaskModel.update({ where: { id: existing.id }, data });
+        await EmployeeLifecycleTaskModel.update({
+          where: { id: existing.id },
+          data,
+        });
         toast.add({ title: "Task updated.", type: "success" });
       } else {
         await EmployeeLifecycleTaskModel.create({ data });
@@ -1505,7 +1201,10 @@ function LifecycleTaskDrawerContent({ props, close, success }: AppDrawerComponen
       }
       success();
     } catch (err) {
-      toast.add({ title: err instanceof Error ? err.message : "Failed to save.", type: "error" });
+      toast.add({
+        title: err instanceof Error ? err.message : "Failed to save.",
+        type: "error",
+      });
     } finally {
       setSaving(false);
     }
@@ -1515,40 +1214,57 @@ function LifecycleTaskDrawerContent({ props, close, success }: AppDrawerComponen
     <form onSubmit={handleSubmit} className="flex h-full min-h-0 flex-1 flex-col">
       <ScrollArea className="min-h-0 flex-1">
         <div className="flex flex-col gap-4 p-5">
-          <div className="space-y-1.5">
-            <Label>Employee *</Label>
-            <Select value={employeeId} onValueChange={(v) => setEmployeeId(v ?? "")}>
-              <SelectTrigger className="w-full"><SelectValue placeholder="Select employee" /></SelectTrigger>
-              <SelectContent>
-                {(empState.data ?? []).map((emp: any) => (
-                  <SelectItem key={emp.id} value={String(emp.id)}>{emp.name}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="lc-title">Task *</Label>
-            <Input id="lc-title" value={title} onChange={(e) => setTitle(e.target.value)} required />
+          <StaffSelectField
+            staff={staff}
+            value={resolvedTeamId}
+            onChange={setTeamId}
+          />
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="lc-title">Task Title *</Label>
+            <Input
+              id="lc-title"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              required
+            />
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <Label>Type</Label>
-              <Select value={type} onValueChange={(v) => v && setType(v as LifecycleType)}>
-                <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+            <div className="flex flex-col gap-1.5">
+              <Label>Checklist Type</Label>
+              <Select
+                value={type}
+                onValueChange={(v) => v && setType(v as LifecycleType)}
+              >
+                <SelectTrigger className="w-full">
+                  <SelectValue>
+                    {type === "offboarding" ? "Offboarding" : "Onboarding"}
+                  </SelectValue>
+                </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="onboarding">Onboarding</SelectItem>
                   <SelectItem value="offboarding">Offboarding</SelectItem>
                 </SelectContent>
               </Select>
             </div>
-            <div className="space-y-1.5">
+            <div className="flex flex-col gap-1.5">
               <Label>Status</Label>
-              <Select value={status} onValueChange={(v) => v && setStatus(v as LifecycleTaskStatus)}>
-                <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+              <Select
+                value={status}
+                onValueChange={(v) => v && setStatus(v as LifecycleTaskStatus)}
+              >
+                <SelectTrigger className="w-full">
+                  <SelectValue>
+                    {status === "completed"
+                      ? "Completed"
+                      : status === "in_progress"
+                        ? "In Progress"
+                        : "Pending"}
+                  </SelectValue>
+                </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="pending">Pending</SelectItem>
                   <SelectItem value="in_progress">In Progress</SelectItem>
-                  <SelectItem value="done">Done</SelectItem>
+                  <SelectItem value="completed">Completed</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -1556,7 +1272,9 @@ function LifecycleTaskDrawerContent({ props, close, success }: AppDrawerComponen
         </div>
       </ScrollArea>
       <div className="flex justify-end gap-2 border-t p-4">
-        <Button type="button" variant="outline" onClick={close}>Cancel</Button>
+        <Button type="button" variant="outline" onClick={close}>
+          Cancel
+        </Button>
         <Button type="submit" disabled={saving}>
           {saving && <Loader2 className="mr-1.5 size-4 animate-spin" />}
           Save Task
@@ -1566,13 +1284,36 @@ function LifecycleTaskDrawerContent({ props, close, success }: AppDrawerComponen
   );
 }
 
-function SalaryStructureDrawerContent({ props, close, success }: AppDrawerComponentProps<{ structure?: any; item?: any }>) {
+/* -------------------------------------------------------------------------- */
+/* Salary Structure Drawer                                                    */
+/* -------------------------------------------------------------------------- */
+
+function SalaryStructureDrawerContent({
+  props,
+  close,
+  success,
+}: AppDrawerComponentProps<{ structure?: any; item?: any }>) {
   const workspace = useUserBranchWorkspace();
   const existing = props?.structure ?? props?.item ?? null;
   const [name, setName] = useState(String(existing?.name ?? ""));
-  const [baseSalary, setBaseSalary] = useState(String(existing?.baseSalary ?? "0"));
-  const [allowances, setAllowances] = useState(String(existing?.allowances ?? "0"));
-  const [deductions, setDeductions] = useState(String(existing?.deductions ?? "0"));
+  const [baseSalary, setBaseSalary] = useState(
+    String(existing?.baseSalary ?? "0"),
+  );
+  const [housingAllowance, setHousingAllowance] = useState(
+    String(existing?.housingAllowance ?? "0"),
+  );
+  const [transportAllowance, setTransportAllowance] = useState(
+    String(existing?.transportAllowance ?? "0"),
+  );
+  const [medicalAllowance, setMedicalAllowance] = useState(
+    String(existing?.medicalAllowance ?? "0"),
+  );
+  const [taxDeduction, setTaxDeduction] = useState(
+    String(existing?.taxDeduction ?? "0"),
+  );
+  const [otherDeduction, setOtherDeduction] = useState(
+    String(existing?.otherDeduction ?? "0"),
+  );
   const [saving, setSaving] = useState(false);
 
   if (!workspace) return null;
@@ -1586,11 +1327,17 @@ function SalaryStructureDrawerContent({ props, close, success }: AppDrawerCompon
         organization: workspace.org.id,
         name: name.trim(),
         baseSalary: Math.max(0, Number(baseSalary) || 0),
-        allowances: Math.max(0, Number(allowances) || 0),
-        deductions: Math.max(0, Number(deductions) || 0),
+        housingAllowance: Math.max(0, Number(housingAllowance) || 0),
+        transportAllowance: Math.max(0, Number(transportAllowance) || 0),
+        medicalAllowance: Math.max(0, Number(medicalAllowance) || 0),
+        taxDeduction: Math.max(0, Number(taxDeduction) || 0),
+        otherDeduction: Math.max(0, Number(otherDeduction) || 0),
       };
       if (existing?.id) {
-        await EmployeeSalaryStructureModel.update({ where: { id: existing.id }, data });
+        await EmployeeSalaryStructureModel.update({
+          where: { id: existing.id },
+          data,
+        });
         toast.add({ title: "Salary structure updated.", type: "success" });
       } else {
         await EmployeeSalaryStructureModel.create({ data });
@@ -1598,7 +1345,10 @@ function SalaryStructureDrawerContent({ props, close, success }: AppDrawerCompon
       }
       success();
     } catch (err) {
-      toast.add({ title: err instanceof Error ? err.message : "Failed to save.", type: "error" });
+      toast.add({
+        title: err instanceof Error ? err.message : "Failed to save.",
+        type: "error",
+      });
     } finally {
       setSaving(false);
     }
@@ -1608,28 +1358,96 @@ function SalaryStructureDrawerContent({ props, close, success }: AppDrawerCompon
     <form onSubmit={handleSubmit} className="flex h-full min-h-0 flex-1 flex-col">
       <ScrollArea className="min-h-0 flex-1">
         <div className="flex flex-col gap-4 p-5">
-          <div className="space-y-1.5">
+          <div className="flex flex-col gap-1.5">
             <Label htmlFor="ss-name">Structure Name *</Label>
-            <Input id="ss-name" value={name} onChange={(e) => setName(e.target.value)} required placeholder="e.g. Sales Executive" />
+            <Input
+              id="ss-name"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              required
+              placeholder="e.g. Sales Executive"
+            />
           </div>
-          <div className="grid gap-3 sm:grid-cols-3">
-            <div className="space-y-1.5">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="flex flex-col gap-1.5">
               <Label htmlFor="ss-base">Base Salary</Label>
-              <Input id="ss-base" type="number" min="0" step="0.01" value={baseSalary} onChange={(e) => setBaseSalary(e.target.value)} className="font-mono" />
+              <Input
+                id="ss-base"
+                type="number"
+                min="0"
+                step="0.01"
+                value={baseSalary}
+                onChange={(e) => setBaseSalary(e.target.value)}
+                className="font-mono"
+              />
             </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="ss-allow">Allowances</Label>
-              <Input id="ss-allow" type="number" min="0" step="0.01" value={allowances} onChange={(e) => setAllowances(e.target.value)} className="font-mono" />
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="ss-housing">Housing Allowance</Label>
+              <Input
+                id="ss-housing"
+                type="number"
+                min="0"
+                step="0.01"
+                value={housingAllowance}
+                onChange={(e) => setHousingAllowance(e.target.value)}
+                className="font-mono"
+              />
             </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="ss-ded">Deductions</Label>
-              <Input id="ss-ded" type="number" min="0" step="0.01" value={deductions} onChange={(e) => setDeductions(e.target.value)} className="font-mono" />
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="ss-transport">Transport Allowance</Label>
+              <Input
+                id="ss-transport"
+                type="number"
+                min="0"
+                step="0.01"
+                value={transportAllowance}
+                onChange={(e) => setTransportAllowance(e.target.value)}
+                className="font-mono"
+              />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="ss-medical">Medical Allowance</Label>
+              <Input
+                id="ss-medical"
+                type="number"
+                min="0"
+                step="0.01"
+                value={medicalAllowance}
+                onChange={(e) => setMedicalAllowance(e.target.value)}
+                className="font-mono"
+              />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="ss-tax">Tax Deduction</Label>
+              <Input
+                id="ss-tax"
+                type="number"
+                min="0"
+                step="0.01"
+                value={taxDeduction}
+                onChange={(e) => setTaxDeduction(e.target.value)}
+                className="font-mono"
+              />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="ss-other-ded">Other Deduction</Label>
+              <Input
+                id="ss-other-ded"
+                type="number"
+                min="0"
+                step="0.01"
+                value={otherDeduction}
+                onChange={(e) => setOtherDeduction(e.target.value)}
+                className="font-mono"
+              />
             </div>
           </div>
         </div>
       </ScrollArea>
       <div className="flex justify-end gap-2 border-t p-4">
-        <Button type="button" variant="outline" onClick={close}>Cancel</Button>
+        <Button type="button" variant="outline" onClick={close}>
+          Cancel
+        </Button>
         <Button type="submit" disabled={saving}>
           {saving && <Loader2 className="mr-1.5 size-4 animate-spin" />}
           Save Structure
@@ -1639,42 +1457,63 @@ function SalaryStructureDrawerContent({ props, close, success }: AppDrawerCompon
   );
 }
 
-function LeaveDrawerContent({ props, close, success }: AppDrawerComponentProps<{ leave?: any; item?: any }>) {
+/* -------------------------------------------------------------------------- */
+/* Leave Drawer                                                               */
+/* -------------------------------------------------------------------------- */
+
+function LeaveDrawerContent({
+  props,
+  close,
+  success,
+}: AppDrawerComponentProps<{ leave?: any; item?: any }>) {
   const workspace = useUserBranchWorkspace();
   const orgId = workspace?.org.id ?? 0;
   const existing = props?.leave ?? props?.item ?? null;
-  const empState = useSync(
-    () => (orgId ? EmployeeModel.find({ where: { organization: orgId }, order: { name: "asc" } }) : Promise.resolve([])),
-    [orgId],
+  const staffState = useStaffOptions(orgId);
+  const staff = staffState.data ?? [];
+  const [teamId, setTeamId] = useState("");
+  const resolvedTeamId = resolveInitialTeamId(
+    staff,
+    extractRelationId(existing?.employee),
+    teamId,
   );
-  const [employeeId, setEmployeeId] = useState(
-    existing?.employee ? String(extractRelationId(existing.employee)) : "",
+  const [leaveType, setLeaveType] = useState<LeaveType>(
+    (existing?.type as LeaveType) || "casual",
   );
-  const [leaveType, setLeaveType] = useState<LeaveType>((existing?.type as LeaveType) || "casual");
   const [startDate, setStartDate] = useState(
-    existing?.startDate ? String(existing.startDate).slice(0, 10) : new Date().toISOString().slice(0, 10),
+    existing?.startDate
+      ? String(existing.startDate).slice(0, 10)
+      : new Date().toISOString().slice(0, 10),
   );
   const [endDate, setEndDate] = useState(
-    existing?.endDate ? String(existing.endDate).slice(0, 10) : new Date().toISOString().slice(0, 10),
+    existing?.endDate
+      ? String(existing.endDate).slice(0, 10)
+      : new Date().toISOString().slice(0, 10),
   );
   const [reason, setReason] = useState(String(existing?.reason ?? ""));
-  const [status, setStatus] = useState<LeaveStatus>((existing?.status as LeaveStatus) || "pending");
+  const [status, setStatus] = useState<LeaveStatus>(
+    (existing?.status as LeaveStatus) || "pending",
+  );
   const [saving, setSaving] = useState(false);
 
   if (!workspace) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!employeeId) {
+    if (!resolvedTeamId) {
       toast.add({ title: "Select an employee.", type: "error" });
       return;
     }
     setSaving(true);
     try {
+      const empId = Number(resolvedTeamId);
+      const selectedStaff = staff.find(
+        (s) => String(s.teamId) === resolvedTeamId,
+      );
       const data = {
         organization: workspace.org.id,
-        branch: workspace.branch.id,
-        employee: Number(employeeId),
+        branch: selectedStaff?.branchId || workspace.branch.id,
+        employee: empId,
         type: leaveType,
         startDate,
         endDate,
@@ -1690,7 +1529,10 @@ function LeaveDrawerContent({ props, close, success }: AppDrawerComponentProps<{
       }
       success();
     } catch (err) {
-      toast.add({ title: err instanceof Error ? err.message : "Failed to save.", type: "error" });
+      toast.add({
+        title: err instanceof Error ? err.message : "Failed to save.",
+        type: "error",
+      });
     } finally {
       setSaving(false);
     }
@@ -1700,34 +1542,43 @@ function LeaveDrawerContent({ props, close, success }: AppDrawerComponentProps<{
     <form onSubmit={handleSubmit} className="flex h-full min-h-0 flex-1 flex-col">
       <ScrollArea className="min-h-0 flex-1">
         <div className="flex flex-col gap-4 p-5">
-          <div className="space-y-1.5">
-            <Label>Employee *</Label>
-            <Select value={employeeId} onValueChange={(v) => setEmployeeId(v ?? "")}>
-              <SelectTrigger className="w-full"><SelectValue placeholder="Select employee" /></SelectTrigger>
-              <SelectContent>
-                {(empState.data ?? []).map((emp: any) => (
-                  <SelectItem key={emp.id} value={String(emp.id)}>{emp.name}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
+          <StaffSelectField
+            staff={staff}
+            value={resolvedTeamId}
+            onChange={setTeamId}
+          />
           <div className="grid gap-3 sm:grid-cols-2">
-            <div className="space-y-1.5">
+            <div className="flex flex-col gap-1.5">
               <Label>Leave Type</Label>
-              <Select value={leaveType} onValueChange={(v) => v && setLeaveType(v as LeaveType)}>
-                <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+              <Select
+                value={leaveType}
+                onValueChange={(v) => v && setLeaveType(v as LeaveType)}
+              >
+                <SelectTrigger className="w-full">
+                  <SelectValue>
+                    {leaveType.charAt(0).toUpperCase() + leaveType.slice(1)}
+                  </SelectValue>
+                </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="casual">Casual</SelectItem>
                   <SelectItem value="sick">Sick</SelectItem>
                   <SelectItem value="annual">Annual</SelectItem>
                   <SelectItem value="unpaid">Unpaid</SelectItem>
+                  <SelectItem value="emergency">Emergency</SelectItem>
                 </SelectContent>
               </Select>
             </div>
-            <div className="space-y-1.5">
+            <div className="flex flex-col gap-1.5">
               <Label>Status</Label>
-              <Select value={status} onValueChange={(v) => v && setStatus(v as LeaveStatus)}>
-                <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+              <Select
+                value={status}
+                onValueChange={(v) => v && setStatus(v as LeaveStatus)}
+              >
+                <SelectTrigger className="w-full">
+                  <SelectValue>
+                    {status.charAt(0).toUpperCase() + status.slice(1)}
+                  </SelectValue>
+                </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="pending">Pending</SelectItem>
                   <SelectItem value="approved">Approved</SelectItem>
@@ -1754,14 +1605,21 @@ function LeaveDrawerContent({ props, close, success }: AppDrawerComponentProps<{
               />
             </div>
           </div>
-          <div className="space-y-1.5">
+          <div className="flex flex-col gap-1.5">
             <Label htmlFor="lv-reason">Reason</Label>
-            <Textarea id="lv-reason" rows={3} value={reason} onChange={(e) => setReason(e.target.value)} />
+            <Textarea
+              id="lv-reason"
+              rows={3}
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+            />
           </div>
         </div>
       </ScrollArea>
       <div className="flex justify-end gap-2 border-t p-4">
-        <Button type="button" variant="outline" onClick={close}>Cancel</Button>
+        <Button type="button" variant="outline" onClick={close}>
+          Cancel
+        </Button>
         <Button type="submit" disabled={saving}>
           {saving && <Loader2 className="mr-1.5 size-4 animate-spin" />}
           Save Leave
@@ -1771,16 +1629,25 @@ function LeaveDrawerContent({ props, close, success }: AppDrawerComponentProps<{
   );
 }
 
-function ExpenseClaimDrawerContent({ props, close, success }: AppDrawerComponentProps<{ claim?: any; item?: any }>) {
+/* -------------------------------------------------------------------------- */
+/* Expense Claim Drawer                                                       */
+/* -------------------------------------------------------------------------- */
+
+function ExpenseClaimDrawerContent({
+  props,
+  close,
+  success,
+}: AppDrawerComponentProps<{ claim?: any; item?: any }>) {
   const workspace = useUserBranchWorkspace();
   const orgId = workspace?.org.id ?? 0;
   const existing = props?.claim ?? props?.item ?? null;
-  const empState = useSync(
-    () => (orgId ? EmployeeModel.find({ where: { organization: orgId }, order: { name: "asc" } }) : Promise.resolve([])),
-    [orgId],
-  );
-  const [employeeId, setEmployeeId] = useState(
-    existing?.employee ? String(extractRelationId(existing.employee)) : "",
+  const staffState = useStaffOptions(orgId);
+  const staff = staffState.data ?? [];
+  const [teamId, setTeamId] = useState("");
+  const resolvedTeamId = resolveInitialTeamId(
+    staff,
+    extractRelationId(existing?.employee),
+    teamId,
   );
   const [title, setTitle] = useState(String(existing?.title ?? ""));
   const [amount, setAmount] = useState(String(existing?.amount ?? "0"));
@@ -1794,46 +1661,65 @@ function ExpenseClaimDrawerContent({ props, close, success }: AppDrawerComponent
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!employeeId || !title.trim()) {
+    if (!resolvedTeamId || !title.trim()) {
       toast.add({ title: "Employee and title are required.", type: "error" });
       return;
     }
     const safeAmount = Math.max(0, Number(amount) || 0);
     setSaving(true);
     try {
+      const empId = Number(resolvedTeamId);
+      const selectedStaff = staff.find(
+        (s) => String(s.teamId) === resolvedTeamId,
+      );
       const data = {
         organization: workspace.org.id,
-        branch: workspace.branch.id,
-        employee: Number(employeeId),
+        branch: selectedStaff?.branchId || workspace.branch.id,
+        employee: empId,
         title: title.trim(),
         amount: safeAmount,
-        date: existing?.date ? String(existing.date).slice(0, 10) : new Date().toISOString().slice(0, 10),
+        date: existing?.date
+          ? String(existing.date).slice(0, 10)
+          : new Date().toISOString().slice(0, 10),
         status,
         note: note.trim() || null,
       };
       let claimId = existing?.id ? Number(existing.id) : 0;
       if (claimId) {
-        await EmployeeExpenseClaimModel.update({ where: { id: claimId }, data });
+        await EmployeeExpenseClaimModel.update({
+          where: { id: claimId },
+          data,
+        });
         toast.add({ title: "Expense claim updated.", type: "success" });
       } else {
         const res = await EmployeeExpenseClaimModel.create({ data });
-        claimId = Number((Array.isArray(res) ? res[0]?.id : (res as any)?.id) ?? 0);
+        claimId = Number(
+          (Array.isArray(res) ? res[0]?.id : (res as any)?.id) ?? 0,
+        );
         toast.add({ title: "Expense claim submitted.", type: "success" });
       }
-      if (claimId && status === "paid" && existing?.status !== "paid" && safeAmount > 0) {
+      if (
+        claimId &&
+        status === "paid" &&
+        existing?.status !== "paid" &&
+        safeAmount > 0
+      ) {
         void Finance.recordOut({
           orgId: workspace.org.id,
-          branchId: workspace.branch.id,
+          branchId: selectedStaff?.branchId || workspace.branch.id,
           amount: safeAmount,
           sourceApp: "employees",
           sourceId: claimId,
-          sourceRef: `CLM-${claimId}`,
-          note: `Expense reimbursement: ${title.trim()}`,
+          sourceRef: `EXP-${claimId}`,
+          note: `Staff expense: ${title.trim()}`,
         }).catch(() => {});
       }
       success();
     } catch (err) {
-      toast.add({ title: err instanceof Error ? err.message : "Failed to save.", type: "error" });
+      toast.add({
+        title: err instanceof Error ? err.message : "Failed to save.",
+        type: "error",
+      });
     } finally {
       setSaving(false);
     }
@@ -1843,30 +1729,45 @@ function ExpenseClaimDrawerContent({ props, close, success }: AppDrawerComponent
     <form onSubmit={handleSubmit} className="flex h-full min-h-0 flex-1 flex-col">
       <ScrollArea className="min-h-0 flex-1">
         <div className="flex flex-col gap-4 p-5">
-          <div className="space-y-1.5">
-            <Label>Employee *</Label>
-            <Select value={employeeId} onValueChange={(v) => setEmployeeId(v ?? "")}>
-              <SelectTrigger className="w-full"><SelectValue placeholder="Select employee" /></SelectTrigger>
-              <SelectContent>
-                {(empState.data ?? []).map((emp: any) => (
-                  <SelectItem key={emp.id} value={String(emp.id)}>{emp.name}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="space-y-1.5">
+          <StaffSelectField
+            staff={staff}
+            value={resolvedTeamId}
+            onChange={setTeamId}
+          />
+          <div className="flex flex-col gap-1.5">
             <Label htmlFor="ec-title">Title *</Label>
-            <Input id="ec-title" value={title} onChange={(e) => setTitle(e.target.value)} required placeholder="e.g. Travel Allowance" />
+            <Input
+              id="ec-title"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              required
+              placeholder="e.g. Travel Allowance"
+            />
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
-            <div className="space-y-1.5">
+            <div className="flex flex-col gap-1.5">
               <Label htmlFor="ec-amount">Amount</Label>
-              <Input id="ec-amount" type="number" min="0" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} className="font-mono" />
+              <Input
+                id="ec-amount"
+                type="number"
+                min="0"
+                step="0.01"
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
+                className="font-mono"
+              />
             </div>
-            <div className="space-y-1.5">
+            <div className="flex flex-col gap-1.5">
               <Label>Status</Label>
-              <Select value={status} onValueChange={(v) => v && setStatus(v as ExpenseClaimStatus)}>
-                <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+              <Select
+                value={status}
+                onValueChange={(v) => v && setStatus(v as ExpenseClaimStatus)}
+              >
+                <SelectTrigger className="w-full">
+                  <SelectValue>
+                    {status.charAt(0).toUpperCase() + status.slice(1)}
+                  </SelectValue>
+                </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="pending">Pending</SelectItem>
                   <SelectItem value="approved">Approved</SelectItem>
@@ -1876,14 +1777,21 @@ function ExpenseClaimDrawerContent({ props, close, success }: AppDrawerComponent
               </Select>
             </div>
           </div>
-          <div className="space-y-1.5">
+          <div className="flex flex-col gap-1.5">
             <Label htmlFor="ec-note">Note</Label>
-            <Textarea id="ec-note" rows={3} value={note} onChange={(e) => setNote(e.target.value)} />
+            <Textarea
+              id="ec-note"
+              rows={2}
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+            />
           </div>
         </div>
       </ScrollArea>
       <div className="flex justify-end gap-2 border-t p-4">
-        <Button type="button" variant="outline" onClick={close}>Cancel</Button>
+        <Button type="button" variant="outline" onClick={close}>
+          Cancel
+        </Button>
         <Button type="submit" disabled={saving}>
           {saving && <Loader2 className="mr-1.5 size-4 animate-spin" />}
           Save Claim
@@ -1893,16 +1801,25 @@ function ExpenseClaimDrawerContent({ props, close, success }: AppDrawerComponent
   );
 }
 
-function PerformanceDrawerContent({ props, close, success }: AppDrawerComponentProps<{ review?: any; item?: any }>) {
+/* -------------------------------------------------------------------------- */
+/* Performance Review Drawer                                                  */
+/* -------------------------------------------------------------------------- */
+
+function PerformanceDrawerContent({
+  props,
+  close,
+  success,
+}: AppDrawerComponentProps<{ review?: any; item?: any }>) {
   const workspace = useUserBranchWorkspace();
   const orgId = workspace?.org.id ?? 0;
   const existing = props?.review ?? props?.item ?? null;
-  const empState = useSync(
-    () => (orgId ? EmployeeModel.find({ where: { organization: orgId }, order: { name: "asc" } }) : Promise.resolve([])),
-    [orgId],
-  );
-  const [employeeId, setEmployeeId] = useState(
-    existing?.employee ? String(extractRelationId(existing.employee)) : "",
+  const staffState = useStaffOptions(orgId);
+  const staff = staffState.data ?? [];
+  const [teamId, setTeamId] = useState("");
+  const resolvedTeamId = resolveInitialTeamId(
+    staff,
+    extractRelationId(existing?.employee),
+    teamId,
   );
   const [period, setPeriod] = useState(String(existing?.period ?? ""));
   const [rating, setRating] = useState(String(existing?.rating ?? "4"));
@@ -1913,21 +1830,25 @@ function PerformanceDrawerContent({ props, close, success }: AppDrawerComponentP
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!employeeId) {
+    if (!resolvedTeamId) {
       toast.add({ title: "Select an employee.", type: "error" });
       return;
     }
     setSaving(true);
     try {
+      const empId = Number(resolvedTeamId);
       const data = {
         organization: workspace.org.id,
-        employee: Number(employeeId),
+        employee: empId,
         period: period.trim() || "Q4 2026",
         rating: Math.max(1, Math.min(5, Number(rating) || 4)),
         feedback: feedback.trim() || null,
       };
       if (existing?.id) {
-        await EmployeePerformanceModel.update({ where: { id: existing.id }, data });
+        await EmployeePerformanceModel.update({
+          where: { id: existing.id },
+          data,
+        });
         toast.add({ title: "Review updated.", type: "success" });
       } else {
         await EmployeePerformanceModel.create({ data });
@@ -1935,7 +1856,10 @@ function PerformanceDrawerContent({ props, close, success }: AppDrawerComponentP
       }
       success();
     } catch (err) {
-      toast.add({ title: err instanceof Error ? err.message : "Failed to save.", type: "error" });
+      toast.add({
+        title: err instanceof Error ? err.message : "Failed to save.",
+        type: "error",
+      });
     } finally {
       setSaving(false);
     }
@@ -1945,35 +1869,48 @@ function PerformanceDrawerContent({ props, close, success }: AppDrawerComponentP
     <form onSubmit={handleSubmit} className="flex h-full min-h-0 flex-1 flex-col">
       <ScrollArea className="min-h-0 flex-1">
         <div className="flex flex-col gap-4 p-5">
-          <div className="space-y-1.5">
-            <Label>Employee *</Label>
-            <Select value={employeeId} onValueChange={(v) => setEmployeeId(v ?? "")}>
-              <SelectTrigger className="w-full"><SelectValue placeholder="Select employee" /></SelectTrigger>
-              <SelectContent>
-                {(empState.data ?? []).map((emp: any) => (
-                  <SelectItem key={emp.id} value={String(emp.id)}>{emp.name}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
+          <StaffSelectField
+            staff={staff}
+            value={resolvedTeamId}
+            onChange={setTeamId}
+          />
           <div className="grid gap-3 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <Label htmlFor="pf-period">Period</Label>
-              <Input id="pf-period" value={period} onChange={(e) => setPeriod(e.target.value)} placeholder="e.g. Q4 2026" />
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="pf-period">Review Period</Label>
+              <Input
+                id="pf-period"
+                value={period}
+                onChange={(e) => setPeriod(e.target.value)}
+                placeholder="e.g. Q4 2026"
+              />
             </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="pf-rating">Rating (1–5)</Label>
-              <Input id="pf-rating" type="number" min="1" max="5" step="0.1" value={rating} onChange={(e) => setRating(e.target.value)} />
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="pf-rating">Rating (1-5)</Label>
+              <Input
+                id="pf-rating"
+                type="number"
+                min="1"
+                max="5"
+                value={rating}
+                onChange={(e) => setRating(e.target.value)}
+              />
             </div>
           </div>
-          <div className="space-y-1.5">
+          <div className="flex flex-col gap-1.5">
             <Label htmlFor="pf-feedback">Feedback</Label>
-            <Textarea id="pf-feedback" rows={3} value={feedback} onChange={(e) => setFeedback(e.target.value)} />
+            <Textarea
+              id="pf-feedback"
+              rows={3}
+              value={feedback}
+              onChange={(e) => setFeedback(e.target.value)}
+            />
           </div>
         </div>
       </ScrollArea>
       <div className="flex justify-end gap-2 border-t p-4">
-        <Button type="button" variant="outline" onClick={close}>Cancel</Button>
+        <Button type="button" variant="outline" onClick={close}>
+          Cancel
+        </Button>
         <Button type="submit" disabled={saving}>
           {saving && <Loader2 className="mr-1.5 size-4 animate-spin" />}
           Save Review
@@ -1983,13 +1920,23 @@ function PerformanceDrawerContent({ props, close, success }: AppDrawerComponentP
   );
 }
 
-function TrainingDrawerContent({ props, close, success }: AppDrawerComponentProps<{ training?: any; item?: any }>) {
+/* -------------------------------------------------------------------------- */
+/* Training Drawer                                                            */
+/* -------------------------------------------------------------------------- */
+
+function TrainingDrawerContent({
+  props,
+  close,
+  success,
+}: AppDrawerComponentProps<{ training?: any; item?: any }>) {
   const workspace = useUserBranchWorkspace();
   const existing = props?.training ?? props?.item ?? null;
   const [title, setTitle] = useState(String(existing?.title ?? ""));
-  const [instructor, setInstructor] = useState(String(existing?.trainer ?? existing?.instructor ?? ""));
+  const [instructor, setInstructor] = useState(
+    String(existing?.trainer ?? existing?.instructor ?? ""),
+  );
   const [status, setStatus] = useState<TrainingStatus>(
-    (existing?.status as TrainingStatus) || "planned",
+    (existing?.status as TrainingStatus) || "scheduled",
   );
   const [saving, setSaving] = useState(false);
 
@@ -2004,7 +1951,9 @@ function TrainingDrawerContent({ props, close, success }: AppDrawerComponentProp
         organization: workspace.org.id,
         title: title.trim(),
         trainer: instructor.trim() || null,
-        startDate: existing?.startDate ? String(existing.startDate).slice(0, 10) : new Date().toISOString().slice(0, 10),
+        startDate: existing?.startDate
+          ? String(existing.startDate).slice(0, 10)
+          : new Date().toISOString().slice(0, 10),
         status,
       };
       if (existing?.id) {
@@ -2016,7 +1965,10 @@ function TrainingDrawerContent({ props, close, success }: AppDrawerComponentProp
       }
       success();
     } catch (err) {
-      toast.add({ title: err instanceof Error ? err.message : "Failed to save.", type: "error" });
+      toast.add({
+        title: err instanceof Error ? err.message : "Failed to save.",
+        type: "error",
+      });
     } finally {
       setSaving(false);
     }
@@ -2026,29 +1978,48 @@ function TrainingDrawerContent({ props, close, success }: AppDrawerComponentProp
     <form onSubmit={handleSubmit} className="flex h-full min-h-0 flex-1 flex-col">
       <ScrollArea className="min-h-0 flex-1">
         <div className="flex flex-col gap-4 p-5">
-          <div className="space-y-1.5">
+          <div className="flex flex-col gap-1.5">
             <Label htmlFor="tr-title">Program Title *</Label>
-            <Input id="tr-title" value={title} onChange={(e) => setTitle(e.target.value)} required />
+            <Input
+              id="tr-title"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              required
+            />
           </div>
-          <div className="space-y-1.5">
+          <div className="flex flex-col gap-1.5">
             <Label htmlFor="tr-inst">Instructor / Trainer</Label>
-            <Input id="tr-inst" value={instructor} onChange={(e) => setInstructor(e.target.value)} />
+            <Input
+              id="tr-inst"
+              value={instructor}
+              onChange={(e) => setInstructor(e.target.value)}
+            />
           </div>
-          <div className="space-y-1.5">
+          <div className="flex flex-col gap-1.5">
             <Label>Status</Label>
-            <Select value={status} onValueChange={(v) => v && setStatus(v as TrainingStatus)}>
-              <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+            <Select
+              value={status}
+              onValueChange={(v) => v && setStatus(v as TrainingStatus)}
+            >
+              <SelectTrigger className="w-full">
+                <SelectValue>
+                  {status.replace("_", " ").replace(/^./, (c) => c.toUpperCase())}
+                </SelectValue>
+              </SelectTrigger>
               <SelectContent>
-                <SelectItem value="planned">Planned</SelectItem>
-                <SelectItem value="ongoing">Ongoing</SelectItem>
+                <SelectItem value="scheduled">Scheduled</SelectItem>
+                <SelectItem value="in_progress">In Progress</SelectItem>
                 <SelectItem value="completed">Completed</SelectItem>
+                <SelectItem value="cancelled">Cancelled</SelectItem>
               </SelectContent>
             </Select>
           </div>
         </div>
       </ScrollArea>
       <div className="flex justify-end gap-2 border-t p-4">
-        <Button type="button" variant="outline" onClick={close}>Cancel</Button>
+        <Button type="button" variant="outline" onClick={close}>
+          Cancel
+        </Button>
         <Button type="submit" disabled={saving}>
           {saving && <Loader2 className="mr-1.5 size-4 animate-spin" />}
           Save Training
@@ -2058,8 +2029,17 @@ function TrainingDrawerContent({ props, close, success }: AppDrawerComponentProp
   );
 }
 
-function JobDrawerContent({ props, close, success }: AppDrawerComponentProps<{ job?: any; item?: any }>) {
+/* -------------------------------------------------------------------------- */
+/* Job Drawer (uses core OrganizationTeamDepartment / Designation)            */
+/* -------------------------------------------------------------------------- */
+
+function JobDrawerContent({
+  props,
+  close,
+  success,
+}: AppDrawerComponentProps<{ job?: any; item?: any }>) {
   const workspace = useUserBranchWorkspace();
+  const orgId = workspace?.org.id ?? 0;
   const existing = props?.job ?? props?.item ?? null;
   const [title, setTitle] = useState(String(existing?.title ?? ""));
   const [departmentId, setDepartmentId] = useState<string>(() => {
@@ -2070,27 +2050,35 @@ function JobDrawerContent({ props, close, success }: AppDrawerComponentProps<{ j
     const id = extractRelationId(existing?.designation);
     return id > 0 ? String(id) : "";
   });
-  const [status, setStatus] = useState<JobStatus>((existing?.status as JobStatus) || "open");
-  const [description, setDescription] = useState(String(existing?.description ?? ""));
+  const [status, setStatus] = useState<JobStatus>(
+    (existing?.status as JobStatus) || "open",
+  );
+  const [description, setDescription] = useState(
+    String(existing?.description ?? ""),
+  );
   const [saving, setSaving] = useState(false);
 
   const optionsState = useSync(async () => {
-    if (!workspace?.org.id) return { departments: [], designations: [] };
+    if (!orgId) return { departments: [], designations: [] };
     const [departments, designations] = await Promise.all([
-      EmployeeDepartmentModel.find({
-        where: { organization: workspace.org.id },
+      OrganizationTeamDepartmentModel.find({
+        where: { organization: orgId },
         order: { name: "asc" },
       }),
-      EmployeeDesignationModel.find({
-        where: { organization: workspace.org.id },
+      OrganizationTeamDesignationModel.find({
+        where: { organization: orgId },
         order: { title: "asc" },
       }),
     ]);
     return {
-      departments: (departments ?? []).filter((d: any) => d.status !== "inactive"),
-      designations: (designations ?? []).filter((d: any) => d.status !== "inactive"),
+      departments: (departments ?? []).filter(
+        (d: any) => d.status !== "inactive",
+      ),
+      designations: (designations ?? []).filter(
+        (d: any) => d.status !== "inactive",
+      ),
     };
-  }, [workspace?.org.id]);
+  }, [orgId]);
 
   if (!workspace) return null;
 
@@ -2126,7 +2114,10 @@ function JobDrawerContent({ props, close, success }: AppDrawerComponentProps<{ j
       }
       success();
     } catch (err) {
-      toast.add({ title: err instanceof Error ? err.message : "Failed to save.", type: "error" });
+      toast.add({
+        title: err instanceof Error ? err.message : "Failed to save.",
+        type: "error",
+      });
     } finally {
       setSaving(false);
     }
@@ -2136,12 +2127,17 @@ function JobDrawerContent({ props, close, success }: AppDrawerComponentProps<{ j
     <form onSubmit={handleSubmit} className="flex h-full min-h-0 flex-1 flex-col">
       <ScrollArea className="min-h-0 flex-1">
         <div className="flex flex-col gap-4 p-5">
-          <div className="space-y-1.5">
+          <div className="flex flex-col gap-1.5">
             <Label htmlFor="job-title">Job Title *</Label>
-            <Input id="job-title" value={title} onChange={(e) => setTitle(e.target.value)} required />
+            <Input
+              id="job-title"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              required
+            />
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
-            <div className="space-y-1.5">
+            <div className="flex flex-col gap-1.5">
               <Label>Department</Label>
               <Select
                 value={departmentId || null}
@@ -2168,7 +2164,9 @@ function JobDrawerContent({ props, close, success }: AppDrawerComponentProps<{ j
                 >
                   <SelectValue placeholder="Select department">
                     {departmentId
-                      ? (departments.find((d: any) => String(d.id) === departmentId)?.name ?? "Select department")
+                      ? (departments.find(
+                          (d: any) => String(d.id) === departmentId,
+                        )?.name ?? "Select department")
                       : "Select department"}
                   </SelectValue>
                 </SelectTrigger>
@@ -2181,7 +2179,7 @@ function JobDrawerContent({ props, close, success }: AppDrawerComponentProps<{ j
                 </SelectContent>
               </Select>
             </div>
-            <div className="space-y-1.5">
+            <div className="flex flex-col gap-1.5">
               <Label>Designation</Label>
               <Select
                 value={designationId || null}
@@ -2189,7 +2187,9 @@ function JobDrawerContent({ props, close, success }: AppDrawerComponentProps<{ j
                   const next = v ? String(v) : "";
                   setDesignationId(next);
                   if (next) {
-                    const des = allDesignations.find((d: any) => String(d.id) === next);
+                    const des = allDesignations.find(
+                      (d: any) => String(d.id) === next,
+                    );
                     const linkedDeptId = extractRelationId(des?.department);
                     if (linkedDeptId > 0) setDepartmentId(String(linkedDeptId));
                   }
@@ -2197,14 +2197,16 @@ function JobDrawerContent({ props, close, success }: AppDrawerComponentProps<{ j
               >
                 <SelectTrigger
                   className="w-full"
-                  onClear={designationId ? () => setDesignationId("") : undefined}
+                  onClear={
+                    designationId ? () => setDesignationId("") : undefined
+                  }
                   clearLabel="Clear designation"
                 >
                   <SelectValue placeholder="Select designation">
                     {designationId
-                      ? (designations.find((d: any) => String(d.id) === designationId)?.title ??
-                        allDesignations.find((d: any) => String(d.id) === designationId)?.title ??
-                        "Select designation")
+                      ? (allDesignations.find(
+                          (d: any) => String(d.id) === designationId,
+                        )?.title ?? "Select designation")
                       : "Select designation"}
                   </SelectValue>
                 </SelectTrigger>
@@ -2218,10 +2220,17 @@ function JobDrawerContent({ props, close, success }: AppDrawerComponentProps<{ j
               </Select>
             </div>
           </div>
-          <div className="space-y-1.5">
+          <div className="flex flex-col gap-1.5">
             <Label>Status</Label>
-            <Select value={status} onValueChange={(v) => v && setStatus(v as JobStatus)}>
-              <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+            <Select
+              value={status}
+              onValueChange={(v) => v && setStatus(v as JobStatus)}
+            >
+              <SelectTrigger className="w-full">
+                <SelectValue>
+                  {status.charAt(0).toUpperCase() + status.slice(1)}
+                </SelectValue>
+              </SelectTrigger>
               <SelectContent>
                 <SelectItem value="open">Open</SelectItem>
                 <SelectItem value="paused">Paused</SelectItem>
@@ -2229,14 +2238,21 @@ function JobDrawerContent({ props, close, success }: AppDrawerComponentProps<{ j
               </SelectContent>
             </Select>
           </div>
-          <div className="space-y-1.5">
+          <div className="flex flex-col gap-1.5">
             <Label htmlFor="job-desc">Description</Label>
-            <Textarea id="job-desc" rows={3} value={description} onChange={(e) => setDescription(e.target.value)} />
+            <Textarea
+              id="job-desc"
+              rows={3}
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+            />
           </div>
         </div>
       </ScrollArea>
       <div className="flex justify-end gap-2 border-t p-4">
-        <Button type="button" variant="outline" onClick={close}>Cancel</Button>
+        <Button type="button" variant="outline" onClick={close}>
+          Cancel
+        </Button>
         <Button type="submit" disabled={saving}>
           {saving && <Loader2 className="mr-1.5 size-4 animate-spin" />}
           Save Job
@@ -2246,21 +2262,38 @@ function JobDrawerContent({ props, close, success }: AppDrawerComponentProps<{ j
   );
 }
 
-function ApplicantDrawerContent({ props, close, success }: AppDrawerComponentProps<{ applicant?: any; item?: any }>) {
+/* -------------------------------------------------------------------------- */
+/* Applicant Drawer                                                           */
+/* -------------------------------------------------------------------------- */
+
+function ApplicantDrawerContent({
+  props,
+  close,
+  success,
+}: AppDrawerComponentProps<{ applicant?: any; item?: any }>) {
   const workspace = useUserBranchWorkspace();
   const orgId = workspace?.org.id ?? 0;
   const existing = props?.applicant ?? props?.item ?? null;
   const jobsState = useSync(
-    () => (orgId ? EmployeeJobModel.find({ where: { organization: orgId }, order: { id: "desc" } }) : Promise.resolve([])),
+    () =>
+      orgId
+        ? EmployeeJobModel.find({
+            where: { organization: orgId },
+            order: { id: "desc" },
+          })
+        : Promise.resolve([]),
     [orgId],
   );
+  const jobs = jobsState.data ?? [];
   const [jobId, setJobId] = useState(
     existing?.job ? String(extractRelationId(existing.job)) : "",
   );
   const [name, setName] = useState(String(existing?.name ?? ""));
   const [email, setEmail] = useState(String(existing?.email ?? ""));
   const [phone, setPhone] = useState(String(existing?.phone ?? ""));
-  const [stage, setStage] = useState<ApplicantStage>((existing?.stage as ApplicantStage) || "applied");
+  const [stage, setStage] = useState<ApplicantStage>(
+    (existing?.stage as ApplicantStage) || "applied",
+  );
   const [saving, setSaving] = useState(false);
 
   if (!workspace) return null;
@@ -2268,7 +2301,10 @@ function ApplicantDrawerContent({ props, close, success }: AppDrawerComponentPro
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim() || !jobId) {
-      toast.add({ title: "Job and applicant name are required.", type: "error" });
+      toast.add({
+        title: "Job and applicant name are required.",
+        type: "error",
+      });
       return;
     }
     setSaving(true);
@@ -2282,7 +2318,10 @@ function ApplicantDrawerContent({ props, close, success }: AppDrawerComponentPro
         stage,
       };
       if (existing?.id) {
-        await EmployeeApplicantModel.update({ where: { id: existing.id }, data });
+        await EmployeeApplicantModel.update({
+          where: { id: existing.id },
+          data,
+        });
         toast.add({ title: "Applicant updated.", type: "success" });
       } else {
         await EmployeeApplicantModel.create({ data });
@@ -2290,7 +2329,10 @@ function ApplicantDrawerContent({ props, close, success }: AppDrawerComponentPro
       }
       success();
     } catch (err) {
-      toast.add({ title: err instanceof Error ? err.message : "Failed to save.", type: "error" });
+      toast.add({
+        title: err instanceof Error ? err.message : "Failed to save.",
+        type: "error",
+      });
     } finally {
       setSaving(false);
     }
@@ -2300,40 +2342,73 @@ function ApplicantDrawerContent({ props, close, success }: AppDrawerComponentPro
     <form onSubmit={handleSubmit} className="flex h-full min-h-0 flex-1 flex-col">
       <ScrollArea className="min-h-0 flex-1">
         <div className="flex flex-col gap-4 p-5">
-          <div className="space-y-1.5">
+          <div className="flex flex-col gap-1.5">
             <Label>Job Opening *</Label>
-            <Select value={jobId} onValueChange={(v) => setJobId(v ?? "")}>
-              <SelectTrigger className="w-full"><SelectValue placeholder="Select job" /></SelectTrigger>
+            <Select
+              value={jobId || null}
+              onValueChange={(v) => setJobId(v ? String(v) : "")}
+            >
+              <SelectTrigger className="w-full">
+                <SelectValue placeholder="Select job">
+                  {jobId
+                    ? (jobs.find((j: any) => String(j.id) === jobId)?.title ??
+                      "Select job")
+                    : "Select job"}
+                </SelectValue>
+              </SelectTrigger>
               <SelectContent>
-                {(jobsState.data ?? []).map((j: any) => (
-                  <SelectItem key={j.id} value={String(j.id)}>{j.title}</SelectItem>
+                {jobs.map((j: any) => (
+                  <SelectItem key={j.id} value={String(j.id)}>
+                    {j.title}
+                  </SelectItem>
                 ))}
               </SelectContent>
             </Select>
           </div>
-          <div className="space-y-1.5">
+          <div className="flex flex-col gap-1.5">
             <Label htmlFor="app-name">Applicant Name *</Label>
-            <Input id="app-name" value={name} onChange={(e) => setName(e.target.value)} required />
+            <Input
+              id="app-name"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              required
+            />
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
-            <div className="space-y-1.5">
+            <div className="flex flex-col gap-1.5">
               <Label htmlFor="app-phone">Phone</Label>
-              <Input id="app-phone" value={phone} onChange={(e) => setPhone(e.target.value)} />
+              <Input
+                id="app-phone"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+              />
             </div>
-            <div className="space-y-1.5">
+            <div className="flex flex-col gap-1.5">
               <Label htmlFor="app-email">Email</Label>
-              <Input id="app-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+              <Input
+                id="app-email"
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+              />
             </div>
           </div>
-          <div className="space-y-1.5">
+          <div className="flex flex-col gap-1.5">
             <Label>Stage</Label>
-            <Select value={stage} onValueChange={(v) => v && setStage(v as ApplicantStage)}>
-              <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+            <Select
+              value={stage}
+              onValueChange={(v) => v && setStage(v as ApplicantStage)}
+            >
+              <SelectTrigger className="w-full">
+                <SelectValue>
+                  {stage.charAt(0).toUpperCase() + stage.slice(1)}
+                </SelectValue>
+              </SelectTrigger>
               <SelectContent>
                 <SelectItem value="applied">Applied</SelectItem>
                 <SelectItem value="screening">Screening</SelectItem>
                 <SelectItem value="interview">Interview</SelectItem>
-                <SelectItem value="offer">Offer</SelectItem>
+                <SelectItem value="offered">Offered</SelectItem>
                 <SelectItem value="hired">Hired</SelectItem>
                 <SelectItem value="rejected">Rejected</SelectItem>
               </SelectContent>
@@ -2342,7 +2417,9 @@ function ApplicantDrawerContent({ props, close, success }: AppDrawerComponentPro
         </div>
       </ScrollArea>
       <div className="flex justify-end gap-2 border-t p-4">
-        <Button type="button" variant="outline" onClick={close}>Cancel</Button>
+        <Button type="button" variant="outline" onClick={close}>
+          Cancel
+        </Button>
         <Button type="submit" disabled={saving}>
           {saving && <Loader2 className="mr-1.5 size-4 animate-spin" />}
           Save Applicant
@@ -2403,25 +2480,12 @@ export const employeesDrawers: Record<string, AppDrawerConfig<any, any>> = {
     component: SalaryStructureDrawerContent,
   },
   employee: {
-    title: "Employee",
-    description: "Manage complete employee profile, job, salary, and emergency details.",
+    title: "HR Profile",
+    description:
+      "Manage HR details, reporting line, salary, and emergency contact.",
     size: "xl",
     permission: "manage",
     component: EmployeeDrawerContent,
-  },
-  department: {
-    title: "Department",
-    description: "Create or update a company department.",
-    size: "md",
-    permission: "manage",
-    component: DepartmentDrawerContent,
-  },
-  designation: {
-    title: "Designation",
-    description: "Create or update a job title / role.",
-    size: "md",
-    permission: "manage",
-    component: DesignationDrawerContent,
   },
   document: {
     title: "Employee Document",

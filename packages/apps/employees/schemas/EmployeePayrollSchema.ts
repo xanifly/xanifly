@@ -1,6 +1,5 @@
 import { Model, XQL } from "xansql";
-import { BranchSchema, OrganizationSchema } from "xanos/db";
-import EmployeeSchema from "./EmployeeSchema";
+import { BranchSchema, OrganizationSchema, OrganizationTeamSchema } from "xanos/db";
 import EmployeeSalaryStructureSchema from "./EmployeeSalaryStructureSchema";
 
 export type PayrollStatus = "pending" | "paid";
@@ -11,7 +10,7 @@ class EmployeePayrollSchema extends Model {
     id: XQL.id(),
     organization: XQL.one(OrganizationSchema).onDelete("CASCADE").index(),
     branch: XQL.one(BranchSchema).onDelete("CASCADE").index(),
-    employee: XQL.one(EmployeeSchema).onDelete("CASCADE").index(),
+    employee: XQL.one(OrganizationTeamSchema).onDelete("CASCADE").index(),
     salaryStructure: XQL.one(EmployeeSalaryStructureSchema)
       .nullable()
       .onDelete("SET NULL")

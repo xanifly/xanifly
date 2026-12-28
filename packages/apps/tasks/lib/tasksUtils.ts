@@ -1,4 +1,16 @@
-import type { TaskPriority, TaskStatus, TaskType } from "../db";
+import type {
+  TaskPriority,
+  TaskRecurrence,
+  TaskStatus,
+  TaskType,
+} from "../db";
+
+export const TASK_RECURRENCE_META: Record<TaskRecurrence, { label: string }> = {
+  none: { label: "Does not repeat" },
+  daily: { label: "Daily" },
+  weekly: { label: "Weekly" },
+  monthly: { label: "Monthly" },
+};
 
 export const TASK_TYPE_META: Record<TaskType, { label: string }> = {
   general: { label: "General" },
@@ -111,11 +123,44 @@ export function isTaskDueToday(
   return dueDate === getTodayYmd();
 }
 
+export function getNextRecurringDate(
+  ymd: string | null | undefined,
+  recurrence: TaskRecurrence,
+): string | null {
+  if (!recurrence || recurrence === "none") return null;
+  const baseStr = ymd && /^\d{4}-\d{2}-\d{2}$/.test(ymd) ? ymd : getTodayYmd();
+  const d = new Date(`${baseStr}T00:00:00`);
+  if (Number.isNaN(d.getTime())) return null;
+  if (recurrence === "daily") d.setDate(d.getDate() + 1);
+  else if (recurrence === "weekly") d.setDate(d.getDate() + 7);
+  else if (recurrence === "monthly") d.setMonth(d.getMonth() + 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
 export function formatShortDate(ymd?: string | null): string {
   if (!ymd) return "—";
   const d = new Date(`${ymd}T00:00:00`);
   if (Number.isNaN(d.getTime())) return ymd;
   return d.toLocaleDateString("en-US", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+}
+
+export function formatRelativeTime(input?: string | Date | null): string {
+  if (!input) return "";
+  const dt = input instanceof Date ? input : new Date(input);
+  if (Number.isNaN(dt.getTime())) return "";
+  const diffSec = Math.floor((Date.now() - dt.getTime()) / 1000);
+  if (diffSec < 60) return "just now";
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin}m ago`;
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return `${diffHr}h ago`;
+  const diffDays = Math.floor(diffHr / 24);
+  if (diffDays < 7) return `${diffDays}d ago`;
+  return dt.toLocaleDateString("en-US", {
     day: "numeric",
     month: "short",
     year: "numeric",

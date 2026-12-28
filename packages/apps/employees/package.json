@@ -8,7 +8,8 @@
     "./config": "./config.ts",
     "./db": "./db.ts",
     "./permission": "./permission.ts",
-    "./drawers": "./drawers.tsx"
+    "./drawers": "./drawers.tsx",
+    "./lib": "./lib/staffLoader.ts"
   },
   "dependencies": {
     "@xanos/finance": "*"

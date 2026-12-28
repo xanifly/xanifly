@@ -12,6 +12,7 @@ import {
   EmptyMedia,
   EmptyTitle,
   SectionPageHeader,
+  Skeleton,
   Table,
   TableBody,
   TableCell,
@@ -23,8 +24,8 @@ import {
   TabsTrigger,
   toast,
 } from "xanos/ui";
-import { EmployeeModel } from "../../db";
 import { EmployeeLeaveModel, type LeaveStatus } from "../../db";
+import { buildEmployeeNameMap } from "../../lib/staffLoader";
 import { employeesPermission } from "../../permission";
 
 export default function HrmLeavesPage() {
@@ -37,12 +38,10 @@ export default function HrmLeavesPage() {
 
   const state = useSync(async () => {
     if (!orgId) return { leaves: [], empMap: new Map<number, string>() };
-    const [employees, leaves] = await Promise.all([
-      EmployeeModel.find({ where: { organization: orgId } }),
+    const [empMap, leaves] = await Promise.all([
+      buildEmployeeNameMap(orgId),
       EmployeeLeaveModel.find({ where: { organization: orgId }, order: { id: "desc" } }),
     ]);
-    const empMap = new Map<number, string>();
-    for (const e of employees) empMap.set(Number(e.id), String(e.name ?? ""));
     return { leaves, empMap };
   }, [orgId]);
 
@@ -89,7 +88,44 @@ export default function HrmLeavesPage() {
         </TabsList>
       </Tabs>
 
-      {rows.length === 0 ? (
+      {state.isLoading ? (
+        <div className="min-w-0 overflow-hidden rounded-xl border bg-card">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Employee</TableHead>
+                <TableHead>Type</TableHead>
+                <TableHead>Dates</TableHead>
+                <TableHead className="text-right">Days</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead className="w-28 text-right">Actions</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {[0, 1, 2, 3].map((idx) => (
+                <TableRow key={idx}>
+                  <TableCell>
+                    <div className="flex flex-col gap-1">
+                      <Skeleton className="h-3.5 w-28" />
+                      <Skeleton className="h-3 w-36" />
+                    </div>
+                  </TableCell>
+                  <TableCell><Skeleton className="h-3.5 w-16" /></TableCell>
+                  <TableCell><Skeleton className="h-3.5 w-36" /></TableCell>
+                  <TableCell className="text-right"><Skeleton className="ml-auto h-3.5 w-8" /></TableCell>
+                  <TableCell><Skeleton className="h-5 w-16 rounded-full" /></TableCell>
+                  <TableCell className="text-right">
+                    <div className="inline-flex gap-1">
+                      <Skeleton className="size-7 rounded-md" />
+                      <Skeleton className="size-7 rounded-md" />
+                    </div>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      ) : rows.length === 0 ? (
         <Empty className="border bg-card py-14">
           <EmptyHeader>
             <EmptyMedia variant="icon"><CalendarOff /></EmptyMedia>

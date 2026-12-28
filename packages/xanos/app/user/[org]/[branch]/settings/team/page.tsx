@@ -264,6 +264,7 @@ export default function OrganizationTeamSettingsPage() {
         return {
           key: `member-${mId}`,
           teamId: team ? Number(team.id) : null,
+          team: team ?? null,
           memberId: mId,
           userId: uId,
           name: String(m.user?.name || m.user?.email || `User #${uId || ""}`),
@@ -313,6 +314,7 @@ export default function OrganizationTeamSettingsPage() {
       return {
         key: `team-${tId}`,
         teamId: tId,
+        team: t,
         memberId: null,
         userId: null,
         name: String(t.name ?? "Staff Member"),
@@ -610,27 +612,38 @@ export default function OrganizationTeamSettingsPage() {
     }
   };
 
+  const handleMarkTerminated = async () => {
+    if (!confirmTarget || confirmTarget.kind !== "member") return;
+    const { member } = confirmTarget;
+    if (!member.teamId) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await OrganizationTeamModel.update({
+        where: { id: member.teamId },
+        data: { status: "terminated" },
+      });
+      toast.add({
+        title: `${member.name} marked as terminated. History preserved.`,
+        type: "success",
+      });
+      setConfirmTarget(null);
+      await reloadTeam();
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Failed to update status",
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <div className="flex flex-col gap-6">
       <SectionPageHeader
         title={<>Team &amp; Access Control</>}
         headingAs="h2"
         description="Manage members, departments, designations, branches, and app permissions."
-        actions={
-          activeTab === "members" ? (
-            <Button
-              type="button"
-              size="sm"
-              responsiveIcon
-              aria-label="Add Member"
-              title="Add Member"
-              onClick={openAddMember}
-            >
-              <UserPlus data-icon="inline-start" />
-              <span className="hidden sm:inline">Add Member</span>
-            </Button>
-          ) : null
-        }
       />
 
       <Tabs
@@ -649,7 +662,7 @@ export default function OrganizationTeamSettingsPage() {
       ) : activeTab === "designations" ? (
         <TeamDesignationsTab orgId={orgId} onChanged={() => void reloadTeam()} />
       ) : (
-        <>
+        <div className="flex flex-col gap-4">
           {error && (
             <Alert variant="destructive">
               <AlertCircleIcon />
@@ -741,6 +754,16 @@ export default function OrganizationTeamSettingsPage() {
                 Reset
               </Button>
             )}
+
+            <Button
+              type="button"
+              size="sm"
+              className="ml-auto"
+              onClick={openAddMember}
+            >
+              <UserPlus data-icon="inline-start" />
+              Add Member
+            </Button>
           </div>
 
           {teamLoading ? (
@@ -908,18 +931,8 @@ export default function OrganizationTeamSettingsPage() {
                               </AvatarFallback>
                             </Avatar>
                             <div className="min-w-0">
-                              <div className="flex items-center gap-1.5">
-                                <span className="truncate font-medium">
-                                  {m.name}
-                                </span>
-                                {m.isOwner && (
-                                  <Badge variant="secondary">Owner</Badge>
-                                )}
-                                {!m.hasLogin && (
-                                  <Badge variant="outline" className="text-[10px]">
-                                    No Login
-                                  </Badge>
-                                )}
+                              <div className="truncate font-medium">
+                                {m.name}
                               </div>
                               <div className="truncate text-xs text-muted-foreground">
                                 {m.email ?? m.phone ?? "No contact"}
@@ -928,7 +941,23 @@ export default function OrganizationTeamSettingsPage() {
                           </div>
                         </TableCell>
                         <TableCell className="text-xs">
-                          {m.designationTitle || m.departmentName ? (
+                          {m.isOwner ? (
+                            <div>
+                              <div className="flex items-center gap-1.5">
+                                <Badge variant="secondary">Owner</Badge>
+                                {m.designationTitle && (
+                                  <span className="font-medium">
+                                    {m.designationTitle}
+                                  </span>
+                                )}
+                              </div>
+                              {m.departmentName && (
+                                <div className="mt-0.5 text-[11px] text-muted-foreground">
+                                  {m.departmentName}
+                                </div>
+                              )}
+                            </div>
+                          ) : m.designationTitle || m.departmentName ? (
                             <div>
                               <div className="font-medium">
                                 {m.designationTitle || "—"}
@@ -1019,7 +1048,7 @@ export default function OrganizationTeamSettingsPage() {
               </Table>
             </div>
           )}
-        </>
+        </div>
       )}
 
       <TeamMemberFormSheet
@@ -1045,22 +1074,24 @@ export default function OrganizationTeamSettingsPage() {
           if (!open && !busy) setConfirmTarget(null);
         }}
       >
-        <DialogContent className="sm:max-w-md shadow-none">
+        <DialogContent className="sm:max-w-lg shadow-none">
           <DialogHeader>
             <DialogTitle>
               {confirmTarget?.kind === "member"
-                ? `Remove ${confirmTarget.member.name}?`
+                ? confirmTarget.member.hasLogin
+                  ? `Remove login access for ${confirmTarget.member.name}?`
+                  : `Remove ${confirmTarget.member.name}?`
                 : "Remove invitation?"}
             </DialogTitle>
             <DialogDescription>
               {confirmTarget?.kind === "member"
                 ? confirmTarget.member.hasLogin
-                  ? `This will remove ${confirmTarget.member.name}'s login access to ${confirmTarget.member.branchName} in ${org.name}. Their team record will remain safely preserved.`
-                  : `This will permanently remove ${confirmTarget.member.name} from ${org.name}'s team.`
+                  ? `This will remove ${confirmTarget.member.name}'s login access to ${confirmTarget.member.branchName} in ${org.name}. Their team record and HR history will remain safely preserved.`
+                  : `Mark ${confirmTarget.member.name} as Terminated to keep all payroll, attendance, leave, and document history safe. Deleting permanently will erase all linked records.`
                 : `This will revoke the pending invitation for ${confirmTarget?.invite.email ?? confirmTarget?.invite.phone} (${confirmTarget?.invite.branchName}).`}
             </DialogDescription>
           </DialogHeader>
-          <DialogFooter>
+          <DialogFooter className="flex-wrap gap-2">
             <Button
               type="button"
               variant="outline"
@@ -1069,6 +1100,21 @@ export default function OrganizationTeamSettingsPage() {
             >
               Cancel
             </Button>
+            {confirmTarget?.kind === "member" &&
+              !confirmTarget.member.hasLogin &&
+              confirmTarget.member.status !== "terminated" &&
+              confirmTarget.member.teamId && (
+                <Button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void handleMarkTerminated()}
+                >
+                  {busy && (
+                    <Loader2 data-icon="inline-start" className="animate-spin" />
+                  )}
+                  Mark Terminated
+                </Button>
+              )}
             <Button
               type="button"
               variant="destructive"
@@ -1078,7 +1124,10 @@ export default function OrganizationTeamSettingsPage() {
               {busy && (
                 <Loader2 data-icon="inline-start" className="animate-spin" />
               )}
-              Remove
+              {confirmTarget?.kind === "member" &&
+              !confirmTarget.member.hasLogin
+                ? "Delete Permanently"
+                : "Remove"}
             </Button>
           </DialogFooter>
         </DialogContent>

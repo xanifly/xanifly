@@ -1,7 +1,9 @@
 import { Model, XQL } from "xansql";
-import { OrganizationSchema } from "xanos/db";
-import EmployeeDepartmentSchema from "./EmployeeDepartmentSchema";
-import EmployeeDesignationSchema from "./EmployeeDesignationSchema";
+import {
+  OrganizationSchema,
+  OrganizationTeamDepartmentSchema,
+  OrganizationTeamDesignationSchema,
+} from "xanos/db";
 
 export type JobStatus = "open" | "paused" | "closed";
 
@@ -10,11 +12,11 @@ class EmployeeJobSchema extends Model {
   schema = {
     id: XQL.id(),
     organization: XQL.one(OrganizationSchema).onDelete("CASCADE").index(),
-    department: XQL.one(EmployeeDepartmentSchema)
+    department: XQL.one(OrganizationTeamDepartmentSchema)
       .nullable()
       .onDelete("SET NULL")
       .index(),
-    designation: XQL.one(EmployeeDesignationSchema)
+    designation: XQL.one(OrganizationTeamDesignationSchema)
       .nullable()
       .onDelete("SET NULL")
       .index(),

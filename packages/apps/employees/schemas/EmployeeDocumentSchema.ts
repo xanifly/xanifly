@@ -1,7 +1,6 @@
 import { Model, XQL } from "xansql";
-import { OrganizationSchema } from "xanos/db";
+import { OrganizationSchema, OrganizationTeamSchema } from "xanos/db";
 import { toPublicUploadUrl } from "xanos/db/utils";
-import EmployeeSchema from "./EmployeeSchema";
 
 export const EMPLOYEE_DOCUMENT_TYPES = [
   "nid_card",
@@ -37,7 +36,7 @@ class EmployeeDocumentSchema extends Model {
   schema = {
     id: XQL.id(),
     organization: XQL.one(OrganizationSchema).onDelete("CASCADE").index(),
-    employee: XQL.one(EmployeeSchema).onDelete("CASCADE").index(),
+    employee: XQL.one(OrganizationTeamSchema).onDelete("CASCADE").index(),
     title: XQL.string(180),
     type: XQL.enum(EMPLOYEE_DOCUMENT_TYPES).default("nid_card").index(),
     fileUrl: XQL.file(10 * 1024 * 1024)

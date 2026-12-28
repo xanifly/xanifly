@@ -4,6 +4,7 @@ import {
   CalendarClock,
   Kanban,
   ListTodo,
+  UserCheck,
 } from "lucide-react";
 import { orgBranchHref } from "xanos";
 import { useUserBranchWorkspace } from "xanos/hooks";
@@ -28,6 +29,14 @@ export default function TasksLayout({ children }: { children: ReactNode }) {
           exact: true,
         },
         {
+          label: "My Tasks",
+          title: "My Tasks",
+          description: "Assigned directly to you",
+          href: `${baseHref}/my`,
+          icon: UserCheck,
+          exact: true,
+        },
+        {
           label: "Today",
           title: "Today's Focus",
           description: "Due today & overdue items",
@@ -38,7 +47,7 @@ export default function TasksLayout({ children }: { children: ReactNode }) {
         {
           label: "Board",
           title: "Task Board",
-          description: "Kanban workflow view",
+          description: "Drag & drop workflow view",
           href: `${baseHref}/board`,
           icon: Kanban,
           exact: true,

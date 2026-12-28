@@ -3,18 +3,20 @@ import {
   CalendarClock,
   Kanban,
   ListTodo,
+  UserCheck,
 } from "lucide-react";
 import type { AppConfig } from "xanos";
-import { TaskModel, TaskSubtaskModel } from "./db";
+import { TaskCommentModel, TaskModel, TaskSubtaskModel } from "./db";
 import { tasksDrawers } from "./drawers";
 import { tasksPermission } from "./permission";
+import { tasksWidgets } from "./widgets";
 
 const config: AppConfig = {
   type: "app",
   id: "tasks",
   name: "Tasks",
   description:
-    "Universal task engine for follow-ups, customer inquiries, checklists, and team to-dos across all apps.",
+    "Universal task engine for follow-ups, customer inquiries, checklists, comments, and team to-dos across all apps.",
   icon: ListTodo,
   color: "#0ea5e9",
   category: "operations",
@@ -38,23 +40,27 @@ const config: AppConfig = {
   ],
   order: 50,
   onUninstall: {
-    message: "Uninstalling Tasks will remove access to all tasks and checklists.",
+    message:
+      "Uninstalling Tasks will remove access to all tasks, checklists, and comments.",
     callback() {},
   },
   permissions: tasksPermission,
   drawers: tasksDrawers,
+  widgets: tasksWidgets,
   contextMenu: [
     { label: "All Tasks", icon: ListTodo, href: "/", permission: "view" },
+    { label: "My Tasks", icon: UserCheck, href: "/my", permission: "view" },
     { label: "Today", icon: CalendarClock, href: "/today", permission: "view" },
     { label: "Board", icon: Kanban, href: "/board", permission: "view" },
     { label: "Overdue", icon: AlertTriangle, href: "/overdue", permission: "view" },
   ],
   ai: {
-    models: { TaskModel, TaskSubtaskModel },
+    models: { TaskModel, TaskSubtaskModel, TaskCommentModel },
     navigate: [
       { name: "tasks_all", url: "/tasks", description: "All tasks across all apps" },
+      { name: "tasks_my", url: "/tasks/my", description: "Tasks assigned to the current user" },
       { name: "tasks_today", url: "/tasks/today", description: "Tasks due today and overdue" },
-      { name: "tasks_board", url: "/tasks/board", description: "Kanban task board" },
+      { name: "tasks_board", url: "/tasks/board", description: "Drag & drop Kanban task board" },
       { name: "tasks_overdue", url: "/tasks/overdue", description: "Overdue tasks" },
     ],
     actions: [

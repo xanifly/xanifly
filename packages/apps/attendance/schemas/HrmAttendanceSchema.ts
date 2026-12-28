@@ -1,6 +1,5 @@
 import { Model, XQL } from "xansql";
-import { BranchSchema, OrganizationSchema } from "xanos/db";
-import { EmployeeSchema } from "@xanos/employees/db";
+import { BranchSchema, OrganizationSchema, OrganizationTeamSchema } from "xanos/db";
 
 export type AttendanceStatus = "present" | "absent" | "late" | "leave";
 
@@ -10,7 +9,7 @@ class HrmAttendanceSchema extends Model {
     id: XQL.id(),
     organization: XQL.one(OrganizationSchema).onDelete("CASCADE").index(),
     branch: XQL.one(BranchSchema).onDelete("CASCADE").index(),
-    employee: XQL.one(EmployeeSchema).onDelete("CASCADE").index(),
+    employee: XQL.one(OrganizationTeamSchema).onDelete("CASCADE").index(),
     date: XQL.string(10).index(), // YYYY-MM-DD
     status: XQL.enum(["present", "absent", "late", "leave"] as const)
       .default("present")

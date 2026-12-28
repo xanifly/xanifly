@@ -38,6 +38,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/toast";
 import { extractRelationId } from "@/lib/utils";
+import { TeamDesignationsTableSkeleton } from "@/skeleton/user/settings/TeamSettingsSkeleton";
 import {
   OrganizationTeamDepartmentModel,
   OrganizationTeamDesignationModel,
@@ -203,7 +204,9 @@ export function TeamDesignationsTab({
         </Button>
       </div>
 
-      {designations.length === 0 ? (
+      {state.isLoading ? (
+        <TeamDesignationsTableSkeleton />
+      ) : designations.length === 0 ? (
         <Empty className="rounded-xl border bg-card py-10">
           <EmptyHeader>
             <EmptyMedia variant="icon">

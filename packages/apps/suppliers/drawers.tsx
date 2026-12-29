@@ -3,6 +3,7 @@ import { useUserBranchWorkspace } from "xanos/hooks";
 import type { SupplierRow } from "./lib/supplierUtils";
 import { SupplierDrawer } from "./partials/SupplierDrawer";
 import { SupplierPayableDrawer } from "./partials/SupplierPayableDrawer";
+import { SupplierPreviewDrawer } from "./partials/SupplierPreviewDrawer";
 import { suppliersPermission } from "./permission";
 
 export type SupplierDrawerActionProps = {
@@ -75,6 +76,18 @@ function GlobalSupplierPayableDrawer({
 }
 
 export const supplierDrawers: Record<string, AppDrawerConfig<any, any>> = {
+  preview: {
+    title: "Supplier Preview",
+    description: "Quick overview of vendor contact, balance, and terms.",
+    size: "md",
+    component: ({ props, close }: AppDrawerComponentProps<{ supplierId?: number; supplier?: SupplierRow | null }>) => (
+      <SupplierPreviewDrawer
+        supplierId={Number(props?.supplierId ?? props?.supplier?.id ?? 0)}
+        initialSupplier={props?.supplier ?? null}
+        onClose={close}
+      />
+    ),
+  },
   create: {
     title: "Add Supplier",
     description:

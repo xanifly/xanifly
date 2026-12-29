@@ -15,7 +15,7 @@
 - [ ] `orders` *(core done — courier booking + payment webhook বাকি)*
 - [ ] `shipments` *(core done — courier webhook sync বাকি)*
 - [ ] `invoices` *(core done — payment link + resend email বাকি)*
-- [ ] `warranty` *(customer claims & supplier warranty returns, 10/15/30d return dates & overdue alerts)*
+- [x] `warranty` *(overview with sparkline KPIs & status chart, customer claims & supplier warranty returns, 10/15/30d return dates, overdue alerts, printable claim slip, optional `@xanos/tasks` follow-up, dashboard widget & README)*
 - [x] `tasks` *(universal task engine: general, follow-ups, inquiries, checklists, today, kanban board & overdue — reusable across all apps)*
 - [x] `ratings` *(universal ratings & feedback engine with declarative `AppConfig.apps.ratings` integration)*
 

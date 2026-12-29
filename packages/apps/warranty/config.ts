@@ -1,8 +1,9 @@
-import { AlertTriangle, ShieldCheck, Truck } from "lucide-react";
+import { AlertTriangle, LayoutDashboard, ShieldCheck, Truck } from "lucide-react";
 import type { AppConfig } from "xanos";
 import { WarrantyClaimModel } from "./db";
 import { warrantyDrawers } from "./drawers";
 import { warrantyPermission } from "./permission";
+import { warrantyWidgets } from "./widgets";
 
 const config: AppConfig = {
   type: "app",
@@ -14,15 +15,6 @@ const config: AppConfig = {
   color: "#14b8a6",
   category: "operations",
   audience: "organization",
-  businessTypes: [
-    "retail_ecommerce",
-    "electronics_tech",
-    "home_living",
-    "wholesale_distribution",
-    "manufacturing_production",
-    "professional_services",
-    "other",
-  ],
   order: 55,
   onUninstall: {
     message:
@@ -31,7 +23,14 @@ const config: AppConfig = {
   },
   permissions: warrantyPermission,
   drawers: warrantyDrawers,
+  widgets: warrantyWidgets,
   contextMenu: [
+    {
+      label: "Overview",
+      icon: LayoutDashboard,
+      href: "/overview",
+      permission: "view",
+    },
     { label: "All Claims", icon: ShieldCheck, href: "/", permission: "view" },
     {
       label: "With Suppliers",
@@ -49,6 +48,11 @@ const config: AppConfig = {
   ai: {
     models: { WarrantyClaimModel },
     navigate: [
+      {
+        name: "warranty_overview",
+        url: "/warranty/overview",
+        description: "Warranty claims overview & statistics",
+      },
       {
         name: "warranty_claims",
         url: "/warranty",

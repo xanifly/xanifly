@@ -14,6 +14,7 @@ import {
 import { useSync } from "xansync";
 import { Auth, Drawer, extractRelationId } from "xanos";
 import { InventoryStockModel } from "@xanos/inventory/db";
+import { SupplierModel } from "@xanos/suppliers/db";
 import { useUserBranchWorkspace } from "xanos/hooks";
 import {
   Badge,
@@ -44,6 +45,10 @@ import {
   Tabs,
   TabsList,
   TabsTrigger,
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
   toast,
   type ColumnDef,
   type SortingState,
@@ -129,6 +134,12 @@ export default function ProductsListPage() {
   const canEdit = productsPermission.has("edit");
   const canDelete = productsPermission.has("delete");
   const canViewCost = productsPermission.has("view_cost");
+  const hasSuppliersApp = Boolean(
+    workspace?.org.installedApps.includes("suppliers"),
+  );
+  const hasWarrantyApp = Boolean(
+    workspace?.org.installedApps.includes("warranty"),
+  );
 
   const [statusTab, setStatusTab] = useState<string>("all");
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
@@ -178,6 +189,68 @@ export default function ProductsListPage() {
     },
     [orgId],
   );
+
+  const { data: suppliersRaw } = useSync(async () => {
+    if (!hasSuppliersApp || !orgId) {
+      return [] as {
+        id: number;
+        name: string;
+        logo: string | null;
+        code: string | null;
+        contactPerson: string | null;
+        phone: string | null;
+        email: string | null;
+        city: string | null;
+        leadTimeDays: number;
+      }[];
+    }
+    const rows = (await SupplierModel.find({
+      where: { organization: orgId },
+      select: {
+        id: true,
+        name: true,
+        logo: true,
+        code: true,
+        contactPerson: true,
+        phone: true,
+        email: true,
+        city: true,
+        leadTimeDays: true,
+      },
+      limit: { take: 500 },
+    }).catch(() => [])) as any[];
+    return rows.map((r) => ({
+      id: Number(r.id),
+      name: String(r.name ?? ""),
+      logo: typeof r.logo === "string" && r.logo ? r.logo : null,
+      code: r.code ? String(r.code) : null,
+      contactPerson: r.contactPerson ? String(r.contactPerson) : null,
+      phone: r.phone ? String(r.phone) : null,
+      email: r.email ? String(r.email) : null,
+      city: r.city ? String(r.city) : null,
+      leadTimeDays: Number(r.leadTimeDays ?? 0),
+    }));
+  }, [hasSuppliersApp, orgId]);
+
+  const supplierMap = useMemo(() => {
+    const map = new Map<
+      number,
+      {
+        name: string;
+        logo: string | null;
+        code: string | null;
+        contactPerson: string | null;
+        phone: string | null;
+        email: string | null;
+        city: string | null;
+        leadTimeDays: number;
+      }
+    >();
+    for (const s of suppliersRaw ?? []) {
+      map.set(s.id, s);
+    }
+    return map;
+  }, [suppliersRaw]);
 
   const meta = metaRaw ?? EMPTY_PRODUCT_META;
 
@@ -373,6 +446,20 @@ export default function ProductsListPage() {
         ),
         cell: ({ row }) => {
           const product = row.original;
+          const categoryName = product.categoryId
+            ? categoryMap.get(product.categoryId)?.name
+            : null;
+          const brandName = product.brandId
+            ? brandMap.get(product.brandId)?.name
+            : null;
+          const vars = variantsByProduct.get(product.id) ?? [];
+          const subParts = [
+            categoryName,
+            brandName,
+            product.hasVariants
+              ? `${vars.length} ${vars.length === 1 ? "variant" : "variants"}`
+              : vars[0]?.sku || null,
+          ].filter(Boolean);
           return (
             <div className="flex items-center gap-3">
               <div className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-md border bg-muted/40">
@@ -388,58 +475,11 @@ export default function ProductsListPage() {
               </div>
               <div className="flex min-w-0 flex-col">
                 <span className="truncate font-medium">{product.name}</span>
-                <span className="truncate text-xs text-muted-foreground capitalize">
-                  {product.productType}
-                  {product.tags.length > 0
-                    ? ` · ${product.tags.slice(0, 2).join(", ")}`
-                    : ""}
+                <span className="truncate text-xs text-muted-foreground">
+                  {subParts.length > 0 ? subParts.join(" · ") : product.productType}
                 </span>
               </div>
             </div>
-          );
-        },
-      },
-      {
-        id: "category",
-        enableSorting: false,
-        meta: { label: "Category / Brand" },
-        header: "Category / Brand",
-        cell: ({ row }) => {
-          const product = row.original;
-          const categoryName = product.categoryId
-            ? categoryMap.get(product.categoryId)?.name
-            : null;
-          const brandName = product.brandId
-            ? brandMap.get(product.brandId)?.name
-            : null;
-          return (
-            <div className="flex flex-col text-xs">
-              <span className="font-medium text-foreground">
-                {categoryName ?? "Uncategorized"}
-              </span>
-              {brandName && (
-                <span className="text-muted-foreground">{brandName}</span>
-              )}
-            </div>
-          );
-        },
-      },
-      {
-        id: "variants",
-        enableSorting: false,
-        meta: { label: "SKU / Variants" },
-        header: "SKU / Variants",
-        cell: ({ row }) => {
-          const product = row.original;
-          const vars = variantsByProduct.get(product.id) ?? [];
-          return product.hasVariants ? (
-            <Badge variant="outline" className="text-xs font-normal">
-              {vars.length} {vars.length === 1 ? "variant" : "variants"}
-            </Badge>
-          ) : (
-            <span className="font-mono text-xs text-muted-foreground">
-              {vars[0]?.sku || vars[0]?.barcode || "Single"}
-            </span>
           );
         },
       },
@@ -448,7 +488,6 @@ export default function ProductsListPage() {
         enableSorting: false,
         meta: {
           label: "Price",
-          cellClassName: "font-mono text-xs font-medium",
         },
         header: `Price (${currency})`,
         cell: ({ row }) => {
@@ -456,63 +495,209 @@ export default function ProductsListPage() {
           const prices = vars.map((v) => v.sellingPrice);
           const minPrice = prices.length > 0 ? Math.min(...prices) : 0;
           const maxPrice = prices.length > 0 ? Math.max(...prices) : 0;
-          return minPrice === maxPrice
-            ? formatMoney(minPrice, currency)
-            : `${formatMoney(minPrice, currency)} – ${formatMoney(maxPrice, currency)}`;
+          const priceLabel =
+            minPrice === maxPrice
+              ? formatMoney(minPrice, currency)
+              : `${formatMoney(minPrice, currency)} – ${formatMoney(maxPrice, currency)}`;
+
+          if (!canViewCost) {
+            return (
+              <span className="font-mono text-xs font-medium">{priceLabel}</span>
+            );
+          }
+
+          const pricedVars = vars.filter((v) => v.sellingPrice > 0);
+          if (pricedVars.length === 0) {
+            return (
+              <span className="font-mono text-xs font-medium">{priceLabel}</span>
+            );
+          }
+          const metrics = pricedVars.map((v) =>
+            computeVariantMargin(v.costPrice, v.sellingPrice),
+          );
+          const minMargin = Math.min(...metrics.map((m) => m.marginPct));
+          const maxMargin = Math.max(...metrics.map((m) => m.marginPct));
+          const toneClass =
+            minMargin < 0
+              ? "text-destructive"
+              : minMargin < 20
+                ? "text-amber-600 dark:text-amber-400"
+                : "text-emerald-600 dark:text-emerald-400";
+          const marginLabel =
+            Math.abs(maxMargin - minMargin) < 0.05
+              ? `${minMargin.toFixed(1)}%`
+              : `${minMargin.toFixed(1)}% – ${maxMargin.toFixed(1)}%`;
+
+          return (
+            <div className="flex flex-col font-mono">
+              <span className="text-xs font-medium">{priceLabel}</span>
+              <span className={`text-[11px] ${toneClass}`}>
+                {marginLabel} margin
+              </span>
+            </div>
+          );
         },
       },
-      ...(canViewCost
+      ...(hasSuppliersApp
         ? ([
             {
-              id: "margin",
+              id: "supplier",
               enableSorting: false,
-              meta: {
-                label: "Margin",
-                skeleton: () => (
-                  <div className="flex flex-col gap-1">
-                    <Skeleton className="h-3.5 w-14" />
-                    <Skeleton className="h-3 w-20" />
-                  </div>
-                ),
-              },
-              header: "Margin",
+              meta: { label: "Supplier" },
+              header: "Supplier",
               cell: ({ row }) => {
-                const vars = (variantsByProduct.get(row.original.id) ?? []).filter(
-                  (v) => v.sellingPrice > 0,
-                );
-                if (vars.length === 0) {
+                const sId = row.original.supplierId;
+                const sup = sId ? supplierMap.get(sId) : null;
+                if (!sup) {
                   return <span className="text-xs text-muted-foreground">—</span>;
                 }
-                const metrics = vars.map((v) =>
-                  computeVariantMargin(v.costPrice, v.sellingPrice),
-                );
-                const minMargin = Math.min(...metrics.map((m) => m.marginPct));
-                const maxMargin = Math.max(...metrics.map((m) => m.marginPct));
-                const avgProfit =
-                  metrics.reduce((sum, m) => sum + m.profit, 0) / metrics.length;
-                const minProfit = Math.min(...metrics.map((m) => m.profit));
-                const toneClass =
-                  minMargin < 0
-                    ? "text-destructive"
-                    : minMargin < 20
-                      ? "text-amber-600 dark:text-amber-400"
-                      : "text-emerald-600 dark:text-emerald-400";
-                const marginLabel =
-                  Math.abs(maxMargin - minMargin) < 0.05
-                    ? `${minMargin.toFixed(1)}%`
-                    : `${minMargin.toFixed(1)}% – ${maxMargin.toFixed(1)}%`;
-                const profitLabel = `${avgProfit >= 0 ? "+" : "-"}${formatMoney(Math.abs(avgProfit), currency)}`;
-
                 return (
-                  <div className="flex flex-col font-mono">
-                    <span className={`text-xs font-medium ${toneClass}`}>
-                      {marginLabel}
+                  <TooltipProvider delay={150}>
+                    <Tooltip>
+                      <TooltipTrigger
+                        render={
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              if (!sId) return;
+                              Drawer.open(
+                                "suppliers:preview",
+                                { supplierId: sId },
+                                { title: sup.name },
+                              );
+                            }}
+                            className="inline-flex cursor-pointer items-center gap-2 text-left"
+                          />
+                        }
+                      >
+                        {sup.logo ? (
+                          <img
+                            src={sup.logo}
+                            alt={sup.name}
+                            className="size-5 shrink-0 rounded-full border object-cover"
+                          />
+                        ) : (
+                          <span className="flex size-5 shrink-0 items-center justify-center rounded-full border bg-muted text-[10px] font-semibold text-muted-foreground">
+                            {sup.name.slice(0, 1).toUpperCase()}
+                          </span>
+                        )}
+                        <span className="truncate text-xs text-foreground hover:underline">
+                          {sup.name}
+                        </span>
+                      </TooltipTrigger>
+                      <TooltipContent
+                        side="top"
+                        sideOffset={8}
+                        className="block w-60 rounded-xl border bg-popover p-3 text-popover-foreground shadow-lg [&_[data-slot=tooltip-arrow]]:hidden"
+                      >
+                        <div className="flex w-full flex-col gap-2">
+                          <div className="flex items-center gap-2.5 border-b pb-2">
+                            {sup.logo ? (
+                              <img
+                                src={sup.logo}
+                                alt={sup.name}
+                                className="size-8 shrink-0 rounded-full border object-cover"
+                              />
+                            ) : (
+                              <span className="flex size-8 shrink-0 items-center justify-center rounded-full border bg-muted text-xs font-semibold text-muted-foreground">
+                                {sup.name.slice(0, 1).toUpperCase()}
+                              </span>
+                            )}
+                            <div className="min-w-0">
+                              <div className="truncate text-xs font-semibold text-foreground">
+                                {sup.name}
+                              </div>
+                              {sup.code && (
+                                <div className="font-mono text-[10px] text-muted-foreground">
+                                  {sup.code}
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                          <div className="space-y-1 text-[11px]">
+                            {sup.contactPerson && (
+                              <div className="flex justify-between gap-2">
+                                <span className="text-muted-foreground">Contact</span>
+                                <span className="truncate font-medium text-foreground">
+                                  {sup.contactPerson}
+                                </span>
+                              </div>
+                            )}
+                            {sup.phone && (
+                              <div className="flex justify-between gap-2">
+                                <span className="text-muted-foreground">Phone</span>
+                                <span className="font-mono font-medium text-foreground">
+                                  {sup.phone}
+                                </span>
+                              </div>
+                            )}
+                            {sup.email && (
+                              <div className="flex justify-between gap-2">
+                                <span className="text-muted-foreground">Email</span>
+                                <span className="truncate font-medium text-foreground">
+                                  {sup.email}
+                                </span>
+                              </div>
+                            )}
+                            {sup.city && (
+                              <div className="flex justify-between gap-2">
+                                <span className="text-muted-foreground">City</span>
+                                <span className="truncate font-medium text-foreground">
+                                  {sup.city}
+                                </span>
+                              </div>
+                            )}
+                            {sup.leadTimeDays > 0 && (
+                              <div className="flex justify-between gap-2">
+                                <span className="text-muted-foreground">Lead Time</span>
+                                <span className="font-mono font-medium text-foreground">
+                                  {sup.leadTimeDays}d
+                                </span>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      </TooltipContent>
+                    </Tooltip>
+                  </TooltipProvider>
+                );
+              },
+            },
+          ] satisfies ColumnDef<ProductRow>[])
+        : []),
+      ...(hasWarrantyApp
+        ? ([
+            {
+              id: "warranty",
+              enableSorting: false,
+              meta: { label: "Warranty" },
+              header: "Warranty",
+              cell: ({ row }) => {
+                const days = Number(row.original.warrantyDays ?? 0);
+                if (days <= 0) {
+                  return <span className="text-xs text-muted-foreground">—</span>;
+                }
+                const months = Math.max(1, Math.round(days / 30));
+                const durationLabel = `${months} ${months === 1 ? "Month" : "Months"}`;
+                const typeLabel =
+                  row.original.warrantyType === "replacement"
+                    ? "Replacement"
+                    : row.original.warrantyType === "service"
+                      ? "Service"
+                      : row.original.warrantyType === "brand"
+                        ? "Brand"
+                        : "";
+                return (
+                  <div className="flex flex-col">
+                    <span className="whitespace-nowrap text-xs font-medium text-foreground">
+                      {durationLabel}
                     </span>
-                    <span
-                      className={`text-[11px] ${minProfit < 0 ? "text-destructive/80" : "text-muted-foreground"}`}
-                    >
-                      {vars.length > 1 ? `avg ${profitLabel}` : profitLabel}
-                    </span>
+                    {typeLabel && (
+                      <span className="whitespace-nowrap text-[11px] text-muted-foreground">
+                        {typeLabel}
+                      </span>
+                    )}
                   </div>
                 );
               },
@@ -620,6 +805,9 @@ export default function ProductsListPage() {
     canEdit,
     canDelete,
     canViewCost,
+    hasSuppliersApp,
+    hasWarrantyApp,
+    supplierMap,
   ]);
 
   if (!workspace) return null;

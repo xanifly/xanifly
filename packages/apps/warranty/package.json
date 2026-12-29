@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@xanos/customers": "*",
+    "@xanos/inventory": "*",
     "@xanos/orders": "*",
     "@xanos/products": "*",
     "@xanos/suppliers": "*"

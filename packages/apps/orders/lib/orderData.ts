@@ -103,6 +103,8 @@ export async function fetchOrderMeta(
       categoryName: string | null;
       unitShortName: string;
       taxRate: number;
+      warrantyDays: number;
+      warrantyType: "none" | "brand" | "replacement" | "service";
     }
   >();
   for (const p of productsRaw) {
@@ -118,6 +120,13 @@ export async function fetchOrderMeta(
       categoryName: cId ? (catMap.get(cId) ?? null) : null,
       unitShortName: uId ? (unitMap.get(uId) ?? "pcs") : "pcs",
       taxRate: Number(p.taxRate ?? 0),
+      warrantyDays: Math.max(0, Math.round(Number(p.warrantyDays ?? 0) || 0)),
+      warrantyType:
+        p.warrantyType === "brand" ||
+        p.warrantyType === "replacement" ||
+        p.warrantyType === "service"
+          ? p.warrantyType
+          : "none",
     });
   }
 
@@ -140,6 +149,8 @@ export async function fetchOrderMeta(
       sellingPrice: Number(v.sellingPrice ?? 0),
       costPrice: Number(v.costPrice ?? 0),
       taxRate: prod.taxRate,
+      warrantyDays: prod.warrantyDays,
+      warrantyType: prod.warrantyType,
       availableStock: stockMap.get(Number(v.id)) ?? 0,
     });
   }
@@ -550,6 +561,16 @@ export async function createOrder({
 
   for (const l of lines) {
     const lineTotal = Number((l.unitPrice * l.quantity).toFixed(2));
+    const warrantyDays = Math.max(0, Math.round(Number(l.item.warrantyDays ?? 0) || 0));
+    const warrantyType = warrantyDays > 0 ? (l.item.warrantyType ?? "brand") : "none";
+    const warrantyExpiresAt =
+      warrantyDays > 0
+        ? (() => {
+            const d = new Date();
+            d.setDate(d.getDate() + warrantyDays);
+            return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+          })()
+        : null;
     await OrderItemModel.create({
       data: {
         organization: orgId,
@@ -564,6 +585,9 @@ export async function createOrder({
         unitPrice: Number(l.unitPrice.toFixed(2)),
         unitCost: Number(l.item.costPrice.toFixed(2)),
         taxRate: Number(l.item.taxRate.toFixed(2)),
+        warrantyDays,
+        warrantyType,
+        warrantyExpiresAt,
         lineTotal,
       },
     });

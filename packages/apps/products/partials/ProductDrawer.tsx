@@ -22,6 +22,8 @@ import {
   InventoryStockModel,
 } from "@xanos/inventory/db";
 import { inventoryPermission } from "@xanos/inventory/permission";
+import { SupplierModel } from "@xanos/suppliers/db";
+import { useSync } from "xansync";
 import { Drawer } from "xanos";
 import { useUserBranchWorkspace } from "xanos/hooks";
 import {
@@ -42,6 +44,9 @@ import {
   SelectTrigger,
   SelectValue,
   Switch,
+  Tabs,
+  TabsList,
+  TabsTrigger,
   Textarea,
   toast,
 } from "xanos/ui";
@@ -393,8 +398,37 @@ export function ProductDrawer({
   );
   const [categoryId, setCategoryId] = useState<string>("none");
   const [brandId, setBrandId] = useState<string>("none");
+  const [supplierId, setSupplierId] = useState<string>("none");
   const [unitId, setUnitId] = useState<string>("none");
+  const [activeTab, setActiveTab] = useState<
+    "general" | "pricing" | "variants" | "settings"
+  >("general");
+  const hasSuppliersApp = Boolean(
+    workspace?.org.installedApps.includes("suppliers"),
+  );
+  const { data: suppliersData } = useSync(async () => {
+    if (!hasSuppliersApp || !orgId) {
+      return [] as { id: number; name: string; logo: string | null }[];
+    }
+    const rows = (await SupplierModel.find({
+      where: { organization: orgId },
+      select: { id: true, name: true, logo: true },
+      order: { name: "asc" },
+      limit: { take: 200 },
+    }).catch(() => [])) as any[];
+    return rows.map((r) => ({
+      id: Number(r.id),
+      name: String(r.name ?? ""),
+      logo: typeof r.logo === "string" && r.logo ? r.logo : null,
+    }));
+  }, [hasSuppliersApp, orgId]);
+  const supplierOptions = suppliersData ?? [];
   const [taxRate, setTaxRate] = useState("0");
+  const [hasWarranty, setHasWarranty] = useState(false);
+  const [warrantyMonths, setWarrantyMonths] = useState("12");
+  const [warrantyType, setWarrantyType] = useState<
+    "none" | "brand" | "replacement" | "service"
+  >("brand");
   const [tagsText, setTagsText] = useState("");
   const [trackInventory, setTrackInventory] = useState(true);
   const [addOpeningStock, setAddOpeningStock] = useState(false);
@@ -495,8 +529,17 @@ export function ProductDrawer({
       setStatus(product.status);
       setCategoryId(product.categoryId ? String(product.categoryId) : "none");
       setBrandId(product.brandId ? String(product.brandId) : "none");
+      setSupplierId(product.supplierId ? String(product.supplierId) : "none");
       setUnitId(product.unitId ? String(product.unitId) : "none");
       setTaxRate(String(product.taxRate ?? 0));
+      const days = Math.max(0, Number(product.warrantyDays ?? 0) || 0);
+      setHasWarranty(days > 0);
+      setWarrantyMonths(days > 0 ? String(Math.max(1, Math.round(days / 30))) : "12");
+      setWarrantyType(
+        product.warrantyType && product.warrantyType !== "none"
+          ? product.warrantyType
+          : "brand",
+      );
       setTagsText(product.tags.join(", "));
       setTrackInventory(product.trackInventory);
       setHasVariants(product.hasVariants);
@@ -944,6 +987,7 @@ export function ProductDrawer({
         organization: orgId,
         category: categoryId === "none" ? null : Number(categoryId),
         brand: brandId === "none" ? null : Number(brandId),
+        supplier: supplierId === "none" ? null : Number(supplierId),
         unit: unitId === "none" ? null : Number(unitId),
         name: cleanName,
         slug: cleanSlug,
@@ -953,6 +997,16 @@ export function ProductDrawer({
         hasVariants,
         trackInventory: productType === "service" ? false : trackInventory,
         taxRate: parseNonNegNumber(taxRate, 0),
+        warrantyDays: hasWarranty
+          ? Math.max(1, Math.round(Number(warrantyMonths) || 1)) * 30
+          : 0,
+        warrantyType: (
+          hasWarranty
+            ? warrantyType === "none"
+              ? "brand"
+              : warrantyType
+            : "none"
+        ) as "none" | "brand" | "replacement" | "service",
         tags: parsedTags,
         options: normalizedGroups,
         status,
@@ -1145,6 +1199,35 @@ export function ProductDrawer({
   return (
     <>
         <form onSubmit={handleSubmit} className="flex h-full min-h-0 flex-1 flex-col">
+          <div className="border-b px-4 pt-2 sm:px-6">
+            <Tabs
+              value={view === "variants" ? "variants" : activeTab}
+              onValueChange={(v) => {
+                const next = v as "general" | "pricing" | "variants" | "settings";
+                if (next === "variants") {
+                  setActiveTab("variants");
+                  openVariantsView();
+                } else {
+                  setActiveTab(next);
+                  if (view === "variants") handleBackToDetails();
+                }
+              }}
+            >
+              <TabsList variant="line">
+                <TabsTrigger value="general">General</TabsTrigger>
+                <TabsTrigger value="pricing">Pricing</TabsTrigger>
+                <TabsTrigger value="variants">
+                  Variants
+                  {hasVariants && multiVariants.length > 0 && (
+                    <span className="ml-1 font-mono text-[10px] text-muted-foreground">
+                      ({multiVariants.length})
+                    </span>
+                  )}
+                </TabsTrigger>
+                <TabsTrigger value="settings">Settings</TabsTrigger>
+              </TabsList>
+            </Tabs>
+          </div>
           <ScrollArea className="min-h-0 flex-1">
             <fieldset
               disabled={readOnly || saving}
@@ -1159,27 +1242,39 @@ export function ProductDrawer({
 
               {view === "details" ? (
                 <>
-                  {/* Basic Details */}
-                  <div className="flex flex-col gap-4">
-                    <ImageUploadField
-                      label="Thumbnail"
-                      valueUrl={isEditing ? (product?.thumbnail ?? null) : null}
-                      file={thumbFile}
-                      removed={removeThumb}
-                      maxBytes={4 * 1024 * 1024}
-                      hint="JPG, PNG, or WEBP up to 4MB."
-                      onChangeFile={(file) => {
-                        setThumbFile(file);
-                        setRemoveThumb(false);
-                      }}
-                      onRemove={() => {
-                        setThumbFile(null);
-                        setRemoveThumb(true);
-                      }}
-                      onError={setError}
-                    />
+                  {/* Basic Details (General Tab) */}
+                  <div
+                    className={
+                      activeTab === "general" ? "flex flex-col gap-6" : "hidden"
+                    }
+                  >
+                    <div className="flex flex-col gap-3">
+                      <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                        Media
+                      </span>
+                      <ImageUploadField
+                        label="Thumbnail"
+                        valueUrl={isEditing ? (product?.thumbnail ?? null) : null}
+                        file={thumbFile}
+                        removed={removeThumb}
+                        maxBytes={4 * 1024 * 1024}
+                        hint="JPG, PNG, or WEBP up to 4MB."
+                        onChangeFile={(file) => {
+                          setThumbFile(file);
+                          setRemoveThumb(false);
+                        }}
+                        onRemove={() => {
+                          setThumbFile(null);
+                          setRemoveThumb(true);
+                        }}
+                        onError={setError}
+                      />
+                    </div>
 
-                    <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_140px]">
+                    <div className="flex flex-col gap-3 border-t pt-5">
+                      <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                        Basic Information
+                      </span>
                       <div className="flex flex-col gap-1.5">
                         <Label htmlFor="prod-name">Product Name</Label>
                         <Input
@@ -1194,37 +1289,41 @@ export function ProductDrawer({
                           required
                         />
                       </div>
-
-                      <div className="flex flex-col gap-1.5">
-                        <Label>Status</Label>
-                        <Select
-                          value={status}
-                          onValueChange={(v) =>
-                            setStatus(
-                              v === "draft" || v === "archived" ? v : "active",
-                            )
-                          }
-                        >
-                          <SelectTrigger className="w-full">
-                            <SelectValue>
-                              {status === "draft"
-                                ? "Draft"
-                                : status === "archived"
-                                  ? "Archived"
-                                  : "Active"}
-                            </SelectValue>
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="active">Active</SelectItem>
-                            <SelectItem value="draft">Draft</SelectItem>
-                            <SelectItem value="archived">Archived</SelectItem>
-                          </SelectContent>
-                        </Select>
-                      </div>
                     </div>
 
-                    <div className="grid gap-3 sm:grid-cols-3">
-                      <div className="flex flex-col gap-1.5">
+                    <div className="flex flex-col gap-3 border-t pt-5">
+                      <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                        Organization
+                      </span>
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        <div className="flex flex-col gap-1.5">
+                          <Label>Status</Label>
+                          <Select
+                            value={status}
+                            onValueChange={(v) =>
+                              setStatus(
+                                v === "draft" || v === "archived" ? v : "active",
+                              )
+                            }
+                          >
+                            <SelectTrigger className="w-full">
+                              <SelectValue>
+                                {status === "draft"
+                                  ? "Draft"
+                                  : status === "archived"
+                                    ? "Archived"
+                                    : "Active"}
+                              </SelectValue>
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="active">Active</SelectItem>
+                              <SelectItem value="draft">Draft</SelectItem>
+                              <SelectItem value="archived">Archived</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </div>
+
+                        <div className="flex flex-col gap-1.5">
                         <div className="flex items-center justify-between gap-1">
                           <Label>Category</Label>
                           {canQuickAdd && (
@@ -1279,7 +1378,9 @@ export function ProductDrawer({
                           </SelectContent>
                         </Select>
                       </div>
+                      </div>
 
+                      <div className="grid gap-3 sm:grid-cols-2">
                       <div className="flex flex-col gap-1.5">
                         <div className="flex items-center justify-between gap-1">
                           <Label>Brand</Label>
@@ -1398,7 +1499,61 @@ export function ProductDrawer({
                       </div>
                     </div>
 
-                    <div className="flex flex-col gap-1.5">
+                    {hasSuppliersApp && (
+                      <div className="flex flex-col gap-1.5">
+                        <Label htmlFor="prod-supplier">Supplier (optional)</Label>
+                        <Select
+                          value={supplierId}
+                          onValueChange={(v) =>
+                            setSupplierId(v ? String(v) : "none")
+                          }
+                        >
+                          <SelectTrigger
+                            id="prod-supplier"
+                            className="w-full"
+                            onClear={
+                              supplierId !== "none"
+                                ? () => setSupplierId("none")
+                                : undefined
+                            }
+                            clearLabel="Clear supplier"
+                          >
+                            <SelectValue placeholder="Select supplier">
+                              {supplierId === "none"
+                                ? "None"
+                                : (supplierOptions.find(
+                                    (s) => String(s.id) === supplierId,
+                                  )?.name ?? "None")}
+                            </SelectValue>
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="none">None</SelectItem>
+                            {supplierOptions.map((s) => (
+                              <SelectItem key={s.id} value={String(s.id)}>
+                                <span className="flex items-center gap-2">
+                                  {s.logo ? (
+                                    <img
+                                      src={s.logo}
+                                      alt={s.name}
+                                      className="size-4 shrink-0 rounded-full border object-cover"
+                                    />
+                                  ) : (
+                                    <span className="flex size-4 shrink-0 items-center justify-center rounded-full border bg-muted text-[9px] font-semibold text-muted-foreground">
+                                      {s.name.slice(0, 1).toUpperCase()}
+                                    </span>
+                                  )}
+                                  <span>{s.name}</span>
+                                </span>
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    )}
+
+                    </div>
+
+                    <div className="flex flex-col gap-1.5 border-t pt-5">
                       <Label htmlFor="prod-desc">Description</Label>
                       <Textarea
                         id="prod-desc"
@@ -1410,9 +1565,15 @@ export function ProductDrawer({
                     </div>
                   </div>
 
-                  {/* Single Product Pricing & Codes (flat, no nested boxes) */}
+                  {/* Single Product Pricing & Codes (Pricing Tab) */}
                   {!hasVariants && (
-                    <div className="flex flex-col gap-4 border-t pt-5">
+                    <div
+                      className={
+                        activeTab === "pricing"
+                          ? "flex flex-col gap-4"
+                          : "hidden"
+                      }
+                    >
                       <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
                         Pricing & Codes
                       </span>
@@ -1581,98 +1742,16 @@ export function ProductDrawer({
                     </div>
                   )}
 
-                  {!hasVariants && showInitialStock && (
-                    <div className="flex flex-col gap-3.5 border-t pt-5">
-                      <div className="flex items-center justify-between gap-4">
-                        <div className="flex flex-col gap-0.5">
-                          <Label
-                            htmlFor="prod-opening-stock"
-                            className="text-sm font-medium"
-                          >
-                            Opening Stock
-                          </Label>
-                          <span className="text-xs text-muted-foreground">
-                            Add initial stock quantity when creating this product.
-                          </span>
-                        </div>
-                        <Switch
-                          id="prod-opening-stock"
-                          checked={addOpeningStock}
-                          onCheckedChange={setAddOpeningStock}
-                        />
-                      </div>
+                  {/* Opening Stock moved into Settings tab right alongside Track Inventory */}
 
-                      {addOpeningStock && (
-                        <div
-                          className={
-                            orgBranches.length > 1
-                              ? "grid gap-3 sm:grid-cols-2"
-                              : "grid gap-3 sm:grid-cols-3"
-                          }
-                        >
-                          {orgBranches.length > 1 && (
-                            <StockBranchSelectField
-                              value={stockBranchId}
-                              branches={orgBranches}
-                              onChange={setStockBranchId}
-                            />
-                          )}
-                          <div className="flex flex-col gap-1.5">
-                            <Label>Opening Qty ({unitShort})</Label>
-                            <Input
-                              type="number"
-                              step={allowDecimalUnit ? "0.001" : "1"}
-                              min="0"
-                              placeholder="0"
-                              value={singleVariant.openingQty}
-                              onChange={(e) =>
-                                setSingleVariant((v) => ({
-                                  ...v,
-                                  openingQty: e.target.value,
-                                }))
-                              }
-                            />
-                          </div>
-                          <div className="flex flex-col gap-1.5">
-                            <Label>Low-Stock Alert</Label>
-                            <Input
-                              type="number"
-                              step={allowDecimalUnit ? "0.001" : "1"}
-                              min="0"
-                              placeholder="5"
-                              value={singleVariant.reorderPoint}
-                              onChange={(e) =>
-                                setSingleVariant((v) => ({
-                                  ...v,
-                                  reorderPoint: e.target.value,
-                                }))
-                              }
-                            />
-                          </div>
-                          <div className="flex flex-col gap-1.5">
-                            <Label>Bin / Shelf</Label>
-                            <Input
-                              placeholder="Optional (e.g. Rack A-2)"
-                              value={singleVariant.binLocation}
-                              onChange={(e) =>
-                                setSingleVariant((v) => ({
-                                  ...v,
-                                  binLocation: e.target.value,
-                                }))
-                              }
-                            />
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  )}
-
-                  {/* Clickable Variants Card */}
+                  {/* Clickable Variants Card (shown on Pricing tab) */}
                   <div
                     className={
-                      hasVariants
-                        ? "flex w-full items-center justify-between gap-2 rounded-xl border bg-card p-4 transition-colors hover:border-foreground/25"
-                        : "flex w-full items-center justify-between gap-2 rounded-xl border border-dashed bg-card p-4 transition-colors hover:border-foreground/30"
+                      activeTab !== "pricing"
+                        ? "hidden"
+                        : hasVariants
+                          ? "flex w-full items-center justify-between gap-2 rounded-xl border bg-card p-4 transition-colors hover:border-foreground/25"
+                          : "flex w-full items-center justify-between gap-2 rounded-xl border border-dashed bg-card p-4 transition-colors hover:border-foreground/30"
                     }
                   >
                     <button
@@ -1734,26 +1813,13 @@ export function ProductDrawer({
                     )}
                   </div>
 
-                  {/* Collapsible Additional Settings (flat, no nested boxes) */}
-                  <div className="flex flex-col gap-4 border-t pt-4">
-                    <button
-                      type="button"
-                      onClick={() => setShowMore((prev) => !prev)}
-                      className="flex items-center justify-between text-left text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
-                    >
-                      <span>
-                        {hasVariants
-                          ? "Additional options (Slug, Type, Tax, Tags, Inventory)"
-                          : "Additional options (Slug, Tax, Tags, Inventory)"}
-                      </span>
-                      {showMore ? (
-                        <ChevronUp className="size-4" />
-                      ) : (
-                        <ChevronDown className="size-4" />
-                      )}
-                    </button>
-
-                    {showMore && (
+                  {/* Settings Tab (always expanded, no collapsible clutter) */}
+                  <div
+                    className={
+                      activeTab === "settings" ? "flex flex-col gap-4" : "hidden"
+                    }
+                  >
+                    {(true) && (
                       <div className="flex flex-col gap-4">
                         <div
                           className={
@@ -1807,21 +1873,204 @@ export function ProductDrawer({
                           </div>
                         </div>
 
-                        {productType !== "service" && (
-                          <div className="flex items-center justify-between gap-4 pt-1">
-                            <div className="flex flex-col">
-                              <Label htmlFor="prod-track" className="text-xs">
-                                Track Inventory
-                              </Label>
-                              <span className="text-xs text-muted-foreground">
-                                Track branch stock quantities in Inventory.
-                              </span>
+                        {productType !== "service" &&
+                          workspace?.org.installedApps.includes("warranty") && (
+                            <div className="flex flex-col gap-3.5 border-t pt-4">
+                              <div className="flex items-center justify-between gap-4">
+                                <div className="flex flex-col gap-0.5">
+                                  <Label
+                                    htmlFor="prod-warranty-toggle"
+                                    className="text-sm font-medium"
+                                  >
+                                    Warranty
+                                  </Label>
+                                  <span className="text-xs text-muted-foreground">
+                                    Enable default warranty for this product.
+                                  </span>
+                                </div>
+                                <Switch
+                                  id="prod-warranty-toggle"
+                                  checked={hasWarranty}
+                                  onCheckedChange={(checked) => {
+                                    setHasWarranty(checked);
+                                    if (checked && warrantyType === "none") {
+                                      setWarrantyType("brand");
+                                    }
+                                  }}
+                                />
+                              </div>
+
+                              {hasWarranty && (
+                                <div className="grid gap-3 sm:grid-cols-2">
+                                  <div className="flex flex-col gap-1.5">
+                                    <Label htmlFor="prod-warranty-months">
+                                      Duration (Months)
+                                    </Label>
+                                    <Input
+                                      id="prod-warranty-months"
+                                      type="number"
+                                      min="1"
+                                      step="1"
+                                      value={warrantyMonths}
+                                      onChange={(e) =>
+                                        setWarrantyMonths(e.target.value)
+                                      }
+                                      placeholder="e.g. 12"
+                                    />
+                                  </div>
+
+                                  <div className="flex flex-col gap-1.5">
+                                    <Label htmlFor="prod-warranty-type">
+                                      Warranty Type
+                                    </Label>
+                                    <Select
+                                      value={warrantyType}
+                                      onValueChange={(v) =>
+                                        setWarrantyType(
+                                          (v as
+                                            | "brand"
+                                            | "replacement"
+                                            | "service") || "brand",
+                                        )
+                                      }
+                                    >
+                                      <SelectTrigger
+                                        id="prod-warranty-type"
+                                        className="w-full"
+                                      >
+                                        <SelectValue className="capitalize">
+                                          {warrantyType === "replacement"
+                                            ? "Replacement Warranty"
+                                            : warrantyType === "service"
+                                              ? "Service Warranty"
+                                              : "Brand Warranty"}
+                                        </SelectValue>
+                                      </SelectTrigger>
+                                      <SelectContent>
+                                        <SelectItem value="brand">
+                                          Brand Warranty
+                                        </SelectItem>
+                                        <SelectItem value="replacement">
+                                          Replacement Warranty
+                                        </SelectItem>
+                                        <SelectItem value="service">
+                                          Service Warranty
+                                        </SelectItem>
+                                      </SelectContent>
+                                    </Select>
+                                  </div>
+                                </div>
+                              )}
                             </div>
-                            <Switch
-                              id="prod-track"
-                              checked={trackInventory}
-                              onCheckedChange={setTrackInventory}
-                            />
+                          )}
+
+                        {productType !== "service" && (
+                          <div className="flex flex-col gap-3.5 border-t pt-4">
+                            <div className="flex items-center justify-between gap-4">
+                              <div className="flex flex-col gap-0.5">
+                                <Label
+                                  htmlFor="prod-track"
+                                  className="text-sm font-medium"
+                                >
+                                  Track Inventory
+                                </Label>
+                                <span className="text-xs text-muted-foreground">
+                                  Track branch stock quantities in Inventory.
+                                </span>
+                              </div>
+                              <Switch
+                                id="prod-track"
+                                checked={trackInventory}
+                                onCheckedChange={setTrackInventory}
+                              />
+                            </div>
+
+                            {!hasVariants && showInitialStock && (
+                              <div className="flex flex-col gap-3.5 border-t pt-4">
+                                <div className="flex items-center justify-between gap-4">
+                                  <div className="flex flex-col gap-0.5">
+                                    <Label
+                                      htmlFor="prod-opening-stock"
+                                      className="text-sm font-medium"
+                                    >
+                                      Opening Stock
+                                    </Label>
+                                    <span className="text-xs text-muted-foreground">
+                                      Add initial stock quantity when creating
+                                      this product.
+                                    </span>
+                                  </div>
+                                  <Switch
+                                    id="prod-opening-stock"
+                                    checked={addOpeningStock}
+                                    onCheckedChange={setAddOpeningStock}
+                                  />
+                                </div>
+
+                                {addOpeningStock && (
+                                  <div
+                                    className={
+                                      orgBranches.length > 1
+                                        ? "grid gap-3 sm:grid-cols-2"
+                                        : "grid gap-3 sm:grid-cols-3"
+                                    }
+                                  >
+                                    {orgBranches.length > 1 && (
+                                      <StockBranchSelectField
+                                        value={stockBranchId}
+                                        branches={orgBranches}
+                                        onChange={setStockBranchId}
+                                      />
+                                    )}
+                                    <div className="flex flex-col gap-1.5">
+                                      <Label>Opening Qty ({unitShort})</Label>
+                                      <Input
+                                        type="number"
+                                        step={allowDecimalUnit ? "0.001" : "1"}
+                                        min="0"
+                                        placeholder="0"
+                                        value={singleVariant.openingQty}
+                                        onChange={(e) =>
+                                          setSingleVariant((v) => ({
+                                            ...v,
+                                            openingQty: e.target.value,
+                                          }))
+                                        }
+                                      />
+                                    </div>
+                                    <div className="flex flex-col gap-1.5">
+                                      <Label>Low-Stock Alert</Label>
+                                      <Input
+                                        type="number"
+                                        step={allowDecimalUnit ? "0.001" : "1"}
+                                        min="0"
+                                        placeholder="5"
+                                        value={singleVariant.reorderPoint}
+                                        onChange={(e) =>
+                                          setSingleVariant((v) => ({
+                                            ...v,
+                                            reorderPoint: e.target.value,
+                                          }))
+                                        }
+                                      />
+                                    </div>
+                                    <div className="flex flex-col gap-1.5">
+                                      <Label>Bin / Shelf</Label>
+                                      <Input
+                                        placeholder="Optional (e.g. Rack A-2)"
+                                        value={singleVariant.binLocation}
+                                        onChange={(e) =>
+                                          setSingleVariant((v) => ({
+                                            ...v,
+                                            binLocation: e.target.value,
+                                          }))
+                                        }
+                                      />
+                                    </div>
+                                  </div>
+                                )}
+                              </div>
+                            )}
                           </div>
                         )}
                       </div>
@@ -1837,7 +2086,10 @@ export function ProductDrawer({
                       variant="ghost"
                       size="sm"
                       className="-ml-2 h-8 gap-1.5 px-2 text-muted-foreground hover:text-foreground"
-                      onClick={handleBackToDetails}
+                      onClick={() => {
+                        setActiveTab("pricing");
+                        handleBackToDetails();
+                      }}
                     >
                       <ArrowLeft className="size-3.5" />
                       Back to details

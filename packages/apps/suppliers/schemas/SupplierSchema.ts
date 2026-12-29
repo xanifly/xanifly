@@ -1,5 +1,6 @@
 import { Model, XQL } from "xansql";
 import { OrganizationSchema, UserSchema } from "xanos/db";
+import { toPublicUploadUrl } from "xanos/db/utils";
 
 export type SupplierPaymentTerms =
   | "due_on_receipt"
@@ -18,6 +19,11 @@ class SupplierSchema extends Model {
     organization: XQL.one(OrganizationSchema).onDelete("CASCADE").index(),
     code: XQL.string(40).nullable().index(),
     name: XQL.string(180).min(1).index(),
+    logo: XQL.file(2 * 1024 * 1024)
+      .mime(["image/jpeg", "image/png", "image/webp"])
+      .nullable()
+      .transform(toPublicUploadUrl)
+      .comment("Supplier logo image"),
     contactPerson: XQL.string(140).nullable(),
     phone: XQL.string(40).nullable().index(),
     email: XQL.string(180).nullable().index(),

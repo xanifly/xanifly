@@ -16,6 +16,9 @@ import { useSync } from "xansync";
 import { Auth, Drawer } from "xanos";
 import { useUserBranchWorkspace } from "xanos/hooks";
 import {
+  Avatar,
+  AvatarFallback,
+  AvatarImage,
   Badge,
   Button,
   DataTable,
@@ -368,19 +371,40 @@ export default function SuppliersPage() {
         ),
         cell: ({ row }) => {
           const s = row.original;
+          const initials = s.name
+            .trim()
+            .split(/\s+/)
+            .slice(0, 2)
+            .map((p) => p[0] ?? "")
+            .join("")
+            .toUpperCase() || "S";
           return (
-            <div className="flex flex-col">
-              <div className="flex items-center gap-2">
-                <span className="font-medium">{s.name}</span>
-                {s.code && (
-                  <span className="font-mono text-[11px] text-muted-foreground">
-                    {s.code}
-                  </span>
+            <div className="flex items-center gap-2.5">
+              <Avatar className="size-9 shrink-0 border">
+                {s.logo && (
+                  <AvatarImage
+                    src={s.logo}
+                    alt={s.name}
+                    className="object-cover"
+                  />
                 )}
+                <AvatarFallback className="text-xs font-semibold">
+                  {initials}
+                </AvatarFallback>
+              </Avatar>
+              <div className="flex min-w-0 flex-col">
+                <div className="flex items-center gap-2">
+                  <span className="truncate font-medium">{s.name}</span>
+                  {s.code && (
+                    <span className="font-mono text-[11px] text-muted-foreground">
+                      {s.code}
+                    </span>
+                  )}
+                </div>
+                <span className="truncate text-xs text-muted-foreground">
+                  {s.contactPerson || s.city || "Direct Vendor"}
+                </span>
               </div>
-              <span className="text-xs text-muted-foreground">
-                {s.contactPerson || s.city || "Direct Vendor"}
-              </span>
             </div>
           );
         },

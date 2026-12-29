@@ -26,6 +26,8 @@ export type PosCatalogItem = {
   regularPrice: number | null;
   costPrice: number;
   taxRate: number;
+  warrantyDays?: number;
+  warrantyType?: "none" | "brand" | "replacement" | "service";
   availableStock: number;
   reorderPoint: number;
 };

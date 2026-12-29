@@ -64,6 +64,8 @@ export type OrderCatalogItem = {
   sellingPrice: number;
   costPrice: number;
   taxRate: number;
+  warrantyDays?: number;
+  warrantyType?: "none" | "brand" | "replacement" | "service";
   availableStock: number;
 };
 

@@ -1,10 +1,13 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   AlertCircleIcon,
+  Building2,
   ChevronDown,
   ChevronUp,
   Loader2,
   Sparkles,
+  Upload,
+  X,
 } from "lucide-react";
 import {
   Alert,
@@ -54,6 +57,10 @@ export function SupplierDrawer({
   const isEditing = Boolean(supplier);
 
   const [name, setName] = useState("");
+  const [logoFile, setLogoFile] = useState<File | null>(null);
+  const [logoPreview, setLogoPreview] = useState<string | null>(null);
+  const [removeLogo, setRemoveLogo] = useState(false);
+  const logoInputRef = useRef<HTMLInputElement | null>(null);
   const [contactPerson, setContactPerson] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
@@ -79,6 +86,9 @@ export function SupplierDrawer({
     setShowMore(false);
     if (supplier) {
       setName(supplier.name);
+      setLogoFile(null);
+      setLogoPreview(supplier.logo ?? null);
+      setRemoveLogo(false);
       setContactPerson(supplier.contactPerson ?? "");
       setPhone(supplier.phone ?? "");
       setEmail(supplier.email ?? "");
@@ -94,6 +104,9 @@ export function SupplierDrawer({
       setNote(supplier.note ?? "");
     } else {
       setName("");
+      setLogoFile(null);
+      setLogoPreview(null);
+      setRemoveLogo(false);
       setContactPerson("");
       setPhone("");
       setEmail("");
@@ -146,6 +159,7 @@ export function SupplierDrawer({
         bankDetails: bankDetails.trim() || null,
         note: note.trim() || null,
         status,
+        ...(logoFile ? { logo: logoFile } : removeLogo ? { logo: null } : {}),
         ...(!isEditing ? { createdBy: userId || null } : {}),
       };
 
@@ -196,6 +210,71 @@ export function SupplierDrawer({
                   <AlertDescription>{error}</AlertDescription>
                 </Alert>
               )}
+
+              <div className="flex items-center gap-3.5">
+                <div className="relative flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-lg border bg-muted/40">
+                  {logoPreview ? (
+                    <img
+                      src={logoPreview}
+                      alt={name || "Supplier logo"}
+                      className="size-full object-cover"
+                    />
+                  ) : (
+                    <Building2 className="size-5 text-muted-foreground" />
+                  )}
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  <Label className="text-xs font-medium">Supplier Logo</Label>
+                  <div className="flex items-center gap-2">
+                    <input
+                      ref={logoInputRef}
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      className="hidden"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        e.target.value = "";
+                        if (!file) return;
+                        if (file.size > 2 * 1024 * 1024) {
+                          setError("Logo image must be 2MB or smaller.");
+                          return;
+                        }
+                        setLogoFile(file);
+                        setRemoveLogo(false);
+                        setLogoPreview(URL.createObjectURL(file));
+                      }}
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="xs"
+                      onClick={() => logoInputRef.current?.click()}
+                    >
+                      <Upload className="mr-1.5 size-3" />
+                      {logoPreview ? "Change" : "Upload Logo"}
+                    </Button>
+                    {logoPreview && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="xs"
+                        className="text-muted-foreground hover:text-destructive"
+                        onClick={() => {
+                          setLogoFile(null);
+                          setLogoPreview(null);
+                          setRemoveLogo(true);
+                        }}
+                      >
+                        <X className="mr-1 size-3" />
+                        Remove
+                      </Button>
+                    )}
+                  </div>
+                  <span className="text-[11px] text-muted-foreground">
+                    JPG, PNG, or WEBP up to 2MB.
+                  </span>
+                </div>
+              </div>
 
               <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_136px]">
                 <div className="flex flex-col gap-1.5">

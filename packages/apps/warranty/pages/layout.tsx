@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { AlertTriangle, ShieldCheck, Truck } from "lucide-react";
+import { AlertTriangle, LayoutDashboard, ShieldCheck, Truck } from "lucide-react";
 import { orgBranchHref } from "xanos";
 import { useUserBranchWorkspace } from "xanos/hooks";
 import { SectionSidebarLayout, type SectionSidebarGroup } from "xanos/ui";
@@ -14,6 +14,14 @@ export default function WarrantyLayout({ children }: { children: ReactNode }) {
     {
       label: "Warranty",
       items: [
+        {
+          label: "Overview",
+          title: "Warranty Overview",
+          description: "Claims statistics, trends & overdue alerts",
+          href: `${baseHref}/overview`,
+          icon: LayoutDashboard,
+          exact: true,
+        },
         {
           label: "All Claims",
           title: "Warranty Claims",

@@ -22,6 +22,7 @@ export type SupplierRow = {
   id: number;
   code: string | null;
   name: string;
+  logo: string | null;
   contactPerson: string | null;
   phone: string | null;
   email: string | null;
@@ -153,6 +154,7 @@ export function mapSupplierRow(rawInput: any): SupplierRow {
     id: Number(raw.id),
     code: raw.code ? String(raw.code) : null,
     name: String(raw.name ?? ""),
+    logo: typeof raw.logo === "string" && raw.logo ? raw.logo : null,
     contactPerson: raw.contactPerson ? String(raw.contactPerson) : null,
     phone: raw.phone ? String(raw.phone) : null,
     email: raw.email ? String(raw.email) : null,

@@ -2,8 +2,10 @@ import { useMemo, useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
+  ListTodo,
   Pencil,
   Plus,
+  Printer,
   Search,
   ShieldCheck,
   Trash2,
@@ -67,6 +69,7 @@ export function WarrantyListView({
   const workspace = useUserBranchWorkspace();
   const canManage = warrantyPermission.has("manage");
   const canDelete = warrantyPermission.has("delete");
+  const hasTasksApp = Boolean(workspace?.org.installedApps.includes("tasks"));
 
   const [search, setSearch] = useState("");
   const [directionFilter, setDirectionFilter] = useState<
@@ -206,7 +209,7 @@ export function WarrantyListView({
     Drawer.open(
       "warranty:claim",
       {
-        defaultDirection: "supplier_send",
+        defaultDirection: mode === "suppliers" ? "supplier_send" : "customer_claim",
       },
       {
         title: "Add Warranty Claim",
@@ -223,6 +226,71 @@ export function WarrantyListView({
         title: `Edit ${row.claimNo}`,
         onSuccess: reload,
       },
+    );
+  };
+
+  const handlePrintSlip = (row: any) => {
+    const custName =
+      customerMap.get(extractRelationId(row.customer))?.name ?? "—";
+    const suppName =
+      supplierMap.get(extractRelationId(row.supplier))?.name ?? "—";
+    const stLabel =
+      WARRANTY_STATUS_META[row.status as WarrantyStatus]?.label ?? row.status;
+    const win = window.open("", "_blank", "width=420,height=640");
+    if (!win) {
+      toast.add({ title: "Allow pop-ups to print claim slip.", type: "error" });
+      return;
+    }
+    const esc = (s: unknown) =>
+      String(s ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
+    win.document.write(`<!doctype html><html><head><title>${esc(row.claimNo)}</title>
+      <style>
+        body{font-family:system-ui,sans-serif;padding:20px;color:#111;max-width:360px;margin:0 auto;}
+        h1{font-size:18px;margin:0 0 4px;} .sub{font-size:12px;color:#666;margin-bottom:16px;}
+        .box{border:1px solid #ddd;border-radius:8px;padding:12px;font-size:12px;}
+        .row{display:flex;justify-content:space-between;gap:12px;padding:5px 0;border-bottom:1px dashed #eee;}
+        .row:last-child{border-bottom:none;} .lbl{color:#666;} .val{font-weight:600;text-align:right;}
+        .note{margin-top:12px;font-size:12px;padding:10px;background:#f8f8f8;border-radius:6px;}
+        @media print{button{display:none;}}
+      </style></head><body>
+      <h1>${esc(workspace.org.name)}</h1>
+      <div class="sub">${esc(workspace.branch.name)} · Warranty Claim Slip</div>
+      <div class="box">
+        <div class="row"><span class="lbl">Claim No</span><span class="val">${esc(row.claimNo)}</span></div>
+        <div class="row"><span class="lbl">Product</span><span class="val">${esc(row.productName)}</span></div>
+        <div class="row"><span class="lbl">Serial / IMEI</span><span class="val">${esc(row.serialNumber || "—")}</span></div>
+        <div class="row"><span class="lbl">Quantity</span><span class="val">${esc(row.quantity ?? 1)}</span></div>
+        <div class="row"><span class="lbl">Customer</span><span class="val">${esc(custName)}</span></div>
+        <div class="row"><span class="lbl">Supplier</span><span class="val">${esc(suppName)}</span></div>
+        <div class="row"><span class="lbl">Received / Sent</span><span class="val">${esc(formatShortDate(row.givenDate))}</span></div>
+        <div class="row"><span class="lbl">Expected Return</span><span class="val">${esc(formatShortDate(row.expectedReturnDate))}</span></div>
+        <div class="row"><span class="lbl">Status</span><span class="val">${esc(stLabel)}</span></div>
+      </div>
+      ${row.issueNote ? `<div class="note"><strong>Issue:</strong> ${esc(row.issueNote)}</div>` : ""}
+      <button onclick="window.print()" style="margin-top:16px;padding:8px 14px;width:100%;cursor:pointer;">Print Slip</button>
+    </body></html>`);
+    win.document.close();
+  };
+
+  const handleCreateTask = (row: any) => {
+    const suppName =
+      supplierMap.get(extractRelationId(row.supplier))?.name ?? "";
+    Drawer.open(
+      "tasks:task",
+      {
+        sourceApp: "warranty",
+        entityType: "warranty_claim",
+        entityId: Number(row.id),
+        title: `Follow up warranty: ${row.claimNo} (${row.productName})`,
+        description: suppName
+          ? `Supplier: ${suppName}. Expected return: ${formatShortDate(row.expectedReturnDate)}.`
+          : `Expected return: ${formatShortDate(row.expectedReturnDate)}.`,
+        dueDate: String(row.expectedReturnDate ?? "") || undefined,
+      },
+      { title: "Create Follow-up Task" },
     );
   };
 
@@ -555,6 +623,28 @@ export function WarrantyListView({
                             >
                               <CheckCircle2 className="mr-1 size-3.5 text-emerald-600" />
                               Returned
+                            </Button>
+                          )}
+                          <Button
+                            type="button"
+                            size="icon"
+                            variant="ghost"
+                            className="size-7"
+                            onClick={() => handlePrintSlip(row)}
+                            title="Print Claim Slip"
+                          >
+                            <Printer className="size-3.5" />
+                          </Button>
+                          {hasTasksApp && !closed && (
+                            <Button
+                              type="button"
+                              size="icon"
+                              variant="ghost"
+                              className="size-7"
+                              onClick={() => handleCreateTask(row)}
+                              title="Create Follow-up Task"
+                            >
+                              <ListTodo className="size-3.5" />
                             </Button>
                           )}
                           {canManage && (

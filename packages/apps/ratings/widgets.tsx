@@ -20,20 +20,21 @@ function RatingsSummaryWidget({ context }: { context: AppWidgetContext }) {
   const average = computeAverageRating(rows);
 
   return (
-    <div className="flex flex-col gap-3">
-      <div className="flex items-center justify-between">
-        <div>
-          <div className="text-xl font-bold">
-            {average.toFixed(1)}
-            <span className="ml-1 text-xs font-normal text-muted-foreground">
-              / 5.0
-            </span>
-          </div>
-          <div className="text-[11px] text-muted-foreground">
-            {rows.length} recent rating{rows.length === 1 ? "" : "s"}
-          </div>
+    <div className="flex h-full min-h-0 flex-col gap-3 overflow-hidden rounded-xl border bg-card p-4">
+      <div className="flex shrink-0 items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <Star className="size-4 fill-amber-400 text-amber-400" />
+          <span className="text-sm font-semibold">Ratings Summary</span>
         </div>
-        <Star className="size-5 fill-amber-400 text-amber-400" />
+        <span className="font-mono text-xs font-semibold">
+          {average.toFixed(1)}
+          <span className="ml-0.5 text-[10px] font-normal text-muted-foreground">
+            /5
+          </span>
+        </span>
+      </div>
+      <div className="text-[11px] text-muted-foreground">
+        {rows.length} recent rating{rows.length === 1 ? "" : "s"}
       </div>
 
       {isLoading ? (
@@ -46,8 +47,8 @@ function RatingsSummaryWidget({ context }: { context: AppWidgetContext }) {
           No ratings yet
         </div>
       ) : (
-        <div className="flex flex-col gap-1.5">
-          {rows.slice(0, 4).map((r) => (
+        <div className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto pr-1">
+          {rows.slice(0, 8).map((r) => (
             <div
               key={r.id}
               className="flex items-center justify-between gap-2 rounded-md border px-2.5 py-1.5 text-xs"

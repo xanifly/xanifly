@@ -87,13 +87,15 @@ export async function loadOrgStaff(
   const list: StaffMember[] = [];
   for (const t of (teams ?? []) as any[]) {
     const teamId = Number(t.id);
-    const branchId = extractRelationId(t.branch);
+    const memberId = extractRelationId(t.member);
+    const member = memberId > 0 ? memberMap.get(memberId) : null;
+    const rawBranchId = extractRelationId(t.branch);
+    const branchId =
+      rawBranchId > 0 ? rawBranchId : Number(member?.branch?.id ?? 0);
     if (options?.branchId && branchId > 0 && branchId !== options.branchId) {
       continue;
     }
 
-    const memberId = extractRelationId(t.member);
-    const member = memberId > 0 ? memberMap.get(memberId) : null;
     const u = member?.user;
     const userId = u ? Number(u.id ?? 0) : 0;
     const deptId = extractRelationId(t.department);

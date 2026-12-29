@@ -56,8 +56,8 @@ function MyTasksWidget({ context }: { context: AppWidgetContext }) {
   };
 
   return (
-    <div className="flex h-full flex-col gap-3 rounded-xl border bg-card p-4">
-      <div className="flex items-center justify-between gap-2">
+    <div className="flex h-full min-h-0 flex-col gap-3 overflow-hidden rounded-xl border bg-card p-4">
+      <div className="flex shrink-0 items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <ListTodo className="size-4 text-sky-500" />
           <span className="text-sm font-semibold">My Tasks</span>
@@ -85,8 +85,8 @@ function MyTasksWidget({ context }: { context: AppWidgetContext }) {
           All caught up! No open tasks assigned to you.
         </div>
       ) : (
-        <div className="divide-y">
-          {tasks.slice(0, 5).map((t) => {
+        <div className="min-h-0 flex-1 divide-y overflow-y-auto pr-1">
+          {tasks.slice(0, 8).map((t) => {
             const overdue = isTaskOverdue(t.dueDate, t.status as TaskStatus);
             const prio = TASK_PRIORITY_META[t.priority as TaskPriority];
             return (

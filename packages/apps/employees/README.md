@@ -46,3 +46,7 @@ Organization-wide HR suite built on top of core `organization_teams` (`Organizat
 - `/:org/:branch/employees/performance` — KPI ratings & reviews (`employees:reviews`)
 - `/:org/:branch/employees/training` — Staff training programs (`employees:training`)
 - `/:org/:branch/employees/hiring` — Job openings & applicants (`employees:hiring`)
+
+## Widgets
+- `employees:headcount` — Active staff headcount and on-leave summary (`employees:view`)
+- `employees:pending_leaves` — Recent pending leave requests awaiting approval (`employees:leaves`)

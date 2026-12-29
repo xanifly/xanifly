@@ -10,6 +10,7 @@ import OrganizationAppSchema from "./schemas/organization/OrganizationAppSchema"
 import OrganizationSolutionSchema from "./schemas/organization/OrganizationSolutionSchema";
 import BranchSchema from "./schemas/organization/BranchSchema";
 import OrganizationIntegrationSchema from "./schemas/organization/OrganizationIntegrationSchema";
+import OrganizationOfficeHourSchema from "./schemas/organization/OrganizationOfficeHourSchema";
 import OrganizationTeamDepartmentSchema from "./schemas/organization/OrganizationTeamDepartmentSchema";
 import OrganizationTeamDesignationSchema from "./schemas/organization/OrganizationTeamDesignationSchema";
 import OrganizationTeamSchema from "./schemas/organization/OrganizationTeamSchema";
@@ -41,6 +42,7 @@ export {
   OrganizationTeamSchema,
   OrganizationTeamDepartmentSchema,
   OrganizationTeamDesignationSchema,
+  OrganizationOfficeHourSchema,
 };
 export type {
   OrganizationTeamBloodGroup,
@@ -61,6 +63,9 @@ export const OrganizationSolutionModel = db.model(OrganizationSolutionSchema);
 export const BranchModel = db.model(BranchSchema);
 export const OrganizationIntegrationModel = db.model(
   OrganizationIntegrationSchema,
+);
+export const OrganizationOfficeHourModel = db.model(
+  OrganizationOfficeHourSchema,
 );
 export const UserOrganizationModel = db.model(UserOrganizationSchema);
 export const OrganizationTeamModel = db.model(OrganizationTeamSchema);

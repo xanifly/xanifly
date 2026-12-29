@@ -12,6 +12,7 @@
     "./lib": "./lib/staffLoader.ts"
   },
   "dependencies": {
+    "@xanos/attendance": "*",
     "@xanos/finance": "*",
     "@xanos/ratings": "*",
     "@xanos/tasks": "*"

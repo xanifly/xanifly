@@ -3,6 +3,7 @@ import type { AppConfig } from "xanos";
 import { OrganizationTeamModel } from "xanos/db";
 import { employeesDrawers } from "./drawers";
 import { employeesPermission } from "./permission";
+import { employeesWidgets } from "./widgets";
 import {
   EmployeeApplicantModel,
   EmployeeDocumentModel,
@@ -76,6 +77,7 @@ const config: AppConfig = {
   },
   permissions: employeesPermission,
   drawers: employeesDrawers,
+  widgets: employeesWidgets,
   contextMenu: [{ label: "Employees", icon: Users, href: "/", permission: "view" }],
   apps: {
     ratings: {

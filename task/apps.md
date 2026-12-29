@@ -9,20 +9,21 @@
 - [x] `purchases`
 - [x] `suppliers`
 - [x] `finance`
-- [ ] `employees` *(directory, departments, designations, org chart, documents, onboarding, **leaves, payroll, salary structures, expenses, performance, training & hiring** — all controlled via granular `employees:*` permissions)*
-- [ ] `attendance` *(standalone daily log & work shifts)*
+- [x] `employees` *(directory, departments, designations, org chart, documents, onboarding/offboarding via `@xanos/tasks`, **leaves, payroll, salary structures, expenses via `@xanos/finance`, performance via `@xanos/ratings`, training & hiring**, widgets — all controlled via granular `employees:*` permissions)*
+- [x] `attendance` *(overview with filters & sparkline KPIs, daily check-in/out & staff self-service, confirmation dialogs, shifts, auto late/absent/checkout, conditional leaves fallback, monthly CSV reports, dashboard widgets, payroll & employee drawer integration)*
 - [x] `promotions` *(2 pages, 1 schema)*
 - [ ] `orders` *(core done — courier booking + payment webhook বাকি)*
 - [ ] `shipments` *(core done — courier webhook sync বাকি)*
 - [ ] `invoices` *(core done — payment link + resend email বাকি)*
 - [ ] `warranty` *(customer claims & supplier warranty returns, 10/15/30d return dates & overdue alerts)*
-- [ ] `tasks` *(universal task engine: general, follow-ups, inquiries, checklists, today, kanban board & overdue — reusable across all apps)*
+- [x] `tasks` *(universal task engine: general, follow-ups, inquiries, checklists, today, kanban board & overdue — reusable across all apps)*
 - [x] `ratings` *(universal ratings & feedback engine with declarative `AppConfig.apps.ratings` integration)*
 
 ## Next Apps
 - [ ] `storefront` (online shop / landing page builder)
 - [ ] `lms` *(courses, curriculum/modules & lessons, batches, enrollments & progress — reuses `@xanos/products` with `productType: "course"` & `apps.products` config, `@xanos/customers`, `@xanos/orders`, `@xanos/ratings` & `@xanos/tasks`)*
 - [ ] `campaigns` (SMS / email / WhatsApp broadcast)
+- [ ] `call` *(call logs, dialer, call outcomes/notes, follow-ups via `@xanos/tasks`, linked to `@xanos/customers` & team members — reusable via `AppConfig.apps.call`)*
 - [ ] `members` *(members & students management — reuses `@xanos/customers` with `customerType: member | student`, plus `attendance` & `finance`)*
 
 ## Architecture Conventions

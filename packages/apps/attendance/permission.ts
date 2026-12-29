@@ -7,12 +7,18 @@ export const attendancePermission = new Permission({
     {
       key: "view",
       label: "View Attendance",
-      description: "View daily staff attendance logs and shifts.",
+      description: "View daily staff attendance logs and work shifts.",
     },
     {
       key: "manage",
       label: "Manage Attendance",
-      description: "Mark attendance and configure work shifts.",
+      description:
+        "Mark attendance, record check-in/out times, and configure work shifts.",
+    },
+    {
+      key: "reports",
+      label: "Attendance Reports",
+      description: "View and export monthly staff attendance summaries.",
     },
     {
       key: "delete",

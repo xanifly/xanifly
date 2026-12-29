@@ -19,10 +19,46 @@ const SIDEBAR_GROUPS = [
   { labelWidth: "w-24", itemCount: 1 },
 ];
 
+function OfficeHoursSettingsSkeleton() {
+  return (
+    <div className="flex flex-col gap-5">
+      <div className="space-y-2">
+        <Skeleton className="h-7 w-36" />
+        <Skeleton className="h-4 w-80 max-w-full" />
+      </div>
+      <div className="divide-y rounded-xl border bg-card">
+        <div className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="space-y-1.5">
+            <Skeleton className="h-4 w-40" />
+            <Skeleton className="h-3 w-56" />
+          </div>
+          <Skeleton className="h-8 w-36 shrink-0 rounded-md" />
+        </div>
+        <div className="flex items-center justify-between gap-4 px-5 py-4">
+          <div className="space-y-1.5">
+            <Skeleton className="h-4 w-28" />
+            <Skeleton className="h-3 w-72 max-w-[60vw]" />
+          </div>
+          <Skeleton className="h-5 w-9 shrink-0 rounded-full" />
+        </div>
+        <div className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="space-y-1.5">
+            <Skeleton className="h-4 w-32" />
+            <Skeleton className="h-3 w-64 max-w-[60vw]" />
+          </div>
+          <Skeleton className="h-8 w-28 shrink-0 rounded-md" />
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function renderSettingsPageSkeleton(section: string, hasSubRoute: boolean) {
   switch (section) {
     case "branches":
       return <BranchesSettingsSkeleton />;
+    case "office-hours":
+      return <OfficeHoursSettingsSkeleton />;
     case "team":
       return <TeamSettingsSkeleton />;
     case "apps":

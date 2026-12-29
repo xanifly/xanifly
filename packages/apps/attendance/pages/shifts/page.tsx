@@ -13,12 +13,14 @@ import {
   EmptyMedia,
   EmptyTitle,
   SectionPageHeader,
+  Skeleton,
   toast,
 } from "xanos/ui";
-import { HrmShiftModel } from "../../db";
+import { AttendanceShiftModel } from "../../db";
+import { formatTime12h } from "../../lib/attendanceUtils";
 import { attendancePermission } from "../../permission";
 
-export default function HrmShiftsPage() {
+export default function AttendanceShiftsPage() {
   const workspace = useUserBranchWorkspace();
   const orgId = workspace?.org.id ?? 0;
   const canManage = attendancePermission.has("manage");
@@ -27,11 +29,15 @@ export default function HrmShiftsPage() {
   const state = useSync(
     () =>
       orgId
-        ? HrmShiftModel.find({ where: { organization: orgId }, order: { id: "asc" } })
+        ? AttendanceShiftModel.find({
+            where: { organization: orgId },
+            order: { id: "asc" },
+          })
         : Promise.resolve([]),
     [orgId],
   );
   const shifts = state.data ?? [];
+  const isLoading = state.isLoading && !state.data;
 
   if (!workspace) return null;
 
@@ -39,16 +45,20 @@ export default function HrmShiftsPage() {
     <div className="flex flex-col gap-5">
       <SectionPageHeader
         title="Shifts"
-        description="Configure work schedules, timings, and late grace periods"
+        description="Configure work schedules, timings, late grace periods, and working days."
         actions={
           canManage && (
             <Button
               size="sm"
               onClick={() =>
-                Drawer.open("attendance:shift", { item: null }, {
-                  title: "New Shift",
-                  onSuccess: () => void state.reload(),
-                })
+                Drawer.open(
+                  "attendance:shift",
+                  { item: null },
+                  {
+                    title: "New Shift",
+                    onSuccess: () => void state.reload(),
+                  },
+                )
               }
             >
               <Plus className="mr-1.5 size-4" />
@@ -58,12 +68,32 @@ export default function HrmShiftsPage() {
         }
       />
 
-      {shifts.length === 0 ? (
+      {isLoading ? (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {[0, 1, 2].map((i) => (
+            <Card key={i} className="py-0">
+              <CardContent className="flex flex-col gap-3 p-5">
+                <Skeleton className="h-4 w-32" />
+                <Skeleton className="h-3.5 w-24" />
+                <div className="flex gap-2">
+                  <Skeleton className="h-5 w-16 rounded-full" />
+                  <Skeleton className="h-5 w-28 rounded-full" />
+                </div>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      ) : shifts.length === 0 ? (
         <Empty className="border bg-card py-14">
           <EmptyHeader>
-            <EmptyMedia variant="icon"><Clock /></EmptyMedia>
+            <EmptyMedia variant="icon">
+              <Clock />
+            </EmptyMedia>
             <EmptyTitle>No shifts configured</EmptyTitle>
-            <EmptyDescription>Create morning, evening, or full-day shifts for your staff.</EmptyDescription>
+            <EmptyDescription>
+              Create morning, evening, or full-day shifts for automatic late
+              tracking.
+            </EmptyDescription>
           </EmptyHeader>
         </Empty>
       ) : (
@@ -75,7 +105,7 @@ export default function HrmShiftsPage() {
                   <div>
                     <h3 className="text-sm font-semibold">{s.name}</h3>
                     <p className="mt-1 font-mono text-xs text-muted-foreground">
-                      {s.startTime} – {s.endTime}
+                      {formatTime12h(s.startTime)} – {formatTime12h(s.endTime)}
                     </p>
                   </div>
                   <div className="flex gap-1">
@@ -84,10 +114,14 @@ export default function HrmShiftsPage() {
                         size="icon-xs"
                         variant="ghost"
                         onClick={() =>
-                          Drawer.open("attendance:shift", { item: s }, {
-                            title: `Edit ${s.name}`,
-                            onSuccess: () => void state.reload(),
-                          })
+                          Drawer.open(
+                            "attendance:shift",
+                            { item: s },
+                            {
+                              title: `Edit ${s.name}`,
+                              onSuccess: () => void state.reload(),
+                            },
+                          )
                         }
                       >
                         <Pencil className="size-3.5" />
@@ -102,8 +136,13 @@ export default function HrmShiftsPage() {
                           void Confirm.danger({
                             title: `Delete ${s.name}?`,
                             onConfirm: async () => {
-                              await HrmShiftModel.delete({ where: { id: Number(s.id) } });
-                              toast.add({ title: `${s.name} deleted.`, type: "success" });
+                              await AttendanceShiftModel.delete({
+                                where: { id: Number(s.id) },
+                              });
+                              toast.add({
+                                title: `${s.name} deleted.`,
+                                type: "success",
+                              });
                               await state.reload();
                             },
                           })
@@ -114,11 +153,13 @@ export default function HrmShiftsPage() {
                     )}
                   </div>
                 </div>
-                <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
+                <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
                   <Badge variant="secondary" className="text-[10px]">
                     Grace: {s.graceMinutes}m
                   </Badge>
-                  <span>{s.workDays}</span>
+                </div>
+                <div className="text-[11px] text-muted-foreground">
+                  {String(s.workDays ?? "").split(",").filter(Boolean).join(" · ")}
                 </div>
               </CardContent>
             </Card>

@@ -43,6 +43,11 @@ import {
   toast,
 } from "xanos/ui";
 import { Finance } from "@xanos/finance/ledger";
+import { AttendanceModel } from "@xanos/attendance/db";
+import {
+  formatMinutesToHours,
+  getCurrentYm,
+} from "@xanos/attendance/utils";
 import {
   EmployeeApplicantModel,
   EmployeeDocumentModel,
@@ -322,7 +327,36 @@ function EmployeeDrawerContent({
   const staffMember = props?.staff ?? null;
   const row = staffMember?.team ?? props?.team ?? props?.item ?? null;
   const teamId = staffMember?.teamId ?? Number(row?.id ?? 0);
+  const hasAttendanceApp = Boolean(
+    workspace?.org.installedApps.includes("attendance"),
+  );
   const canPayroll = employeesPermission.has("payroll");
+
+  const currentYm = getCurrentYm();
+  const attendanceSummary = useSync(async () => {
+    if (!hasAttendanceApp || !orgId || !teamId) return null;
+    const rows = (await AttendanceModel.find({
+      where: {
+        organization: orgId,
+        employee: teamId,
+        date: { contains: `${currentYm}-` },
+      },
+      limit: { take: 62 },
+    }).catch(() => [])) as any[];
+    let present = 0;
+    let late = 0;
+    let absent = 0;
+    let leave = 0;
+    let workMinutes = 0;
+    for (const r of rows ?? []) {
+      if (r.status === "present") present += 1;
+      else if (r.status === "late") late += 1;
+      else if (r.status === "absent") absent += 1;
+      else if (r.status === "leave") leave += 1;
+      workMinutes += Number(r.workMinutes ?? 0);
+    }
+    return { present, late, absent, leave, workMinutes };
+  }, [hasAttendanceApp, orgId, teamId, currentYm]);
 
   const [tab, setTab] = useState<
     "personal" | "job" | "salary" | "emergency" | "ratings"
@@ -498,6 +532,31 @@ function EmployeeDrawerContent({
           </div>
         </div>
       </div>
+
+      {hasAttendanceApp && teamId > 0 && attendanceSummary.data && (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b bg-card px-5 py-2 text-[11px]">
+          <span className="font-medium text-muted-foreground">
+            Attendance ({currentYm})
+          </span>
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
+            <span className="text-emerald-600 dark:text-emerald-400">
+              Present: <span className="font-mono font-medium">{attendanceSummary.data.present}</span>
+            </span>
+            <span className="text-amber-600 dark:text-amber-400">
+              Late: <span className="font-mono font-medium">{attendanceSummary.data.late}</span>
+            </span>
+            <span className="text-rose-600 dark:text-rose-400">
+              Absent: <span className="font-mono font-medium">{attendanceSummary.data.absent}</span>
+            </span>
+            <span className="text-sky-600 dark:text-sky-400">
+              Leave: <span className="font-mono font-medium">{attendanceSummary.data.leave}</span>
+            </span>
+            <span className="font-mono font-medium text-foreground">
+              {formatMinutesToHours(attendanceSummary.data.workMinutes)}
+            </span>
+          </div>
+        </div>
+      )}
 
       <div className="border-b px-5 pt-2.5">
         <Tabs value={tab} onValueChange={(v) => setTab(v as typeof tab)}>

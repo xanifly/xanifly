@@ -8,10 +8,12 @@
     "./config": "./config.ts",
     "./db": "./db.ts",
     "./permission": "./permission.ts",
-    "./drawers": "./drawers.tsx"
+    "./drawers": "./drawers.tsx",
+    "./utils": "./lib/attendanceUtils.ts"
   },
   "dependencies": {
-    "@xanos/employees": "*"
+    "@xanos/employees": "*",
+    "@xanos/inventory": "*"
   },
   "peerDependencies": {
     "xanos": "*"

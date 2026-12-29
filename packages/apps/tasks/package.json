@@ -10,6 +10,7 @@
     "./permission": "./permission.ts",
     "./drawers": "./drawers.tsx",
     "./lib": "./lib/tasks.ts",
+    "./utils": "./lib/tasksUtils.ts",
     "./ui": "./partials/EntityTasksPanel.tsx"
   },
   "dependencies": {},

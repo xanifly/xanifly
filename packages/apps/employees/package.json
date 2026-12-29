@@ -12,7 +12,8 @@
     "./lib": "./lib/staffLoader.ts"
   },
   "dependencies": {
-    "@xanos/finance": "*"
+    "@xanos/finance": "*",
+    "@xanos/tasks": "*"
   },
   "peerDependencies": {
     "xanos": "*"

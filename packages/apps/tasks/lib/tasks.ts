@@ -1,5 +1,6 @@
 import { Notification, extractRelationId, orgBranchHref } from "xanos";
 import {
+  TaskAssigneeModel,
   TaskCommentModel,
   TaskModel,
   TaskSubtaskModel,
@@ -8,7 +9,13 @@ import {
   type TaskStatus,
   type TaskType,
 } from "../db";
-import { getNextRecurringDate } from "./tasksUtils";
+import {
+  getNextRecurringDate,
+  mergeTaskAppLabel,
+  normalizeAssigneeIds,
+  parseTaskLabels,
+  type TaskLabelItem,
+} from "./tasksUtils";
 
 export interface CreateTaskInput {
   organization: number;
@@ -19,9 +26,12 @@ export interface CreateTaskInput {
   status?: TaskStatus;
   priority?: TaskPriority;
   recurrence?: TaskRecurrence;
+  labels?: TaskLabelItem[] | null;
+  coverColor?: string | null;
   dueDate?: string | null;
   dueTime?: string | null;
-  assignee?: number | null;
+  assignees?: number[] | null;
+  assignBy?: number | null;
   createdBy?: number | null;
   sourceApp?: string;
   entityType?: string | null;
@@ -52,7 +62,12 @@ export interface TaskNotificationContext {
  */
 export const Tasks = {
   async create(input: CreateTaskInput) {
-    return TaskModel.create({
+    const mergedLabels = mergeTaskAppLabel(
+      input.labels ?? [],
+      input.sourceApp,
+    );
+    const assigneeList = normalizeAssigneeIds(input.assignees);
+    const created = await TaskModel.create({
       data: {
         organization: input.organization,
         branch: input.branch,
@@ -62,9 +77,10 @@ export const Tasks = {
         status: input.status ?? "todo",
         priority: input.priority ?? "medium",
         recurrence: input.recurrence ?? "none",
+        labels: (mergedLabels.length > 0 ? mergedLabels : null) as any,
+        coverColor: input.coverColor ?? null,
         dueDate: input.dueDate || null,
         dueTime: input.dueTime || null,
-        assignee: input.assignee ?? null,
         createdBy: input.createdBy ?? null,
         sourceApp: input.sourceApp ?? "tasks",
         entityType: input.entityType ?? null,
@@ -73,6 +89,16 @@ export const Tasks = {
         sortOrder: input.sortOrder ?? 0,
       },
     });
+    const newTaskId = Number((created as any)?.id ?? 0);
+    if (newTaskId > 0 && assigneeList.length > 0) {
+      await Tasks.setAssignees(
+        input.organization,
+        newTaskId,
+        assigneeList,
+        input.assignBy ?? input.createdBy ?? null,
+      );
+    }
+    return created;
   },
 
   async listForEntity(query: EntityTaskQuery) {
@@ -104,7 +130,11 @@ export const Tasks = {
     const branchId = extractRelationId(task.branch);
     if (!orgId || !branchId) return false;
 
-    const assigneeId = extractRelationId(task.assignee);
+    const taskId = Number(task?.id ?? 0);
+    const relIds = taskId > 0 ? await Tasks.listTaskAssignees(taskId) : [];
+    const assigneeList = normalizeAssigneeIds(
+      Array.isArray(task?.assignees) ? task.assignees : relIds,
+    );
     const createdById = extractRelationId(task.createdBy);
 
     await Tasks.create({
@@ -116,9 +146,11 @@ export const Tasks = {
       status: "todo",
       priority: (task.priority as TaskPriority) || "medium",
       recurrence,
+      labels: parseTaskLabels(task.labels),
+      coverColor: task.coverColor ?? null,
       dueDate: nextDue,
       dueTime: task.dueTime ?? null,
-      assignee: assigneeId > 0 ? assigneeId : null,
+      assignees: assigneeList,
       createdBy: createdById > 0 ? createdById : null,
       sourceApp: String(task.sourceApp ?? "tasks"),
       entityType: task.entityType ?? null,
@@ -220,11 +252,17 @@ export const Tasks = {
     });
   },
 
-  async listSubtaskCounts(orgId: number): Promise<Map<number, { done: number; total: number }>> {
+  async listSubtaskCounts(
+    orgId: number,
+    taskIds?: readonly number[],
+  ): Promise<Map<number, { done: number; total: number }>> {
     const map = new Map<number, { done: number; total: number }>();
-    if (!orgId) return map;
+    if (!orgId || (taskIds && taskIds.length === 0)) return map;
     const rows = (await TaskSubtaskModel.find({
-      where: { organization: orgId },
+      where: {
+        organization: orgId,
+        ...(taskIds ? { task: { in: [...taskIds] } } : {}),
+      },
       select: { task: true, isDone: true },
       limit: { take: 2000 },
     }).catch(() => [])) as any[];
@@ -278,11 +316,17 @@ export const Tasks = {
     });
   },
 
-  async listCommentCounts(orgId: number): Promise<Map<number, number>> {
+  async listCommentCounts(
+    orgId: number,
+    taskIds?: readonly number[],
+  ): Promise<Map<number, number>> {
     const map = new Map<number, number>();
-    if (!orgId) return map;
+    if (!orgId || (taskIds && taskIds.length === 0)) return map;
     const rows = (await TaskCommentModel.find({
-      where: { organization: orgId },
+      where: {
+        organization: orgId,
+        ...(taskIds ? { task: { in: [...taskIds] } } : {}),
+      },
       select: { task: true },
       limit: { take: 2000 },
     }).catch(() => [])) as any[];
@@ -312,6 +356,106 @@ export const Tasks = {
 
   async deleteComment(commentId: number) {
     return TaskCommentModel.delete({ where: { id: commentId } });
+  },
+
+  // --- Assignees (relational `task_assignees`) ---
+  async listTaskAssigneeDetails(
+    taskId: number,
+  ): Promise<Array<{ teamMemberId: number; assignById: number | null }>> {
+    if (!taskId) return [];
+    const rows = (await TaskAssigneeModel.find({
+      where: { task: taskId },
+      select: { teamMember: true, assignBy: true },
+      order: { id: "asc" },
+      limit: { take: 100 },
+    }).catch(() => [])) as any[];
+    const seen = new Set<number>();
+    const out: Array<{ teamMemberId: number; assignById: number | null }> = [];
+    for (const r of rows ?? []) {
+      const teamMemberId = extractRelationId(r.teamMember);
+      if (teamMemberId <= 0 || seen.has(teamMemberId)) continue;
+      seen.add(teamMemberId);
+      const ab = extractRelationId(r.assignBy);
+      out.push({ teamMemberId, assignById: ab > 0 ? ab : null });
+    }
+    return out;
+  },
+
+  async listTaskAssignees(taskId: number): Promise<number[]> {
+    const details = await Tasks.listTaskAssigneeDetails(taskId);
+    return details.map((d) => d.teamMemberId);
+  },
+
+  async listAssigneeMap(
+    orgId: number,
+    taskIds?: readonly number[],
+  ): Promise<Map<number, number[]>> {
+    const map = new Map<number, number[]>();
+    if (!orgId || (taskIds && taskIds.length === 0)) return map;
+    const rows = (await TaskAssigneeModel.find({
+      where: {
+        organization: orgId,
+        ...(taskIds ? { task: { in: [...taskIds] } } : {}),
+      },
+      select: { task: true, teamMember: true },
+      order: { id: "asc" },
+      limit: { take: 5000 },
+    }).catch(() => [])) as any[];
+    for (const r of rows ?? []) {
+      const tid = extractRelationId(r.task);
+      const mid = extractRelationId(r.teamMember);
+      if (!tid || !mid) continue;
+      const list = map.get(tid) ?? [];
+      if (!list.includes(mid)) {
+        list.push(mid);
+        map.set(tid, list);
+      }
+    }
+    return map;
+  },
+
+  async setAssignees(
+    organization: number,
+    taskId: number,
+    teamMemberIds: readonly number[],
+    assignBy?: number | null,
+  ): Promise<number[]> {
+    const desired = normalizeAssigneeIds(teamMemberIds);
+    if (!organization || !taskId) return desired;
+
+    const existingRows = (await TaskAssigneeModel.find({
+      where: { task: taskId },
+      select: { id: true, teamMember: true },
+      limit: { take: 200 },
+    }).catch(() => [])) as any[];
+
+    const desiredSet = new Set(desired);
+    const existingMemberSet = new Set<number>();
+
+    for (const row of existingRows ?? []) {
+      const mid = extractRelationId(row.teamMember);
+      if (!mid || !desiredSet.has(mid) || existingMemberSet.has(mid)) {
+        await TaskAssigneeModel.delete({ where: { id: Number(row.id) } });
+      } else {
+        existingMemberSet.add(mid);
+      }
+    }
+
+    const assignById = assignBy && assignBy > 0 ? assignBy : null;
+    for (const mid of desired) {
+      if (!existingMemberSet.has(mid)) {
+        await TaskAssigneeModel.create({
+          data: {
+            organization,
+            task: taskId,
+            teamMember: mid,
+            assignBy: assignById,
+          },
+        });
+      }
+    }
+
+    return desired;
   },
 
   // --- Notifications (reusing core `Notification`) ---

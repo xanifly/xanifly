@@ -25,21 +25,13 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Auth, type AuthUser } from "@/auth/session";
-
-type ThemeMode = "light" | "dark" | "system";
-const THEME_STORAGE_KEY = "xanifly-theme";
-
-function applyThemeMode(mode: ThemeMode) {
-  if (typeof window === "undefined") return;
-  if (mode === "system") {
-    window.localStorage.removeItem(THEME_STORAGE_KEY);
-    const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
-    document.documentElement.classList.toggle("dark", prefersDark);
-  } else {
-    window.localStorage.setItem(THEME_STORAGE_KEY, mode);
-    document.documentElement.classList.toggle("dark", mode === "dark");
-  }
-}
+import {
+  THEME_STORAGE_KEY,
+  applyThemeMode,
+  getSavedThemeMode,
+  setDarkClassInstant,
+  type ThemeMode,
+} from "@/lib/theme";
 
 type UserMenuProps = {
   user: AuthUser;
@@ -58,13 +50,12 @@ export function UserMenu({ user, settingsHref, onCreateOrg }: UserMenuProps) {
   const [theme, setTheme] = useState<ThemeMode>("system");
 
   useEffect(() => {
-    const saved = window.localStorage.getItem(THEME_STORAGE_KEY);
-    setTheme(saved === "light" || saved === "dark" ? saved : "system");
+    setTheme(getSavedThemeMode());
 
     const media = window.matchMedia("(prefers-color-scheme: dark)");
     const handleSystemChange = (event: MediaQueryListEvent) => {
       if (!window.localStorage.getItem(THEME_STORAGE_KEY)) {
-        document.documentElement.classList.toggle("dark", event.matches);
+        setDarkClassInstant(event.matches);
       }
     };
 

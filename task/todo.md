@@ -1,7 +1,7 @@
 # Todo
 
 ## Core & Next
-- [ ] Reuse `tasks` in `employees` onboarding/offboarding
+- [x] Reuse `tasks` in `employees` onboarding/offboarding
 - [ ] Rebuild dashboard widgets from all apps
 - [ ] Make context menu customizable
 - [ ] Audit permissions across all apps
@@ -21,6 +21,7 @@
 ## Features & Apps
 - [ ] Offer app
 - [ ] Push notifications
+- [ ] Convert notification polling (`NotificationMenu` 10s `xansql/rpc` check) to realtime
 - [ ] Scheduled chat messages with automatic notifications
 - [ ] Mark shipping paid/unpaid via courier invoice
 - [ ] Sync 6–12 months of Facebook messages & customers on connect

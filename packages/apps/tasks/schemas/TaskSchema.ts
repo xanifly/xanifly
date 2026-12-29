@@ -40,10 +40,11 @@ class TaskSchema extends Model {
     status: XQL.enum(TASK_STATUSES).default("todo").index(),
     priority: XQL.enum(TASK_PRIORITIES).default("medium").index(),
     recurrence: XQL.enum(TASK_RECURRENCES).default("none").index(),
+    labels: XQL.json().nullable(),
+    coverColor: XQL.string(30).nullable(),
     dueDate: XQL.string(10).nullable().index(), // YYYY-MM-DD
     dueTime: XQL.string(5).nullable(), // HH:mm
     completedAt: XQL.date().nullable(),
-    assignee: XQL.one(UserSchema).nullable().onDelete("SET NULL").index(),
     createdBy: XQL.one(UserSchema).nullable().onDelete("SET NULL").index(),
     // Universal entity link so every app can reuse this single tasks table
     sourceApp: XQL.string(40).default("tasks").index(),

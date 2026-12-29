@@ -147,8 +147,8 @@ export default function EmployeesLayout({ children }: { children: ReactNode }) {
           exact: true,
         },
         {
-          label: "Onboarding",
-          title: "Onboarding & Lifecycle",
+          label: "Onboarding & Exit",
+          title: "Onboarding & Offboarding",
           description: "Checklists for joining & exit",
           href: `${baseHref}/lifecycle`,
           icon: ClipboardCheck,

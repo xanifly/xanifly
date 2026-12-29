@@ -2,6 +2,11 @@ import { useEffect, useState } from "react";
 import { Check, Monitor, Moon, Palette, Sun } from "lucide-react";
 import { cn } from "cn";
 import { ACTIVE_CARD_RING_CLASS } from "@/lib/utils";
+import {
+  applyThemeMode,
+  getSavedThemeMode,
+  type ThemeMode,
+} from "@/lib/theme";
 import { SectionPageHeader } from "@/components/layout/SectionSidebarLayout";
 import { Button } from "@/components/ui/button";
 import {
@@ -12,23 +17,6 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 
-type ThemeMode = "light" | "dark" | "system";
-const THEME_STORAGE_KEY = "xanifly-theme";
-
-function applyThemeMode(mode: ThemeMode) {
-  if (typeof window === "undefined") return;
-  if (mode === "system") {
-    window.localStorage.removeItem(THEME_STORAGE_KEY);
-    const prefersDark = window.matchMedia(
-      "(prefers-color-scheme: dark)",
-    ).matches;
-    document.documentElement.classList.toggle("dark", prefersDark);
-  } else {
-    window.localStorage.setItem(THEME_STORAGE_KEY, mode);
-    document.documentElement.classList.toggle("dark", mode === "dark");
-  }
-}
-
 export default function AccountAppearancePage() {
   const [theme, setTheme] = useState<ThemeMode>("system");
   const [density, setDensity] = useState<"comfortable" | "compact">(
@@ -36,8 +24,7 @@ export default function AccountAppearancePage() {
   );
 
   useEffect(() => {
-    const saved = window.localStorage.getItem(THEME_STORAGE_KEY);
-    setTheme(saved === "light" || saved === "dark" ? saved : "system");
+    setTheme(getSavedThemeMode());
   }, []);
 
   const handleSelectTheme = (next: ThemeMode) => {

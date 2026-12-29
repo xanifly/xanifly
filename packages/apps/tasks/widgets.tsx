@@ -9,22 +9,34 @@ import {
   formatShortDate,
   isTaskClosed,
   isTaskOverdue,
+  resolveTaskAssignees,
 } from "./lib/tasksUtils";
+import { resolveUserTeamMemberId } from "./lib/teamMembers";
 
 function MyTasksWidget({ context }: { context: AppWidgetContext }) {
   const userId = Auth.data()?.id ?? 0;
 
   const state = useSync(async () => {
     if (!context.orgId) return [] as any[];
-    const rows = (await TaskModel.find({
-      where: {
-        organization: context.orgId,
-        ...(userId > 0 ? { assignee: userId } : {}),
-      },
-      order: { dueDate: "asc", id: "desc" },
-      limit: { take: 50 },
-    }).catch(() => [])) as any[];
-    return (rows ?? []).filter((r) => !isTaskClosed(r.status as TaskStatus));
+    const [rows, assigneeMap, myTeamMemberId] = await Promise.all([
+      TaskModel.find({
+        where: { organization: context.orgId },
+        order: { dueDate: "asc", id: "desc" },
+        limit: { take: 100 },
+      }).catch(() => []),
+      Tasks.listAssigneeMap(context.orgId),
+      userId > 0
+        ? resolveUserTeamMemberId(context.orgId, userId)
+        : Promise.resolve(0),
+    ]);
+    return ((rows ?? []) as any[]).filter((r) => {
+      if (isTaskClosed(r.status as TaskStatus)) return false;
+      if (userId <= 0) return true;
+      return (
+        myTeamMemberId > 0 &&
+        resolveTaskAssignees(r, assigneeMap).includes(myTeamMemberId)
+      );
+    });
   }, [context.orgId, userId]);
 
   const isInitialLoading = state.isLoading && !state.data;

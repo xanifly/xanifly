@@ -1,16 +1,16 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
   CalendarClock,
-  Check,
   CheckCircle2,
   CheckSquare,
   ListTodo,
-  Loader2,
   MessageSquare,
+  MoreHorizontal,
   Pencil,
   Plus,
   Repeat,
+  RotateCcw,
   Search,
   Trash2,
 } from "lucide-react";
@@ -18,12 +18,26 @@ import { useSync } from "xansync";
 import { Auth, Confirm, Drawer, extractRelationId } from "xanos";
 import { useUserBranchWorkspace } from "xanos/hooks";
 import {
+  Avatar,
+  AvatarFallback,
+  AvatarGroup,
+  AvatarGroupCount,
+  AvatarImage,
   Badge,
   Button,
   Card,
   CardContent,
-  Checkbox,
+  CardHeader,
+  CardTitle,
+  DataTable,
+  DataTableColumnHeader,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
   Empty,
+  EmptyContent,
   EmptyDescription,
   EmptyHeader,
   EmptyMedia,
@@ -36,41 +50,46 @@ import {
   SelectTrigger,
   SelectValue,
   Skeleton,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
+  Tabs,
+  TabsList,
+  TabsTrigger,
   toast,
+  type ColumnDef,
+  type SortingState,
 } from "xanos/ui";
 import {
   TASK_PRIORITIES,
   TASK_TYPES,
-  TaskModel,
   type TaskPriority,
   type TaskRecurrence,
   type TaskStatus,
   type TaskType,
 } from "../db";
+import {
+  EMPTY_PAGINATED_TASKS,
+  EMPTY_TASKS_META,
+  fetchPaginatedTasks,
+  fetchTasksMeta,
+  type TaskSortField,
+  type TasksViewMode,
+} from "../lib/taskData";
 import { Tasks } from "../lib/tasks";
 import {
+  TASK_LABEL_COLOR_CLASSES,
   TASK_PRIORITY_META,
   TASK_RECURRENCE_META,
-  TASK_SOURCE_APP_LABELS,
   TASK_STATUS_META,
   TASK_TYPE_META,
   diffDaysFromToday,
   formatShortDate,
-  getTodayYmd,
   isTaskClosed,
-  isTaskDueToday,
-  isTaskOverdue,
+  parseTaskLabels,
+  resolveTaskAssignees,
 } from "../lib/tasksUtils";
-import { fetchOrgTeamMembers } from "../lib/teamMembers";
+import { useDebouncedValue } from "../lib/useDebouncedValue";
 import { tasksPermission } from "../permission";
 
-export type TasksViewMode = "all" | "my" | "today" | "overdue";
+export type { TasksViewMode };
 
 interface TasksListViewProps {
   mode: TasksViewMode;
@@ -78,174 +97,149 @@ interface TasksListViewProps {
   description: string;
 }
 
+const AVATAR_TONES = [
+  "bg-sky-500/15 text-sky-700 dark:bg-sky-500/20 dark:text-sky-300",
+  "bg-emerald-500/15 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300",
+  "bg-violet-500/15 text-violet-700 dark:bg-violet-500/20 dark:text-violet-300",
+  "bg-amber-500/15 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300",
+  "bg-indigo-500/15 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300",
+  "bg-rose-500/15 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300",
+];
+
+function getAvatarTone(name: string): string {
+  let sum = 0;
+  for (let i = 0; i < name.length; i++) sum += name.charCodeAt(i);
+  return AVATAR_TONES[sum % AVATAR_TONES.length]!;
+}
+
+function getInitials(name: string): string {
+  const parts = name.trim().split(/\s+/);
+  if (parts.length === 1) return parts[0]!.slice(0, 2).toUpperCase();
+  return `${parts[0]![0] ?? ""}${parts[1]![0] ?? ""}`.toUpperCase();
+}
+
 export function TasksListView({ mode, title, description }: TasksListViewProps) {
   const workspace = useUserBranchWorkspace();
   const currentUserId = Auth.data()?.id ?? 0;
   const orgId = workspace?.org.id ?? 0;
-  const branchId = workspace?.branch.id ?? 0;
   const canManage = tasksPermission.has("manage");
   const canDelete = tasksPermission.has("delete");
 
   const [search, setSearch] = useState("");
+  const debouncedSearch = useDebouncedValue(search, 250);
   const [statusFilter, setStatusFilter] = useState<"all" | "open" | "closed">(
     mode === "all" ? "all" : "open",
   );
   const [priorityFilter, setPriorityFilter] = useState<string>("all");
   const [typeFilter, setTypeFilter] = useState<string>("all");
   const [assigneeFilter, setAssigneeFilter] = useState<string>("all");
-  const [sourceFilter, setSourceFilter] = useState<string>("all");
+  const [labelFilter, setLabelFilter] = useState<string>("all");
 
-  // Quick Add
-  const [quickTitle, setQuickTitle] = useState("");
-  const [quickAdding, setQuickAdding] = useState(false);
+  // Server-side Sorting & Pagination
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(15);
+  const [sorting, setSorting] = useState<SortingState>([]);
 
-  // Bulk Selection
-  const [selectedIds, setSelectedIds] = useState<number[]>([]);
+  // Bulk operations
   const [bulkBusy, setBulkBusy] = useState(false);
 
-  const state = useSync(async () => {
-    if (!orgId) {
-      return {
-        tasks: [] as any[],
-        members: [] as { id: number; name: string }[],
-        empMap: new Map<number, string>(),
-        subtaskCounts: new Map<number, { done: number; total: number }>(),
-        commentCounts: new Map<number, number>(),
-      };
+  const sortField: TaskSortField = (() => {
+    const first = sorting[0];
+    if (!first) return "id";
+    if (
+      first.id === "title" ||
+      first.id === "dueDate" ||
+      first.id === "priority" ||
+      first.id === "status"
+    ) {
+      return first.id;
     }
-    const [tasks, members, subtaskCounts, commentCounts] = await Promise.all([
-      TaskModel.find({
-        where: { organization: orgId },
-        order: { id: "desc" },
-        limit: { take: 500 },
+    return "id";
+  })();
+  const sortDirection: "asc" | "desc" = sorting[0]
+    ? sorting[0].desc
+      ? "desc"
+      : "asc"
+    : "desc";
+
+  const {
+    data: metaRaw,
+    isLoading: isMetaLoading,
+    reload: reloadMeta,
+  } = useSync(
+    () => fetchTasksMeta({ orgId, mode, currentUserId }),
+    [orgId, mode, currentUserId],
+  );
+
+  const {
+    data: pagedRaw,
+    isLoading: isPageLoading,
+    reload: reloadTasks,
+  } = useSync(
+    () =>
+      fetchPaginatedTasks({
+        orgId,
+        mode,
+        currentUserId,
+        page,
+        pageSize,
+        statusFilter,
+        priorityFilter,
+        typeFilter,
+        labelFilter,
+        assigneeFilter,
+        searchQuery: debouncedSearch,
+        sortField,
+        sortDirection,
       }),
-      fetchOrgTeamMembers(orgId),
-      Tasks.listSubtaskCounts(orgId),
-      Tasks.listCommentCounts(orgId),
-    ]);
-    const empMap = new Map<number, string>();
-    for (const m of members) {
-      empMap.set(m.id, m.name);
-    }
-    return {
-      tasks: (tasks ?? []) as any[],
-      members,
-      empMap,
-      subtaskCounts,
-      commentCounts,
-    };
-  }, [orgId]);
+    [
+      orgId,
+      mode,
+      currentUserId,
+      page,
+      pageSize,
+      statusFilter,
+      priorityFilter,
+      typeFilter,
+      labelFilter,
+      assigneeFilter,
+      debouncedSearch,
+      sortField,
+      sortDirection,
+    ],
+  );
 
-  const isInitialLoading = state.isLoading && !state.data;
-  const tasks = state.data?.tasks ?? [];
-  const members = state.data?.members ?? [];
-  const empMap = state.data?.empMap ?? new Map<number, string>();
-  const subtaskCounts =
-    state.data?.subtaskCounts ?? new Map<number, { done: number; total: number }>();
-  const commentCounts = state.data?.commentCounts ?? new Map<number, number>();
-
-  const stats = useMemo(() => {
-    const scopeTasks =
-      mode === "my"
-        ? tasks.filter(
-            (t) => currentUserId > 0 && extractRelationId(t.assignee) === currentUserId,
-          )
-        : tasks;
-    let open = 0;
-    let today = 0;
-    let overdue = 0;
-    let completed = 0;
-    for (const t of scopeTasks) {
-      const st = t.status as TaskStatus;
-      if (st === "completed") completed += 1;
-      if (!isTaskClosed(st)) {
-        open += 1;
-        if (isTaskDueToday(t.dueDate, st)) today += 1;
-        if (isTaskOverdue(t.dueDate, st)) overdue += 1;
-      }
+  useEffect(() => {
+    if (pagedRaw && page > pagedRaw.pages) {
+      setPage(Math.max(1, pagedRaw.pages));
     }
-    return { open, today, overdue, completed };
-  }, [tasks, mode, currentUserId]);
+  }, [pagedRaw, page]);
 
-  const sourceApps = useMemo(() => {
-    const set = new Set<string>();
-    for (const t of tasks) {
-      if (t.sourceApp) set.add(String(t.sourceApp));
-    }
-    return Array.from(set);
-  }, [tasks]);
+  const meta = metaRaw ?? EMPTY_TASKS_META;
+  const paged = pagedRaw ?? EMPTY_PAGINATED_TASKS;
+  const isInitialMetaLoading = isMetaLoading && !metaRaw;
+  const isTableLoading = isPageLoading && !pagedRaw;
+
+  const reloadAll = () => {
+    void reloadMeta();
+    void reloadTasks();
+  };
 
   const hasActiveFilter =
     Boolean(search.trim()) ||
     priorityFilter !== "all" ||
     typeFilter !== "all" ||
     assigneeFilter !== "all" ||
-    sourceFilter !== "all" ||
+    labelFilter !== "all" ||
     (mode === "all" && statusFilter !== "all");
-
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return tasks.filter((t) => {
-      const st = t.status as TaskStatus;
-      const closed = isTaskClosed(st);
-      const assigneeId = extractRelationId(t.assignee);
-
-      if (mode === "my") {
-        if (!currentUserId || assigneeId !== currentUserId) return false;
-        if (statusFilter === "open" && closed) return false;
-        if (statusFilter === "closed" && !closed) return false;
-      } else if (mode === "today") {
-        if (!isTaskDueToday(t.dueDate, st) && !isTaskOverdue(t.dueDate, st)) {
-          return false;
-        }
-      } else if (mode === "overdue") {
-        if (!isTaskOverdue(t.dueDate, st)) return false;
-      } else {
-        if (statusFilter === "open" && closed) return false;
-        if (statusFilter === "closed" && !closed) return false;
-      }
-
-      if (priorityFilter !== "all" && t.priority !== priorityFilter) return false;
-      if (typeFilter !== "all" && t.type !== typeFilter) return false;
-      if (sourceFilter !== "all" && t.sourceApp !== sourceFilter) return false;
-      if (assigneeFilter !== "all") {
-        if (assigneeFilter === "unassigned") {
-          if (assigneeId > 0) return false;
-        } else if (String(assigneeId) !== assigneeFilter) {
-          return false;
-        }
-      }
-
-      if (!q) return true;
-      const assigneeName = empMap.get(assigneeId) ?? "";
-      return [t.title, t.description, t.sourceApp, t.groupKey, assigneeName]
-        .filter(Boolean)
-        .join(" ")
-        .toLowerCase()
-        .includes(q);
-    });
-  }, [
-    tasks,
-    mode,
-    currentUserId,
-    search,
-    statusFilter,
-    priorityFilter,
-    typeFilter,
-    assigneeFilter,
-    sourceFilter,
-    empMap,
-  ]);
-
-  if (!workspace) return null;
 
   const openCreate = () => {
     Drawer.open(
       "tasks:task",
-      { item: null },
+      { item: null, onChanged: reloadAll },
       {
         title: "New Task",
-        onSuccess: () => void state.reload(),
+        onSuccess: reloadAll,
       },
     );
   };
@@ -256,44 +250,25 @@ export function TasksListView({ mode, title, description }: TasksListViewProps) 
   ) => {
     Drawer.open(
       "tasks:task",
-      { task, defaultTab },
       {
-        title: "Edit Task",
-        onSuccess: () => void state.reload(),
+        task,
+        defaultTab,
+        initialAssigneeIds: resolveTaskAssignees(task, paged.assigneeMap),
+        onChanged: reloadAll,
+      },
+      {
+        title: task?.title || "Task Details",
+        onSuccess: reloadAll,
       },
     );
   };
 
-  const handleQuickAdd = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!quickTitle.trim() || !orgId || !branchId || !canManage) return;
-    setQuickAdding(true);
-    try {
-      await Tasks.create({
-        organization: orgId,
-        branch: branchId,
-        title: quickTitle.trim(),
-        dueDate: mode === "today" ? getTodayYmd() : null,
-        assignee:
-          mode === "my" && currentUserId > 0 ? currentUserId : null,
-        createdBy: currentUserId > 0 ? currentUserId : null,
-      });
-      setQuickTitle("");
-      toast.add({ title: "Task added.", type: "success" });
-      await state.reload();
-    } catch (err) {
-      toast.add({
-        title: err instanceof Error ? err.message : "Failed to add task.",
-        type: "error",
-      });
-    } finally {
-      setQuickAdding(false);
-    }
-  };
-
   const handleToggleDone = async (task: any) => {
     const isAssignee =
-      currentUserId > 0 && extractRelationId(task.assignee) === currentUserId;
+      meta.myTeamMemberId > 0 &&
+      resolveTaskAssignees(task, paged.assigneeMap).includes(
+        meta.myTeamMemberId,
+      );
     if (!canManage && !isAssignee) return;
     try {
       const { status: next, spawnedNext } = await Tasks.toggleDone(
@@ -305,10 +280,10 @@ export function TasksListView({ mode, title, description }: TasksListViewProps) 
         const createdById = extractRelationId(task.createdBy);
         if (createdById > 0) {
           Tasks.notifyCompleted({
-            orgId: workspace.org.id,
-            branchId: workspace.branch.id,
-            orgOid: workspace.org.oid,
-            branchBid: workspace.branch.bid,
+            orgId: workspace!.org.id,
+            branchId: workspace!.branch.id,
+            orgOid: workspace!.org.oid,
+            branchBid: workspace!.branch.bid,
             actorId: currentUserId,
             createdById,
             taskTitle: String(task.title ?? ""),
@@ -323,10 +298,49 @@ export function TasksListView({ mode, title, description }: TasksListViewProps) 
             : "Task reopened.",
         type: "success",
       });
-      await state.reload();
+      reloadAll();
     } catch (err) {
       toast.add({
         title: err instanceof Error ? err.message : "Failed to update task.",
+        type: "error",
+      });
+    }
+  };
+
+  const handleSetStatus = async (task: any, nextStatus: TaskStatus) => {
+    const isAssignee =
+      meta.myTeamMemberId > 0 &&
+      resolveTaskAssignees(task, paged.assigneeMap).includes(
+        meta.myTeamMemberId,
+      );
+    if (!canManage && !isAssignee) return;
+    if (task.status === nextStatus) return;
+    try {
+      const spawned = await Tasks.setStatus(Number(task.id), nextStatus, task);
+      if (nextStatus === "completed") {
+        const createdById = extractRelationId(task.createdBy);
+        if (createdById > 0) {
+          Tasks.notifyCompleted({
+            orgId: workspace!.org.id,
+            branchId: workspace!.branch.id,
+            orgOid: workspace!.org.oid,
+            branchBid: workspace!.branch.bid,
+            actorId: currentUserId,
+            createdById,
+            taskTitle: String(task.title ?? ""),
+          });
+        }
+      }
+      toast.add({
+        title: spawned
+          ? "Task completed. Next recurring task created."
+          : `Moved to ${TASK_STATUS_META[nextStatus]?.label ?? nextStatus}.`,
+        type: "success",
+      });
+      reloadAll();
+    } catch (err) {
+      toast.add({
+        title: err instanceof Error ? err.message : "Failed to update status.",
         type: "error",
       });
     }
@@ -338,67 +352,48 @@ export function TasksListView({ mode, title, description }: TasksListViewProps) 
       description: "This will also remove its checklist items and comments.",
       onConfirm: async () => {
         await Tasks.delete(Number(task.id));
-        setSelectedIds((prev) => prev.filter((id) => id !== Number(task.id)));
         toast.add({ title: "Task deleted.", type: "success" });
-        await state.reload();
+        reloadAll();
       },
     });
   };
 
-  const filteredIds = filtered.map((t) => Number(t.id));
-  const allVisibleSelected =
-    filteredIds.length > 0 && filteredIds.every((id) => selectedIds.includes(id));
-
-  const toggleSelectAll = () => {
-    if (allVisibleSelected) {
-      setSelectedIds((prev) => prev.filter((id) => !filteredIds.includes(id)));
-    } else {
-      setSelectedIds((prev) => Array.from(new Set([...prev, ...filteredIds])));
-    }
-  };
-
-  const toggleSelectOne = (id: number) => {
-    setSelectedIds((prev) =>
-      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
-    );
-  };
-
-  const handleBulkComplete = async () => {
-    if (selectedIds.length === 0) return;
+  const handleBulkComplete = async (
+    rows: any[],
+    clearSelection: () => void,
+  ) => {
+    const ids = rows.map((r) => Number(r.id)).filter((id) => id > 0);
+    if (ids.length === 0) return;
     setBulkBusy(true);
     try {
-      await Tasks.bulkComplete(selectedIds);
+      await Tasks.bulkComplete(ids);
       toast.add({
-        title: `${selectedIds.length} task(s) marked completed.`,
+        title: `${ids.length} task(s) completed.`,
         type: "success",
       });
-      setSelectedIds([]);
-      await state.reload();
-    } catch (err) {
-      toast.add({
-        title: err instanceof Error ? err.message : "Failed to update tasks.",
-        type: "error",
-      });
+      clearSelection();
+      reloadAll();
     } finally {
       setBulkBusy(false);
     }
   };
 
-  const handleBulkDelete = () => {
-    if (selectedIds.length === 0) return;
+  const handleBulkDelete = (rows: any[], clearSelection: () => void) => {
+    const ids = rows.map((r) => Number(r.id)).filter((id) => id > 0);
+    if (ids.length === 0) return;
     void Confirm.danger({
-      title: `Delete ${selectedIds.length} selected task(s)?`,
-      description: "Their checklists and comments will be permanently removed.",
+      title: `Delete ${ids.length} selected task(s)?`,
+      description: "Selected tasks, checklists, and comments will be removed.",
       onConfirm: async () => {
         setBulkBusy(true);
         try {
-          await Tasks.bulkDelete(selectedIds);
+          await Tasks.bulkDelete(ids);
           toast.add({
-            title: `${selectedIds.length} task(s) deleted.`,
+            title: `${ids.length} task(s) deleted.`,
             type: "success",
           });
-          setSelectedIds([]);
-          await state.reload();
+          clearSelection();
+          reloadAll();
         } finally {
           setBulkBusy(false);
         }
@@ -411,9 +406,340 @@ export function TasksListView({ mode, title, description }: TasksListViewProps) 
     setPriorityFilter("all");
     setTypeFilter("all");
     setAssigneeFilter("all");
-    setSourceFilter("all");
+    setLabelFilter("all");
     if (mode === "all") setStatusFilter("all");
+    setPage(1);
   };
+
+  const columns = useMemo<ColumnDef<any>[]>(() => {
+    const cols: ColumnDef<any>[] = [
+      {
+        accessorKey: "title",
+        header: ({ column }) => (
+          <DataTableColumnHeader column={column} title="Task" />
+        ),
+        cell: ({ row }) => {
+          const t = row.original;
+          const id = Number(t.id);
+          const st = t.status as TaskStatus;
+          const done = st === "completed";
+          const typeMeta = TASK_TYPE_META[t.type as TaskType];
+          const recurrence = (t.recurrence as TaskRecurrence) || "none";
+          const subCount = paged.subtaskCounts.get(id);
+          const comCount = paged.commentCounts.get(id) ?? 0;
+          const labels = parseTaskLabels(t.labels);
+
+          return (
+            <div className="min-w-48 max-w-md py-0.5">
+              <div
+                className={`text-xs font-medium ${
+                  done ? "text-muted-foreground line-through" : ""
+                }`}
+              >
+                {t.title}
+              </div>
+              <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+                <span>{typeMeta?.label ?? t.type}</span>
+                {labels.map((lbl) => (
+                  <span
+                    key={lbl.id}
+                    className={`inline-flex h-4 items-center rounded px-1.5 text-[10px] font-medium leading-none ${TASK_LABEL_COLOR_CLASSES[lbl.color]?.pill ?? ""}`}
+                  >
+                    {lbl.name}
+                  </span>
+                ))}
+                {recurrence !== "none" && (
+                  <span className="inline-flex items-center gap-0.5 text-[10px]">
+                    <Repeat className="size-2.5" />
+                    {TASK_RECURRENCE_META[recurrence]?.label}
+                  </span>
+                )}
+                {subCount && subCount.total > 0 && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      if (canManage) openEdit(t, "checklist");
+                    }}
+                    className="inline-flex cursor-pointer items-center gap-0.5 text-[10px] hover:text-foreground"
+                  >
+                    <CheckSquare className="size-2.5" />
+                    {subCount.done}/{subCount.total}
+                  </button>
+                )}
+                {comCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      if (canManage) openEdit(t, "comments");
+                    }}
+                    className="inline-flex cursor-pointer items-center gap-0.5 text-[10px] hover:text-foreground"
+                  >
+                    <MessageSquare className="size-2.5" />
+                    {comCount}
+                  </button>
+                )}
+              </div>
+            </div>
+          );
+        },
+      },
+      {
+        id: "assignees",
+        enableSorting: false,
+        header: "Members",
+        cell: ({ row }) => {
+          const assigneeIds = resolveTaskAssignees(
+            row.original,
+            paged.assigneeMap,
+          );
+          const assigned = assigneeIds
+            .map((uid) => meta.memberMap.get(uid))
+            .filter((m): m is NonNullable<typeof m> => Boolean(m));
+
+          if (assigned.length === 0) {
+            return <span className="text-xs text-muted-foreground">—</span>;
+          }
+
+          return (
+            <AvatarGroup title={assigned.map((m) => m.name).join(", ")}>
+              {assigned.slice(0, 3).map((m) => (
+                <Avatar key={m.id} size="sm" title={m.name}>
+                  {m.avatar && <AvatarImage src={m.avatar} alt={m.name} />}
+                  <AvatarFallback
+                    className={`text-[9px] font-semibold ${getAvatarTone(m.name)}`}
+                  >
+                    {getInitials(m.name)}
+                  </AvatarFallback>
+                </Avatar>
+              ))}
+              {assigned.length > 3 && (
+                <AvatarGroupCount className="size-6 text-[10px] font-semibold">
+                  +{assigned.length - 3}
+                </AvatarGroupCount>
+              )}
+            </AvatarGroup>
+          );
+        },
+      },
+      {
+        accessorKey: "dueDate",
+        header: ({ column }) => (
+          <DataTableColumnHeader column={column} title="Due Date" />
+        ),
+        cell: ({ row }) => {
+          const t = row.original;
+          const st = t.status as TaskStatus;
+          if (!t.dueDate) {
+            return <span className="text-xs text-muted-foreground">—</span>;
+          }
+          const daysLeft = diffDaysFromToday(t.dueDate);
+          const overdue = !isTaskClosed(st) && daysLeft < 0;
+          return (
+            <div className="whitespace-nowrap text-xs">
+              <div
+                className={
+                  overdue
+                    ? "font-medium text-rose-600 dark:text-rose-400"
+                    : ""
+                }
+              >
+                {formatShortDate(t.dueDate)}
+              </div>
+              {!isTaskClosed(st) && (
+                <div
+                  className={`text-[10px] ${
+                    overdue
+                      ? "text-rose-600 dark:text-rose-400"
+                      : daysLeft === 0
+                        ? "text-amber-600 dark:text-amber-400"
+                        : "text-muted-foreground"
+                  }`}
+                >
+                  {overdue
+                    ? `${Math.abs(daysLeft)}d overdue`
+                    : daysLeft === 0
+                      ? "Today"
+                      : `${daysLeft}d left`}
+                </div>
+              )}
+            </div>
+          );
+        },
+      },
+      {
+        accessorKey: "priority",
+        header: ({ column }) => (
+          <DataTableColumnHeader column={column} title="Priority" />
+        ),
+        cell: ({ row }) => {
+          const prio = row.original.priority as TaskPriority;
+          const prioMeta = TASK_PRIORITY_META[prio];
+          return (
+            <span
+              className={`text-xs font-medium ${prioMeta?.className ?? ""}`}
+            >
+              {prioMeta?.label ?? prio}
+            </span>
+          );
+        },
+      },
+      {
+        accessorKey: "status",
+        header: ({ column }) => (
+          <DataTableColumnHeader column={column} title="Status" />
+        ),
+        cell: ({ row }) => {
+          const st = row.original.status as TaskStatus;
+          const stMeta = TASK_STATUS_META[st];
+          return (
+            <Badge
+              variant="outline"
+              className={`whitespace-nowrap text-[10px] ${stMeta?.className ?? ""}`}
+            >
+              {stMeta?.label ?? st}
+            </Badge>
+          );
+        },
+      },
+      {
+        id: "actions",
+        enableSorting: false,
+        enableHiding: false,
+        meta: {
+          headerClassName: "w-12 text-right",
+          cellClassName: "text-right",
+        },
+        header: () => null,
+        cell: ({ row }) => {
+          const t = row.original;
+          const id = Number(t.id);
+          const st = t.status as TaskStatus;
+          const done = st === "completed";
+          const assigneeIds = resolveTaskAssignees(t, paged.assigneeMap);
+          const canToggle =
+            canManage ||
+            (meta.myTeamMemberId > 0 &&
+              assigneeIds.includes(meta.myTeamMemberId));
+          const subCount = paged.subtaskCounts.get(id);
+          const comCount = paged.commentCounts.get(id) ?? 0;
+
+          if (!canToggle && !canManage && !canDelete) return null;
+
+          return (
+            <div
+              className="flex justify-end"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  render={
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={`Actions for ${t.title}`}
+                    />
+                  }
+                >
+                  <MoreHorizontal className="size-4" />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-48">
+                  {canToggle && (
+                    <DropdownMenuItem onClick={() => void handleToggleDone(t)}>
+                      {done ? (
+                        <>
+                          <RotateCcw className="mr-2 size-3.5" />
+                          Reopen Task
+                        </>
+                      ) : (
+                        <>
+                          <CheckCircle2 className="mr-2 size-3.5 text-emerald-600 dark:text-emerald-400" />
+                          Mark Completed
+                        </>
+                      )}
+                    </DropdownMenuItem>
+                  )}
+                  {canToggle && !done && (
+                    <>
+                      {st !== "in_progress" && (
+                        <DropdownMenuItem
+                          onClick={() => void handleSetStatus(t, "in_progress")}
+                        >
+                          Move to In Progress
+                        </DropdownMenuItem>
+                      )}
+                      {st !== "waiting" && (
+                        <DropdownMenuItem
+                          onClick={() => void handleSetStatus(t, "waiting")}
+                        >
+                          Move to Waiting
+                        </DropdownMenuItem>
+                      )}
+                    </>
+                  )}
+                  {canManage && (
+                    <>
+                      {canToggle && <DropdownMenuSeparator />}
+                      <DropdownMenuItem onClick={() => openEdit(t, "details")}>
+                        <Pencil className="mr-2 size-3.5" />
+                        Details
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        onClick={() => openEdit(t, "checklist")}
+                      >
+                        <CheckSquare className="mr-2 size-3.5" />
+                        Checklist
+                        {subCount && subCount.total > 0 && (
+                          <span className="ml-auto font-mono text-[11px] text-muted-foreground">
+                            {subCount.done}/{subCount.total}
+                          </span>
+                        )}
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onClick={() => openEdit(t, "comments")}>
+                        <MessageSquare className="mr-2 size-3.5" />
+                        Comments
+                        {comCount > 0 && (
+                          <span className="ml-auto font-mono text-[11px] text-muted-foreground">
+                            {comCount}
+                          </span>
+                        )}
+                      </DropdownMenuItem>
+                    </>
+                  )}
+                  {canDelete && (
+                    <>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem
+                        variant="destructive"
+                        onClick={() => handleDelete(t)}
+                      >
+                        <Trash2 className="mr-2 size-3.5" />
+                        Delete
+                      </DropdownMenuItem>
+                    </>
+                  )}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
+          );
+        },
+      },
+    ];
+
+    return cols;
+  }, [
+    paged.assigneeMap,
+    paged.subtaskCounts,
+    paged.commentCounts,
+    meta.memberMap,
+    canManage,
+    canDelete,
+    currentUserId,
+  ]);
+
+  if (!workspace) return null;
 
   return (
     <div className="flex flex-col gap-5">
@@ -422,578 +748,435 @@ export function TasksListView({ mode, title, description }: TasksListViewProps) 
         description={description}
         actions={
           canManage && (
-            <Button size="sm" onClick={openCreate}>
-              <Plus className="mr-1.5 size-4" />
-              New Task
+            <Button
+              type="button"
+              size="sm"
+              responsiveIcon
+              aria-label="New Task"
+              title="New Task"
+              onClick={openCreate}
+            >
+              <Plus data-icon="inline-start" />
+              <span className="hidden sm:inline">New Task</span>
             </Button>
           )
         }
       />
 
       {/* KPIs */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Card className="py-0 shadow-none">
-          <CardContent className="flex items-center justify-between p-4">
-            <div>
-              <p className="text-xs text-muted-foreground">Open</p>
-              <div className="mt-1 font-mono text-2xl font-semibold">
-                {isInitialLoading ? <Skeleton className="h-8 w-10" /> : stats.open}
+      <div className="grid grid-cols-2 gap-3 sm:gap-3.5 lg:grid-cols-4">
+        <Card
+          role={mode === "all" || mode === "my" ? "button" : undefined}
+          tabIndex={mode === "all" || mode === "my" ? 0 : undefined}
+          onClick={() => {
+            if (mode === "all" || mode === "my") {
+              setStatusFilter("open");
+              setPage(1);
+            }
+          }}
+          onKeyDown={(e) => {
+            if (
+              (mode === "all" || mode === "my") &&
+              (e.key === "Enter" || e.key === " ")
+            ) {
+              e.preventDefault();
+              setStatusFilter("open");
+              setPage(1);
+            }
+          }}
+          className={[
+            "gap-1.5 [--card-spacing:--spacing(3.5)] sm:gap-2 sm:[--card-spacing:--spacing(5)]",
+            mode === "all" || mode === "my"
+              ? "cursor-pointer hover:ring-foreground/15"
+              : "",
+          ].join(" ")}
+        >
+          <CardHeader className="flex flex-row items-center justify-between gap-2 pb-1">
+            <CardTitle className="text-xs font-medium text-muted-foreground">
+              Open Tasks
+            </CardTitle>
+            <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-sky-500/12 text-sky-600 dark:text-sky-400 sm:size-8">
+              <ListTodo className="size-3.5 sm:size-4" />
+            </span>
+          </CardHeader>
+          <CardContent>
+            {isInitialMetaLoading ? (
+              <Skeleton className="h-6 w-12 sm:h-7 sm:w-14" />
+            ) : (
+              <div className="font-mono text-xl font-semibold tracking-tight sm:text-2xl">
+                {meta.stats.open}
               </div>
-            </div>
-            <div className="rounded-lg bg-primary/10 p-2 text-primary">
-              <ListTodo className="size-4" />
-            </div>
+            )}
+            <p className="mt-1 text-[11px] leading-snug text-muted-foreground sm:text-xs">
+              {meta.stats.inProgress} in progress · {meta.stats.waiting} waiting
+            </p>
           </CardContent>
         </Card>
-        <Card className="py-0 shadow-none">
-          <CardContent className="flex items-center justify-between p-4">
-            <div>
-              <p className="text-xs text-muted-foreground">Due Today</p>
-              <div className="mt-1 font-mono text-2xl font-semibold">
-                {isInitialLoading ? <Skeleton className="h-8 w-10" /> : stats.today}
+
+        <Card className="gap-1.5 [--card-spacing:--spacing(3.5)] sm:gap-2 sm:[--card-spacing:--spacing(5)]">
+          <CardHeader className="flex flex-row items-center justify-between gap-2 pb-1">
+            <CardTitle className="text-xs font-medium text-muted-foreground">
+              Due Today
+            </CardTitle>
+            <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-amber-500/12 text-amber-600 dark:text-amber-400 sm:size-8">
+              <CalendarClock className="size-3.5 sm:size-4" />
+            </span>
+          </CardHeader>
+          <CardContent>
+            {isInitialMetaLoading ? (
+              <Skeleton className="h-6 w-12 sm:h-7 sm:w-14" />
+            ) : (
+              <div className="font-mono text-xl font-semibold tracking-tight sm:text-2xl">
+                {meta.stats.today}
               </div>
-            </div>
-            <div className="rounded-lg bg-amber-500/10 p-2 text-amber-600 dark:text-amber-400">
-              <CalendarClock className="size-4" />
-            </div>
+            )}
+            <p className="mt-1 text-[11px] leading-snug text-muted-foreground sm:text-xs">
+              Scheduled for today
+            </p>
           </CardContent>
         </Card>
-        <Card className="py-0 shadow-none">
-          <CardContent className="flex items-center justify-between p-4">
-            <div>
-              <p className="text-xs text-muted-foreground">Overdue</p>
-              <div className="mt-1 font-mono text-2xl font-semibold text-rose-600 dark:text-rose-400">
-                {isInitialLoading ? (
-                  <Skeleton className="h-8 w-10" />
-                ) : (
-                  stats.overdue
-                )}
+
+        <Card className="gap-1.5 [--card-spacing:--spacing(3.5)] sm:gap-2 sm:[--card-spacing:--spacing(5)]">
+          <CardHeader className="flex flex-row items-center justify-between gap-2 pb-1">
+            <CardTitle className="text-xs font-medium text-muted-foreground">
+              Overdue
+            </CardTitle>
+            <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-rose-500/12 text-rose-600 dark:text-rose-400 sm:size-8">
+              <AlertTriangle className="size-3.5 sm:size-4" />
+            </span>
+          </CardHeader>
+          <CardContent>
+            {isInitialMetaLoading ? (
+              <Skeleton className="h-6 w-12 sm:h-7 sm:w-14" />
+            ) : (
+              <div
+                className={[
+                  "font-mono text-xl font-semibold tracking-tight sm:text-2xl",
+                  meta.stats.overdue > 0
+                    ? "text-rose-600 dark:text-rose-400"
+                    : "",
+                ].join(" ")}
+              >
+                {meta.stats.overdue}
               </div>
-            </div>
-            <div className="rounded-lg bg-rose-500/10 p-2 text-rose-600 dark:text-rose-400">
-              <AlertTriangle className="size-4" />
-            </div>
+            )}
+            <p className="mt-1 text-[11px] leading-snug text-muted-foreground sm:text-xs">
+              {meta.stats.overdue > 0
+                ? "Requires immediate follow-up"
+                : "No overdue tasks"}
+            </p>
           </CardContent>
         </Card>
-        <Card className="py-0 shadow-none">
-          <CardContent className="flex items-center justify-between p-4">
-            <div>
-              <p className="text-xs text-muted-foreground">Completed</p>
-              <div className="mt-1 font-mono text-2xl font-semibold">
-                {isInitialLoading ? (
-                  <Skeleton className="h-8 w-10" />
-                ) : (
-                  stats.completed
-                )}
+
+        <Card
+          role={mode === "all" || mode === "my" ? "button" : undefined}
+          tabIndex={mode === "all" || mode === "my" ? 0 : undefined}
+          onClick={() => {
+            if (mode === "all" || mode === "my") {
+              setStatusFilter("closed");
+              setPage(1);
+            }
+          }}
+          onKeyDown={(e) => {
+            if (
+              (mode === "all" || mode === "my") &&
+              (e.key === "Enter" || e.key === " ")
+            ) {
+              e.preventDefault();
+              setStatusFilter("closed");
+              setPage(1);
+            }
+          }}
+          className={[
+            "gap-1.5 [--card-spacing:--spacing(3.5)] sm:gap-2 sm:[--card-spacing:--spacing(5)]",
+            mode === "all" || mode === "my"
+              ? "cursor-pointer hover:ring-foreground/15"
+              : "",
+          ].join(" ")}
+        >
+          <CardHeader className="flex flex-row items-center justify-between gap-2 pb-1">
+            <CardTitle className="text-xs font-medium text-muted-foreground">
+              Completed
+            </CardTitle>
+            <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 sm:size-8">
+              <CheckCircle2 className="size-3.5 sm:size-4" />
+            </span>
+          </CardHeader>
+          <CardContent>
+            {isInitialMetaLoading ? (
+              <Skeleton className="h-6 w-12 sm:h-7 sm:w-14" />
+            ) : (
+              <div className="font-mono text-xl font-semibold tracking-tight sm:text-2xl">
+                {meta.stats.completed}
               </div>
-            </div>
-            <div className="rounded-lg bg-emerald-500/10 p-2 text-emerald-600 dark:text-emerald-400">
-              <CheckCircle2 className="size-4" />
-            </div>
+            )}
+            <p className="mt-1 text-[11px] leading-snug text-muted-foreground sm:text-xs">
+              {meta.stats.total > 0
+                ? `${Math.round((meta.stats.completed / meta.stats.total) * 100)}% of ${meta.stats.total} total`
+                : "No tasks recorded yet"}
+            </p>
           </CardContent>
         </Card>
       </div>
 
-      {/* Quick Add */}
-      {canManage && mode !== "overdue" && (
-        <form
-          onSubmit={(e) => void handleQuickAdd(e)}
-          className="flex items-center gap-2 rounded-xl border bg-card p-2"
-        >
-          <Plus className="ml-2 size-4 shrink-0 text-muted-foreground" />
-          <Input
-            value={quickTitle}
-            onChange={(e) => setQuickTitle(e.target.value)}
-            placeholder={
-              mode === "my"
-                ? "Quick add a task assigned to you and press Enter..."
-                : mode === "today"
-                  ? "Quick add a task due today and press Enter..."
-                  : "Quick add a task and press Enter..."
-            }
-            className="h-8 flex-1 border-0 bg-transparent px-1 text-sm shadow-none focus-visible:ring-0"
-          />
-          <Button
-            type="submit"
-            size="sm"
-            className="h-8"
-            disabled={quickAdding || !quickTitle.trim()}
-          >
-            {quickAdding && <Loader2 className="mr-1.5 size-3.5 animate-spin" />}
-            Add
-          </Button>
-        </form>
-      )}
+      {/* Server-Paginated & Server-Filtered DataTable */}
+      <DataTable
+        columns={columns}
+        data={paged.tasks}
+        getRowId={(r) => String(r.id)}
+        isLoading={isTableLoading}
+        enableRowSelection={canManage || canDelete}
+        enableColumnVisibility
+        manualSorting
+        sorting={sorting}
+        onSortingChange={(next) => {
+          setSorting(next);
+          setPage(1);
+        }}
+        onRowClick={(row) => openEdit(row, "details")}
+        pagination={{
+          page,
+          pageSize,
+          totalItems: paged.total,
+          onPageChange: setPage,
+          onPageSizeChange: (nextSize) => {
+            setPageSize(nextSize);
+            setPage(1);
+          },
+        }}
+        toolbar={
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+            {(mode === "all" || mode === "my") && (
+              <Tabs
+                value={statusFilter}
+                onValueChange={(v) => {
+                  setStatusFilter(v as "all" | "open" | "closed");
+                  setPage(1);
+                }}
+              >
+                <TabsList variant="line">
+                  <TabsTrigger value="all" className="px-3">
+                    All ({meta.stats.total})
+                  </TabsTrigger>
+                  <TabsTrigger value="open" className="px-3">
+                    Open ({meta.stats.open})
+                  </TabsTrigger>
+                  <TabsTrigger value="closed" className="px-3">
+                    Done ({meta.stats.completed})
+                  </TabsTrigger>
+                </TabsList>
+              </Tabs>
+            )}
 
-      {/* Filters */}
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="relative w-full sm:w-64">
-          <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Filter tasks..."
-            className="h-8 rounded-lg bg-card pl-8 text-xs"
-          />
-        </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative w-full sm:w-56">
+                <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  value={search}
+                  onChange={(e) => {
+                    setSearch(e.target.value);
+                    setPage(1);
+                  }}
+                  placeholder="Search tasks..."
+                  className="h-8 bg-card pl-8 text-xs"
+                />
+              </div>
 
-        {(mode === "all" || mode === "my") && (
-          <Select
-            value={statusFilter}
-            onValueChange={(v) =>
-              v && setStatusFilter(v as "all" | "open" | "closed")
-            }
-          >
-            <SelectTrigger size="sm" className="rounded-lg bg-card">
-              <SelectValue>
-                {statusFilter === "all"
-                  ? "Status"
-                  : statusFilter === "open"
-                    ? "Open"
-                    : "Done"}
-              </SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All statuses</SelectItem>
-              <SelectItem value="open">Open</SelectItem>
-              <SelectItem value="closed">Done</SelectItem>
-            </SelectContent>
-          </Select>
-        )}
+              <Select
+                value={priorityFilter}
+                onValueChange={(v) => {
+                  if (!v) return;
+                  setPriorityFilter(String(v));
+                  setPage(1);
+                }}
+              >
+                <SelectTrigger size="sm" className="rounded-lg bg-card">
+                  <SelectValue>
+                    {priorityFilter === "all"
+                      ? "Priority"
+                      : (TASK_PRIORITY_META[priorityFilter as TaskPriority]
+                          ?.label ?? priorityFilter)}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All priorities</SelectItem>
+                  {TASK_PRIORITIES.map((p) => (
+                    <SelectItem key={p} value={p}>
+                      {TASK_PRIORITY_META[p].label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
 
-        <Select
-          value={priorityFilter}
-          onValueChange={(v) => v && setPriorityFilter(String(v))}
-        >
-          <SelectTrigger size="sm" className="rounded-lg bg-card">
-            <SelectValue>
-              {priorityFilter === "all"
-                ? "Priority"
-                : (TASK_PRIORITY_META[priorityFilter as TaskPriority]?.label ??
-                  priorityFilter)}
-            </SelectValue>
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All priorities</SelectItem>
-            {TASK_PRIORITIES.map((p) => (
-              <SelectItem key={p} value={p}>
-                {TASK_PRIORITY_META[p].label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+              <Select
+                value={typeFilter}
+                onValueChange={(v) => {
+                  if (!v) return;
+                  setTypeFilter(String(v));
+                  setPage(1);
+                }}
+              >
+                <SelectTrigger size="sm" className="rounded-lg bg-card">
+                  <SelectValue>
+                    {typeFilter === "all"
+                      ? "Type"
+                      : (TASK_TYPE_META[typeFilter as TaskType]?.label ??
+                        typeFilter)}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All types</SelectItem>
+                  {TASK_TYPES.map((t) => (
+                    <SelectItem key={t} value={t}>
+                      {TASK_TYPE_META[t].label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
 
-        <Select
-          value={typeFilter}
-          onValueChange={(v) => v && setTypeFilter(String(v))}
-        >
-          <SelectTrigger size="sm" className="rounded-lg bg-card">
-            <SelectValue>
-              {typeFilter === "all"
-                ? "Type"
-                : (TASK_TYPE_META[typeFilter as TaskType]?.label ?? typeFilter)}
-            </SelectValue>
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All types</SelectItem>
-            {TASK_TYPES.map((t) => (
-              <SelectItem key={t} value={t}>
-                {TASK_TYPE_META[t].label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+              <Select
+                value={labelFilter}
+                onValueChange={(v) => {
+                  if (!v) return;
+                  setLabelFilter(String(v));
+                  setPage(1);
+                }}
+              >
+                <SelectTrigger size="sm" className="rounded-lg bg-card">
+                  <SelectValue>
+                    {labelFilter === "all"
+                      ? "Label"
+                      : (meta.availableLabels.find((l) => l.id === labelFilter)
+                          ?.name ?? "Label")}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All labels</SelectItem>
+                  {meta.availableLabels.map((lbl) => (
+                    <SelectItem key={lbl.id} value={lbl.id}>
+                      {lbl.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
 
-        {mode !== "my" && (
-          <Select
-            value={assigneeFilter}
-            onValueChange={(v) => v && setAssigneeFilter(String(v))}
-          >
-            <SelectTrigger size="sm" className="rounded-lg bg-card">
-              <SelectValue>
-                {assigneeFilter === "all"
-                  ? "Assignee"
-                  : assigneeFilter === "unassigned"
-                    ? "Unassigned"
-                    : (empMap.get(Number(assigneeFilter)) ?? "Assignee")}
-              </SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">Everyone</SelectItem>
-              <SelectItem value="unassigned">Unassigned</SelectItem>
-              {members.map((m) => (
-                <SelectItem key={m.id} value={String(m.id)}>
-                  {m.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        )}
+              {mode !== "my" && (
+                <Select
+                  value={assigneeFilter}
+                  onValueChange={(v) => {
+                    if (!v) return;
+                    setAssigneeFilter(String(v));
+                    setPage(1);
+                  }}
+                >
+                  <SelectTrigger size="sm" className="rounded-lg bg-card">
+                    <SelectValue>
+                      {assigneeFilter === "all"
+                        ? "Assignee"
+                        : assigneeFilter === "unassigned"
+                          ? "Unassigned"
+                          : (meta.empMap.get(Number(assigneeFilter)) ??
+                            "Assignee")}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">Everyone</SelectItem>
+                    <SelectItem value="unassigned">Unassigned</SelectItem>
+                    {meta.members.map((m) => (
+                      <SelectItem key={m.id} value={String(m.id)}>
+                        {m.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
 
-        {sourceApps.length > 1 && (
-          <Select
-            value={sourceFilter}
-            onValueChange={(v) => v && setSourceFilter(String(v))}
-          >
-            <SelectTrigger size="sm" className="rounded-lg bg-card">
-              <SelectValue>
-                {sourceFilter === "all"
-                  ? "App"
-                  : (TASK_SOURCE_APP_LABELS[sourceFilter] ?? sourceFilter)}
-              </SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All apps</SelectItem>
-              {sourceApps.map((app) => (
-                <SelectItem key={app} value={app}>
-                  {TASK_SOURCE_APP_LABELS[app] ?? app}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        )}
-
-        {hasActiveFilter && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="h-8 px-2 text-xs text-muted-foreground"
-            onClick={resetFilters}
-          >
-            Reset
-          </Button>
-        )}
-      </div>
-
-      {/* Bulk action bar */}
-      {selectedIds.length > 0 && (canManage || canDelete) && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/30 bg-primary/5 px-4 py-2.5 text-xs">
-          <span className="font-medium">
-            {selectedIds.length} task(s) selected
-          </span>
-          <div className="flex items-center gap-2">
+              {hasActiveFilter && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="h-8 px-2 text-xs text-muted-foreground"
+                  onClick={resetFilters}
+                >
+                  Reset
+                </Button>
+              )}
+            </div>
+          </div>
+        }
+        renderBulkActions={(selectedRows, clearSelection) => (
+          <>
             {canManage && (
               <Button
                 type="button"
-                size="xs"
+                size="sm"
                 variant="outline"
                 disabled={bulkBusy}
-                onClick={() => void handleBulkComplete()}
+                onClick={() =>
+                  void handleBulkComplete(selectedRows, clearSelection)
+                }
               >
-                <Check className="mr-1 size-3" />
-                Mark Done
+                <CheckCircle2 data-icon="inline-start" />
+                Complete
               </Button>
             )}
             {canDelete && (
               <Button
                 type="button"
-                size="xs"
+                size="sm"
                 variant="destructive"
                 disabled={bulkBusy}
-                onClick={handleBulkDelete}
+                onClick={() => handleBulkDelete(selectedRows, clearSelection)}
               >
-                <Trash2 className="mr-1 size-3" />
-                Delete
+                <Trash2 data-icon="inline-start" />
+                Delete ({selectedRows.length})
               </Button>
             )}
-            <Button
-              type="button"
-              size="xs"
-              variant="ghost"
-              onClick={() => setSelectedIds([])}
-            >
-              Clear
-            </Button>
-          </div>
-        </div>
-      )}
-
-      {/* Table */}
-      <div className="min-w-0 overflow-hidden rounded-xl border bg-card">
-        {isInitialLoading ? (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                {(canManage || canDelete) && <TableHead className="w-9" />}
-                <TableHead className="w-10" />
-                <TableHead>Task</TableHead>
-                <TableHead>Assignee</TableHead>
-                <TableHead>Due</TableHead>
-                <TableHead>Priority</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead className="w-24 text-right">Actions</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {[0, 1, 2, 3, 4].map((idx) => (
-                <TableRow key={idx}>
-                  {(canManage || canDelete) && (
-                    <TableCell>
-                      <Skeleton className="size-4 rounded" />
-                    </TableCell>
-                  )}
-                  <TableCell>
-                    <Skeleton className="size-4 rounded" />
-                  </TableCell>
-                  <TableCell>
-                    <div className="flex flex-col gap-1">
-                      <Skeleton className="h-3.5 w-48 max-w-full" />
-                      <Skeleton className="h-3 w-24" />
-                    </div>
-                  </TableCell>
-                  <TableCell>
-                    <Skeleton className="h-3.5 w-24" />
-                  </TableCell>
-                  <TableCell>
-                    <Skeleton className="h-3.5 w-20" />
-                  </TableCell>
-                  <TableCell>
-                    <Skeleton className="h-3.5 w-14" />
-                  </TableCell>
-                  <TableCell>
-                    <Skeleton className="h-5 w-18 rounded-full" />
-                  </TableCell>
-                  <TableCell className="text-right">
-                    <div className="inline-flex gap-1">
-                      <Skeleton className="size-7 rounded-md" />
-                      <Skeleton className="size-7 rounded-md" />
-                    </div>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        ) : filtered.length === 0 ? (
-          <Empty className="py-12">
+          </>
+        )}
+        emptyState={
+          <Empty className="border bg-card py-12">
             <EmptyHeader>
               <EmptyMedia variant="icon">
                 <ListTodo />
               </EmptyMedia>
-              <EmptyTitle>No tasks found</EmptyTitle>
+              <EmptyTitle>
+                {hasActiveFilter ? "No matching tasks" : "No tasks found"}
+              </EmptyTitle>
               <EmptyDescription>
-                {mode === "overdue"
-                  ? "Great! No overdue tasks right now."
-                  : mode === "my"
-                    ? "You have no tasks matching the active filters."
-                    : "Create tasks to track follow-ups, inquiries, and checklists."}
+                {hasActiveFilter
+                  ? "Try clearing your search or changing status, priority, or label filters."
+                  : mode === "overdue"
+                    ? "Great! No overdue tasks right now."
+                    : mode === "my"
+                      ? "You have no tasks matching the active filters."
+                      : "Create tasks to track follow-ups, inquiries, and checklists."}
               </EmptyDescription>
             </EmptyHeader>
-            {canManage && mode !== "overdue" && (
-              <Button size="sm" onClick={openCreate}>
-                <Plus className="mr-1.5 size-4" />
-                New Task
-              </Button>
-            )}
+            <EmptyContent>
+              {hasActiveFilter ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={resetFilters}
+                >
+                  Reset Filters
+                </Button>
+              ) : (
+                canManage &&
+                mode !== "overdue" && (
+                  <Button size="sm" onClick={openCreate}>
+                    <Plus data-icon="inline-start" />
+                    New Task
+                  </Button>
+                )
+              )}
+            </EmptyContent>
           </Empty>
-        ) : (
-          <div className="overflow-x-auto">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  {(canManage || canDelete) && (
-                    <TableHead className="w-9">
-                      <Checkbox
-                        checked={allVisibleSelected}
-                        onCheckedChange={toggleSelectAll}
-                        aria-label="Select all visible tasks"
-                      />
-                    </TableHead>
-                  )}
-                  <TableHead className="w-10" />
-                  <TableHead>Task</TableHead>
-                  <TableHead>Assignee</TableHead>
-                  <TableHead>Due</TableHead>
-                  <TableHead>Priority</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead className="w-24 text-right">Actions</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {filtered.map((t) => {
-                  const id = Number(t.id);
-                  const st = t.status as TaskStatus;
-                  const done = st === "completed";
-                  const overdue = isTaskOverdue(t.dueDate, st);
-                  const daysLeft = t.dueDate ? diffDaysFromToday(t.dueDate) : 0;
-                  const stMeta = TASK_STATUS_META[st];
-                  const prioMeta = TASK_PRIORITY_META[t.priority as TaskPriority];
-                  const typeMeta = TASK_TYPE_META[t.type as TaskType];
-                  const recurrence = (t.recurrence as TaskRecurrence) || "none";
-                  const assigneeId = extractRelationId(t.assignee);
-                  const assigneeName = empMap.get(assigneeId);
-                  const subCount = subtaskCounts.get(id);
-                  const comCount = commentCounts.get(id) ?? 0;
-                  const canToggle =
-                    canManage || (currentUserId > 0 && assigneeId === currentUserId);
-                  const isSelected = selectedIds.includes(id);
-
-                  return (
-                    <TableRow
-                      key={id}
-                      className={canManage ? "cursor-pointer" : undefined}
-                      onClick={() => {
-                        if (canManage) openEdit(t);
-                      }}
-                    >
-                      {(canManage || canDelete) && (
-                        <TableCell onClick={(e) => e.stopPropagation()}>
-                          <Checkbox
-                            checked={isSelected}
-                            onCheckedChange={() => toggleSelectOne(id)}
-                            aria-label={`Select ${t.title}`}
-                          />
-                        </TableCell>
-                      )}
-                      <TableCell onClick={(e) => e.stopPropagation()}>
-                        <button
-                          type="button"
-                          disabled={!canToggle}
-                          onClick={() => void handleToggleDone(t)}
-                          className={`flex size-4 items-center justify-center rounded border transition-colors ${
-                            done
-                              ? "border-emerald-500 bg-emerald-500 text-white"
-                              : "border-muted-foreground/40 hover:border-primary"
-                          } ${!canToggle ? "cursor-not-allowed opacity-50" : "cursor-pointer"}`}
-                        >
-                          {done && <Check className="size-3" />}
-                        </button>
-                      </TableCell>
-                      <TableCell>
-                        <div
-                          className={`text-xs font-medium ${
-                            done ? "text-muted-foreground line-through" : ""
-                          }`}
-                        >
-                          {t.title}
-                        </div>
-                        <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
-                          <span>{typeMeta?.label ?? t.type}</span>
-                          {t.sourceApp && t.sourceApp !== "tasks" && (
-                            <Badge variant="outline" className="h-4 px-1.5 text-[9px]">
-                              {TASK_SOURCE_APP_LABELS[t.sourceApp] ?? t.sourceApp}
-                            </Badge>
-                          )}
-                          {recurrence !== "none" && (
-                            <span className="inline-flex items-center gap-0.5 text-[10px]">
-                              <Repeat className="size-2.5" />
-                              {TASK_RECURRENCE_META[recurrence]?.label}
-                            </span>
-                          )}
-                          {subCount && subCount.total > 0 && (
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                if (canManage) openEdit(t, "checklist");
-                              }}
-                              className="inline-flex cursor-pointer items-center gap-0.5 text-[10px] hover:text-foreground"
-                            >
-                              <CheckSquare className="size-2.5" />
-                              {subCount.done}/{subCount.total}
-                            </button>
-                          )}
-                          {comCount > 0 && (
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                if (canManage) openEdit(t, "comments");
-                              }}
-                              className="inline-flex cursor-pointer items-center gap-0.5 text-[10px] hover:text-foreground"
-                            >
-                              <MessageSquare className="size-2.5" />
-                              {comCount}
-                            </button>
-                          )}
-                        </div>
-                      </TableCell>
-                      <TableCell className="text-xs text-muted-foreground">
-                        {assigneeName || "—"}
-                      </TableCell>
-                      <TableCell className="whitespace-nowrap text-xs">
-                        {t.dueDate ? (
-                          <>
-                            <div
-                              className={
-                                overdue
-                                  ? "font-medium text-rose-600 dark:text-rose-400"
-                                  : ""
-                              }
-                            >
-                              {formatShortDate(t.dueDate)}
-                            </div>
-                            {!isTaskClosed(st) && (
-                              <div
-                                className={`text-[10px] ${
-                                  overdue
-                                    ? "text-rose-600 dark:text-rose-400"
-                                    : daysLeft === 0
-                                      ? "text-amber-600 dark:text-amber-400"
-                                      : "text-muted-foreground"
-                                }`}
-                              >
-                                {overdue
-                                  ? `${Math.abs(daysLeft)}d overdue`
-                                  : daysLeft === 0
-                                    ? "Today"
-                                    : `${daysLeft}d left`}
-                              </div>
-                            )}
-                          </>
-                        ) : (
-                          <span className="text-muted-foreground">—</span>
-                        )}
-                      </TableCell>
-                      <TableCell
-                        className={`text-xs font-medium ${prioMeta?.className ?? ""}`}
-                      >
-                        {prioMeta?.label ?? t.priority}
-                      </TableCell>
-                      <TableCell>
-                        <Badge
-                          variant="outline"
-                          className={`whitespace-nowrap text-[10px] ${stMeta?.className ?? ""}`}
-                        >
-                          {stMeta?.label ?? st}
-                        </Badge>
-                      </TableCell>
-                      <TableCell
-                        className="text-right"
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        <div className="inline-flex gap-1">
-                          {canManage && (
-                            <Button
-                              size="icon-xs"
-                              variant="ghost"
-                              title="Edit"
-                              onClick={() => openEdit(t)}
-                            >
-                              <Pencil className="size-3.5" />
-                            </Button>
-                          )}
-                          {canDelete && (
-                            <Button
-                              size="icon-xs"
-                              variant="ghost"
-                              title="Delete"
-                              className="text-muted-foreground hover:text-destructive"
-                              onClick={() => handleDelete(t)}
-                            >
-                              <Trash2 className="size-3.5" />
-                            </Button>
-                          )}
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
-          </div>
-        )}
-      </div>
+        }
+      />
     </div>
   );
 }

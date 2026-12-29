@@ -8,7 +8,6 @@ import {
   EmployeeExpenseClaimModel,
   EmployeeJobModel,
   EmployeeLeaveModel,
-  EmployeeLifecycleTaskModel,
   EmployeePayrollModel,
   EmployeePerformanceModel,
   EmployeeSalaryStructureModel,
@@ -54,7 +53,6 @@ const config: AppConfig = {
   ai: {
     models: {
       EmployeeDocumentModel,
-      EmployeeLifecycleTaskModel,
       EmployeeLeaveModel,
       EmployeePayrollModel,
       EmployeeSalaryStructureModel,

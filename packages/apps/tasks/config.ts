@@ -6,7 +6,12 @@ import {
   UserCheck,
 } from "lucide-react";
 import type { AppConfig } from "xanos";
-import { TaskCommentModel, TaskModel, TaskSubtaskModel } from "./db";
+import {
+  TaskAssigneeModel,
+  TaskCommentModel,
+  TaskModel,
+  TaskSubtaskModel,
+} from "./db";
 import { tasksDrawers } from "./drawers";
 import { tasksPermission } from "./permission";
 import { tasksWidgets } from "./widgets";
@@ -55,7 +60,12 @@ const config: AppConfig = {
     { label: "Overdue", icon: AlertTriangle, href: "/overdue", permission: "view" },
   ],
   ai: {
-    models: { TaskModel, TaskSubtaskModel, TaskCommentModel },
+    models: {
+      TaskModel,
+      TaskSubtaskModel,
+      TaskCommentModel,
+      TaskAssigneeModel,
+    },
     navigate: [
       { name: "tasks_all", url: "/tasks", description: "All tasks across all apps" },
       { name: "tasks_my", url: "/tasks/my", description: "Tasks assigned to the current user" },

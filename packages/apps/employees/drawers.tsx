@@ -49,7 +49,6 @@ import {
   EmployeeExpenseClaimModel,
   EmployeeJobModel,
   EmployeeLeaveModel,
-  EmployeeLifecycleTaskModel,
   EmployeePerformanceModel,
   EmployeeSalaryStructureModel,
   EmployeeTrainingModel,
@@ -63,8 +62,6 @@ import {
   type JobStatus,
   type LeaveStatus,
   type LeaveType,
-  type LifecycleTaskStatus,
-  type LifecycleType,
   type TrainingStatus,
 } from "./db";
 import {
@@ -1133,151 +1130,6 @@ function DocumentDrawerContent({
         <Button type="submit" disabled={saving}>
           {saving && <Loader2 className="mr-1.5 size-4 animate-spin" />}
           Save Document
-        </Button>
-      </div>
-    </form>
-  );
-}
-
-/* -------------------------------------------------------------------------- */
-/* Lifecycle Task Drawer                                                      */
-/* -------------------------------------------------------------------------- */
-
-function LifecycleTaskDrawerContent({
-  props,
-  close,
-  success,
-}: AppDrawerComponentProps<{ task?: any; item?: any; defaultType?: LifecycleType }>) {
-  const workspace = useUserBranchWorkspace();
-  const orgId = workspace?.org.id ?? 0;
-  const existing = props?.task ?? props?.item ?? null;
-  const staffState = useStaffOptions(orgId);
-  const staff = staffState.data ?? [];
-  const [teamId, setTeamId] = useState("");
-  const resolvedTeamId = resolveInitialTeamId(
-    staff,
-    extractRelationId(existing?.employee),
-    teamId,
-  );
-  const [title, setTitle] = useState(String(existing?.title ?? ""));
-  const [type, setType] = useState<LifecycleType>(
-    (existing?.type as LifecycleType) || props?.defaultType || "onboarding",
-  );
-  const [status, setStatus] = useState<LifecycleTaskStatus>(
-    (existing?.status as LifecycleTaskStatus) || "pending",
-  );
-  const [saving, setSaving] = useState(false);
-
-  if (!workspace) return null;
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!title.trim() || !resolvedTeamId) {
-      toast.add({
-        title: "Employee and task title are required.",
-        type: "error",
-      });
-      return;
-    }
-    setSaving(true);
-    try {
-      const empId = Number(resolvedTeamId);
-      const data = {
-        organization: workspace.org.id,
-        employee: empId,
-        title: title.trim(),
-        type,
-        status,
-      };
-      if (existing?.id) {
-        await EmployeeLifecycleTaskModel.update({
-          where: { id: existing.id },
-          data,
-        });
-        toast.add({ title: "Task updated.", type: "success" });
-      } else {
-        await EmployeeLifecycleTaskModel.create({ data });
-        toast.add({ title: "Task added.", type: "success" });
-      }
-      success();
-    } catch (err) {
-      toast.add({
-        title: err instanceof Error ? err.message : "Failed to save.",
-        type: "error",
-      });
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  return (
-    <form onSubmit={handleSubmit} className="flex h-full min-h-0 flex-1 flex-col">
-      <ScrollArea className="min-h-0 flex-1">
-        <div className="flex flex-col gap-4 p-5">
-          <StaffSelectField
-            staff={staff}
-            value={resolvedTeamId}
-            onChange={setTeamId}
-          />
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="lc-title">Task Title *</Label>
-            <Input
-              id="lc-title"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              required
-            />
-          </div>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="flex flex-col gap-1.5">
-              <Label>Checklist Type</Label>
-              <Select
-                value={type}
-                onValueChange={(v) => v && setType(v as LifecycleType)}
-              >
-                <SelectTrigger className="w-full">
-                  <SelectValue>
-                    {type === "offboarding" ? "Offboarding" : "Onboarding"}
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="onboarding">Onboarding</SelectItem>
-                  <SelectItem value="offboarding">Offboarding</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label>Status</Label>
-              <Select
-                value={status}
-                onValueChange={(v) => v && setStatus(v as LifecycleTaskStatus)}
-              >
-                <SelectTrigger className="w-full">
-                  <SelectValue>
-                    {status === "completed"
-                      ? "Completed"
-                      : status === "in_progress"
-                        ? "In Progress"
-                        : "Pending"}
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="pending">Pending</SelectItem>
-                  <SelectItem value="in_progress">In Progress</SelectItem>
-                  <SelectItem value="completed">Completed</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-        </div>
-      </ScrollArea>
-      <div className="flex justify-end gap-2 border-t p-4">
-        <Button type="button" variant="outline" onClick={close}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={saving}>
-          {saving && <Loader2 className="mr-1.5 size-4 animate-spin" />}
-          Save Task
         </Button>
       </div>
     </form>
@@ -2493,12 +2345,5 @@ export const employeesDrawers: Record<string, AppDrawerConfig<any, any>> = {
     size: "md",
     permission: "manage",
     component: DocumentDrawerContent,
-  },
-  lifecycle_task: {
-    title: "Checklist Task",
-    description: "Add an onboarding or offboarding task.",
-    size: "md",
-    permission: "manage",
-    component: LifecycleTaskDrawerContent,
   },
 };

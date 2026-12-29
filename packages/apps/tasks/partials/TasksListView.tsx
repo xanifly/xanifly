@@ -123,7 +123,9 @@ export function TasksListView({ mode, title, description }: TasksListViewProps) 
   const currentUserId = Auth.data()?.id ?? 0;
   const orgId = workspace?.org.id ?? 0;
   const canManage = tasksPermission.has("manage");
+  const canViewAll = tasksPermission.has("view_all") || canManage;
   const canDelete = tasksPermission.has("delete");
+  const scopeToMine = !canViewAll;
 
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebouncedValue(search, 250);
@@ -167,8 +169,8 @@ export function TasksListView({ mode, title, description }: TasksListViewProps) 
     isLoading: isMetaLoading,
     reload: reloadMeta,
   } = useSync(
-    () => fetchTasksMeta({ orgId, mode, currentUserId }),
-    [orgId, mode, currentUserId],
+    () => fetchTasksMeta({ orgId, mode, currentUserId, scopeToMine }),
+    [orgId, mode, currentUserId, scopeToMine],
   );
 
   const {
@@ -181,6 +183,7 @@ export function TasksListView({ mode, title, description }: TasksListViewProps) 
         orgId,
         mode,
         currentUserId,
+        scopeToMine,
         page,
         pageSize,
         statusFilter,
@@ -196,6 +199,7 @@ export function TasksListView({ mode, title, description }: TasksListViewProps) 
       orgId,
       mode,
       currentUserId,
+      scopeToMine,
       page,
       pageSize,
       statusFilter,

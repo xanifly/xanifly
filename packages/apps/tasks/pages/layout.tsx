@@ -9,25 +9,32 @@ import {
 import { orgBranchHref } from "xanos";
 import { useUserBranchWorkspace } from "xanos/hooks";
 import { SectionSidebarLayout, type SectionSidebarGroup } from "xanos/ui";
+import { tasksPermission } from "../permission";
 
 export default function TasksLayout({ children }: { children: ReactNode }) {
   const workspace = useUserBranchWorkspace();
   if (!workspace) return null;
 
   const baseHref = `${orgBranchHref(workspace.org.oid, workspace.branch.bid)}/tasks`;
+  const canViewAll =
+    tasksPermission.has("view_all") || tasksPermission.has("manage");
 
   const navGroups: SectionSidebarGroup[] = [
     {
       label: "Tasks",
       items: [
-        {
-          label: "All Tasks",
-          title: "Tasks",
-          description: "All tasks across every app",
-          href: baseHref,
-          icon: ListTodo,
-          exact: true,
-        },
+        ...(canViewAll
+          ? [
+              {
+                label: "All Tasks",
+                title: "Tasks",
+                description: "All tasks across every app",
+                href: baseHref,
+                icon: ListTodo,
+                exact: true,
+              },
+            ]
+          : []),
         {
           label: "My Tasks",
           title: "My Tasks",

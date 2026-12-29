@@ -202,6 +202,7 @@ function TaskDrawerContent({
   const isEdit = taskId > 0;
   const canAssign = tasksPermission.has("assign");
   const canManage = tasksPermission.has("manage");
+  const canComment = tasksPermission.has("comment") || canManage;
   const canDelete = tasksPermission.has("delete");
 
   const [activeTab, setActiveTab] = useState<TaskDrawerTab>(
@@ -707,7 +708,7 @@ function TaskDrawerContent({
 
   const handleAddComment = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newComment.trim() || !isEdit) return;
+    if (!newComment.trim() || !isEdit || !canComment) return;
     setCommentBusy(true);
     try {
       await Tasks.addComment({
@@ -1128,35 +1129,46 @@ function TaskDrawerContent({
             </div>
           </ScrollArea>
 
-          <form
-            onSubmit={(e) => void handleAddComment(e)}
-            className="flex flex-col gap-2 border-t p-4"
-          >
-            <Textarea
-              rows={2}
-              value={newComment}
-              onChange={(e) => setNewComment(e.target.value)}
-              placeholder="Write a comment or follow-up update..."
-              className="text-xs"
-            />
-            <div className="flex justify-end gap-2">
+          {canComment ? (
+            <form
+              onSubmit={(e) => void handleAddComment(e)}
+              className="flex flex-col gap-2 border-t p-4"
+            >
+              <Textarea
+                rows={2}
+                value={newComment}
+                onChange={(e) => setNewComment(e.target.value)}
+                placeholder="Write a comment or follow-up update..."
+                className="text-xs"
+              />
+              <div className="flex justify-end gap-2">
+                <Button type="button" variant="outline" size="sm" onClick={close}>
+                  Close
+                </Button>
+                <Button
+                  type="submit"
+                  size="sm"
+                  disabled={commentBusy || !newComment.trim()}
+                >
+                  {commentBusy ? (
+                    <Loader2 className="mr-1.5 size-3.5 animate-spin" />
+                  ) : (
+                    <Send className="mr-1.5 size-3.5" />
+                  )}
+                  Post
+                </Button>
+              </div>
+            </form>
+          ) : (
+            <div className="flex items-center justify-between gap-2 border-t p-4">
+              <span className="text-xs text-muted-foreground">
+                You don&apos;t have permission to post comments.
+              </span>
               <Button type="button" variant="outline" size="sm" onClick={close}>
                 Close
               </Button>
-              <Button
-                type="submit"
-                size="sm"
-                disabled={commentBusy || !newComment.trim()}
-              >
-                {commentBusy ? (
-                  <Loader2 className="mr-1.5 size-3.5 animate-spin" />
-                ) : (
-                  <Send className="mr-1.5 size-3.5" />
-                )}
-                Post
-              </Button>
             </div>
-          </form>
+          )}
         </div>
       ) : (
         /* UNIFIED DETAILS VIEW (Both Create & Edit inside our main drawer!) */

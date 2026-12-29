@@ -91,6 +91,7 @@ export default function HrmPayrollPage() {
   const orgId = workspace?.org.id ?? 0;
   const currency = workspace?.org.currency ?? "BDT";
   const canPayroll = employeesPermission.has("payroll");
+  const canPayPayroll = employeesPermission.has("payroll_pay");
 
   const [month, setMonth] = useState(new Date().toISOString().slice(0, 7));
   const [busy, setBusy] = useState(false);
@@ -169,7 +170,7 @@ export default function HrmPayrollPage() {
   const payingName = payingStaff?.name ?? "Employee";
 
   const handleConfirmPay = async (account: { id: number; name: string; type: string }) => {
-    if (!payingSlip || !workspace) return;
+    if (!payingSlip || !workspace || !canPayPayroll) return;
     const slipId = Number(payingSlip.id);
     const amount = Number(payingSlip.netAmount ?? 0);
     if (!Number.isFinite(amount) || amount <= 0) {
@@ -244,7 +245,7 @@ export default function HrmPayrollPage() {
               <TableHead>Status</TableHead>
               <TableHead className="text-right">Base Salary</TableHead>
               <TableHead className="text-right">Net Payable</TableHead>
-              {canPayroll && <TableHead className="w-28 text-right">Action</TableHead>}
+              {canPayPayroll && <TableHead className="w-28 text-right">Action</TableHead>}
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -255,7 +256,7 @@ export default function HrmPayrollPage() {
                   <TableCell><Skeleton className="h-5 w-16 rounded-full" /></TableCell>
                   <TableCell className="text-right"><Skeleton className="ml-auto h-3.5 w-20" /></TableCell>
                   <TableCell className="text-right"><Skeleton className="ml-auto h-3.5 w-20" /></TableCell>
-                  {canPayroll && (
+                  {canPayPayroll && (
                     <TableCell className="text-right">
                       <Skeleton className="ml-auto h-6 w-20 rounded-md" />
                     </TableCell>
@@ -264,7 +265,7 @@ export default function HrmPayrollPage() {
               ))
             ) : slips.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={canPayroll ? 5 : 4} className="py-10 text-center text-xs text-muted-foreground">
+                <TableCell colSpan={canPayPayroll ? 5 : 4} className="py-10 text-center text-xs text-muted-foreground">
                   No payroll slips for {month}. Click &quot;Generate Slips&quot; to create them.
                 </TableCell>
               </TableRow>
@@ -295,7 +296,7 @@ export default function HrmPayrollPage() {
                       minimumFractionDigits: 2,
                     })}
                   </TableCell>
-                  {canPayroll && (
+                  {canPayPayroll && (
                     <TableCell className="text-right">
                       {slip.status === "pending" ? (
                         <Button
@@ -329,7 +330,7 @@ export default function HrmPayrollPage() {
                   </>
                 )}
               </TableCell>
-              {canPayroll && <TableCell />}
+              {canPayPayroll && <TableCell />}
             </TableRow>
           </TableFooter>
         </Table>

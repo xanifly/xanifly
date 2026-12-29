@@ -2343,7 +2343,7 @@ export const employeesDrawers: Record<string, AppDrawerConfig<any, any>> = {
     title: "Employee Document",
     description: "Track contracts, ID cards & certificates.",
     size: "md",
-    permission: "manage",
+    permission: "documents",
     component: DocumentDrawerContent,
   },
 };

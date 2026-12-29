@@ -111,13 +111,16 @@ export async function fetchTasksMeta({
   orgId,
   mode,
   currentUserId,
+  scopeToMine = false,
 }: {
   orgId: number;
   mode: TasksViewMode;
   currentUserId: number;
+  scopeToMine?: boolean;
 }): Promise<TasksMetaBundle> {
   if (!orgId) return EMPTY_TASKS_META;
 
+  const myOnly = mode === "my" || scopeToMine;
   const myTeamMemberId =
     currentUserId > 0
       ? await resolveUserTeamMemberId(orgId, currentUserId)
@@ -125,7 +128,7 @@ export async function fetchTasksMeta({
 
   const [members, myTaskIds] = await Promise.all([
     fetchOrgTeamMembers(orgId),
-    mode === "my" && myTeamMemberId > 0
+    myOnly && myTeamMemberId > 0
       ? listTeamMemberAssignedTaskIds(orgId, myTeamMemberId)
       : Promise.resolve<number[] | null>(null),
   ]);
@@ -138,10 +141,7 @@ export async function fetchTasksMeta({
   }
 
   let rows: any[] = [];
-  if (
-    mode === "my" &&
-    (!myTeamMemberId || (myTaskIds && myTaskIds.length === 0))
-  ) {
+  if (myOnly && (!myTeamMemberId || (myTaskIds && myTaskIds.length === 0))) {
     rows = [];
   } else {
     rows = (await TaskModel.find({
@@ -197,6 +197,7 @@ export async function fetchPaginatedTasks({
   orgId,
   mode,
   currentUserId,
+  scopeToMine = false,
   page,
   pageSize,
   statusFilter,
@@ -211,6 +212,7 @@ export async function fetchPaginatedTasks({
   orgId: number;
   mode: TasksViewMode;
   currentUserId: number;
+  scopeToMine?: boolean;
   page: number;
   pageSize: number;
   statusFilter: "all" | "open" | "closed";
@@ -223,7 +225,9 @@ export async function fetchPaginatedTasks({
   sortDirection?: "asc" | "desc";
 }): Promise<PaginatedTasksResult> {
   if (!orgId) return EMPTY_PAGINATED_TASKS;
-  if (mode === "my" && !currentUserId) return EMPTY_PAGINATED_TASKS;
+  if ((mode === "my" || scopeToMine) && !currentUserId) {
+    return EMPTY_PAGINATED_TASKS;
+  }
 
   const andClauses: Record<string, any>[] = [{ organization: orgId }];
   const todayYmd = getTodayYmd();
@@ -265,7 +269,7 @@ export async function fetchPaginatedTasks({
   let allowedIds: number[] | null = null;
   let excludedIds: number[] = [];
 
-  if (mode === "my") {
+  if (mode === "my" || scopeToMine) {
     const myIds = await listUserAssignedTaskIds(orgId, currentUserId);
     if (myIds.length === 0) return EMPTY_PAGINATED_TASKS;
     allowedIds = intersectIds(allowedIds, myIds);

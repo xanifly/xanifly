@@ -22,6 +22,7 @@ export default function EmployeesLayout({ children }: { children: ReactNode }) {
   if (!workspace) return null;
 
   const baseHref = `${orgBranchHref(workspace.org.oid, workspace.branch.bid)}/employees`;
+  const canDocuments = employeesPermission.has("documents");
   const canLeaves = employeesPermission.has("leaves");
   const canPayroll = employeesPermission.has("payroll");
   const canExpenses = employeesPermission.has("expenses");
@@ -138,14 +139,18 @@ export default function EmployeesLayout({ children }: { children: ReactNode }) {
           icon: Network,
           exact: true,
         },
-        {
-          label: "Documents",
-          title: "Documents",
-          description: "Contracts, ID cards & certificates",
-          href: `${baseHref}/documents`,
-          icon: FileText,
-          exact: true,
-        },
+        ...(canDocuments
+          ? [
+              {
+                label: "Documents",
+                title: "Documents",
+                description: "Contracts, ID cards & certificates",
+                href: `${baseHref}/documents`,
+                icon: FileText,
+                exact: true,
+              },
+            ]
+          : []),
         {
           label: "Onboarding & Exit",
           title: "Onboarding & Offboarding",

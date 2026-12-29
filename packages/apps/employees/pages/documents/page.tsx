@@ -84,7 +84,7 @@ async function downloadDocument(url: string, title: string) {
 export default function EmployeeDocumentsPage() {
   const workspace = useUserBranchWorkspace();
   const orgId = workspace?.org.id ?? 0;
-  const canManage = employeesPermission.has("manage");
+  const canManage = employeesPermission.has("documents");
   const canDelete = employeesPermission.has("delete");
 
   const [previewDoc, setPreviewDoc] = useState<{

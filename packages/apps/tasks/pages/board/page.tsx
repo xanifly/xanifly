@@ -347,6 +347,7 @@ export default function TasksBoardPage() {
   const orgId = workspace?.org.id ?? 0;
   const branchId = workspace?.branch.id ?? 0;
   const canManage = tasksPermission.has("manage");
+  const canViewAll = tasksPermission.has("view_all") || canManage;
 
   const [search, setSearch] = useState("");
   const [priorityFilter, setPriorityFilter] = useState<string>("all");
@@ -419,6 +420,7 @@ export default function TasksBoardPage() {
   const members = state.data?.members ?? [];
   const empMap = state.data?.empMap ?? new Map<number, string>();
   const memberMap = state.data?.memberMap ?? new Map<number, OrgTeamMember>();
+  const myTeamMemberId = state.data?.myTeamMemberId ?? 0;
   const assigneeMap = state.data?.assigneeMap ?? new Map<number, number[]>();
   const subtaskCounts =
     state.data?.subtaskCounts ?? new Map<number, { done: number; total: number }>();
@@ -432,6 +434,12 @@ export default function TasksBoardPage() {
   const filteredTasks = useMemo(() => {
     const q = search.trim().toLowerCase();
     return localTasks.filter((t) => {
+      const assigneeIds = resolveTaskAssignees(t, assigneeMap);
+      if (!canViewAll) {
+        if (myTeamMemberId <= 0 || !assigneeIds.includes(myTeamMemberId)) {
+          return false;
+        }
+      }
       if (priorityFilter !== "all" && t.priority !== priorityFilter) {
         return false;
       }
@@ -439,7 +447,6 @@ export default function TasksBoardPage() {
         const cardLabels = parseTaskLabels(t.labels);
         if (!cardLabels.some((l) => l.id === labelFilter)) return false;
       }
-      const assigneeIds = resolveTaskAssignees(t, assigneeMap);
       if (assigneeFilter !== "all") {
         if (assigneeFilter === "unassigned") {
           if (assigneeIds.length > 0) return false;
@@ -466,6 +473,8 @@ export default function TasksBoardPage() {
     search,
     priorityFilter,
     labelFilter,
+    canViewAll,
+    myTeamMemberId,
     assigneeFilter,
     empMap,
     assigneeMap,
@@ -487,8 +496,6 @@ export default function TasksBoardPage() {
   }, [filteredTasks]);
 
   if (!workspace) return null;
-
-  const myTeamMemberId = state.data?.myTeamMemberId ?? 0;
 
   const canMoveTask = (task: any): boolean => {
     const assigneeIds = resolveTaskAssignees(task, assigneeMap);

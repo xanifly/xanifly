@@ -15,23 +15,6 @@ const config: AppConfig = {
   color: "#0ea5e9",
   category: "hr",
   audience: "organization",
-  businessTypes: [
-    "retail_ecommerce",
-    "fashion_lifestyle",
-    "electronics_tech",
-    "home_living",
-    "wholesale_distribution",
-    "food_beverage",
-    "health_beauty",
-    "travel_hospitality",
-    "professional_services",
-    "education_training",
-    "manufacturing_production",
-    "construction_real_estate",
-    "transportation_logistics",
-    "agriculture_farming",
-    "other",
-  ],
   order: 91,
   onUninstall: {
     message:

@@ -1,7 +1,6 @@
 # Todo
 
 ## Core & Next
-- [x] Reuse `tasks` in `employees` onboarding/offboarding
 - [ ] Rebuild dashboard widgets from all apps
 - [ ] Make context menu customizable
 - [ ] Audit permissions across all apps
@@ -13,13 +12,13 @@
 
 ## Apps & Dock
 - [ ] Load app view details from config on Apps page
+- [ ] Redesign and enrich App & Integration doc/detail pages with fuller information (features, setup guide, permissions, AI capabilities, screenshots/previews)
 - [ ] Implement `onUninstall` data cleanup callbacks
 - [ ] Require password confirmation on app uninstall
 - [ ] Add collapsible sidebar across all apps
 - [ ] Group dock apps in edit mode
 
 ## Features & Apps
-- [ ] Offer app
 - [ ] Build `@xanos/lms` app (courses, modules/lessons, batches, enrollments) reusing `@xanos/products` (`productType: "course"` + `sourceApp`, declarative `apps.products` config), `@xanos/customers`, `@xanos/orders`, `@xanos/ratings`, and `@xanos/tasks`
 - [ ] Push notifications
 - [ ] Convert notification polling (`NotificationMenu` 10s `xansql/rpc` check) to realtime

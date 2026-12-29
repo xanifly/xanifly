@@ -25,6 +25,7 @@
 - [ ] `campaigns` (SMS / email / WhatsApp broadcast)
 - [ ] `call` *(call logs, dialer, call outcomes/notes, follow-ups via `@xanos/tasks`, linked to `@xanos/customers` & team members — reusable via `AppConfig.apps.call`)*
 - [ ] `members` *(members & students management — reuses `@xanos/customers` with `customerType: member | student`, plus `attendance` & `finance`)*
+- [ ] `offers` *(special offers, deals & discount bundles)*
 
 ## Architecture Conventions
 - Every reusable/shared app (`tasks`, `ratings`, `products`, and all upcoming apps) must expose a declarative `AppConfig.apps.<appId>` integration config so host apps can customize behavior, entity types, groups, defaults, and server-side target/rater loaders directly from their own `config.ts` without hardcoding cross-app logic.

@@ -119,8 +119,25 @@ export interface AppRatingsIntegrationConfig {
   [key: string]: any;
 }
 
+export interface AppTasksGroupConfig {
+  key: string;
+  label: string;
+  color?: string;
+}
+
+export interface AppTasksIntegrationConfig {
+  entityType?: string;
+  label?: string;
+  defaultType?: string;
+  groups?: readonly AppTasksGroupConfig[];
+  /** Optional async server-side loader returning selectable target entities. */
+  loadTargets?: (ctx: AppRatingLoaderContext) => Promise<AppRatingTargetItem[]>;
+  [key: string]: any;
+}
+
 export interface AppIntegrationsConfig {
   ratings?: AppRatingsIntegrationConfig;
+  tasks?: AppTasksIntegrationConfig;
   [appId: string]: any;
 }
 

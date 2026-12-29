@@ -14,6 +14,33 @@ import {
   EmployeeTrainingModel,
 } from "./db";
 
+async function loadActiveEmployeeTargets(orgId: number, search?: string) {
+  const q = search?.trim() ?? "";
+  const rows = (await OrganizationTeamModel.find({
+    where: {
+      organization: orgId,
+      ...(q
+        ? {
+            OR: [
+              { name: { contains: q } },
+              { employeeCode: { contains: q } },
+            ],
+          }
+        : {}),
+    },
+    select: { id: true, name: true, employeeCode: true, status: true },
+    order: { name: "asc" },
+    limit: { take: 50 },
+  }).catch(() => [])) as any[];
+  return (rows ?? [])
+    .filter((r) => r.status !== "inactive" && r.status !== "terminated")
+    .map((r) => ({
+      id: Number(r.id),
+      name: String(r.name ?? `Employee #${r.id}`),
+      subtitle: r.employeeCode ? String(r.employeeCode) : null,
+    }));
+}
+
 const config: AppConfig = {
   type: "app",
   id: "employees",
@@ -55,32 +82,8 @@ const config: AppConfig = {
       entityType: "employee",
       label: "Employee",
       defaultCriteria: ["Quality", "Communication", "Punctuality"],
-      async loadTargets({ orgId, search }) {
-        const q = search?.trim() ?? "";
-        const rows = (await OrganizationTeamModel.find({
-          where: {
-            organization: orgId,
-            ...(q
-              ? {
-                  OR: [
-                    { name: { contains: q } },
-                    { employeeCode: { contains: q } },
-                  ],
-                }
-              : {}),
-          },
-          select: { id: true, name: true, employeeCode: true, status: true },
-          order: { name: "asc" },
-          limit: { take: 50 },
-        }).catch(() => [])) as any[];
-        return (rows ?? [])
-          .filter((r) => r.status !== "inactive" && r.status !== "terminated")
-          .map((r) => ({
-            id: Number(r.id),
-            name: String(r.name ?? `Employee #${r.id}`),
-            subtitle: r.employeeCode ? String(r.employeeCode) : null,
-          }));
-      },
+      loadTargets: ({ orgId, search }) =>
+        loadActiveEmployeeTargets(orgId, search),
       async loadRaters({ orgId, search }) {
         const q = search?.trim() ?? "";
         const rows = (await OrganizationTeamModel.find({
@@ -121,6 +124,15 @@ const config: AppConfig = {
             };
           });
       },
+    },
+    tasks: {
+      entityType: "employee",
+      label: "Employee",
+      defaultType: "checklist",
+      groups: [
+        { key: "onboarding", label: "Onboarding", color: "emerald" },
+        { key: "offboarding", label: "Offboarding", color: "rose" },
+      ],
     },
   },
   ai: {

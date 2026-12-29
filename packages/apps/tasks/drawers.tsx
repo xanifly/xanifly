@@ -10,6 +10,7 @@ import {
   Clock,
   Flag,
   Layers,
+  Link2,
   Loader2,
   MessageSquare,
   MoreHorizontal,
@@ -30,6 +31,7 @@ import {
   type AppDrawerComponentProps,
   type AppDrawerConfig,
 } from "xanos";
+import { getRegisteredApps } from "xanos/apps";
 import { useUserBranchWorkspace } from "xanos/hooks";
 import {
   Avatar,
@@ -234,10 +236,76 @@ function TaskDrawerContent({
   const [assigneeIds, setAssigneeIds] = useState<number[]>(() =>
     normalizeAssigneeIds(props?.initialAssigneeIds),
   );
-  const groupKey = String(existing?.groupKey ?? props?.groupKey ?? "");
-  const resolvedSourceApp = String(
-    existing?.sourceApp ?? props?.sourceApp ?? "tasks",
+  const taskAppTargets =
+    !isEdit && !props?.sourceApp && !props?.entityId
+      ? getRegisteredApps()
+          .filter((app) => Boolean(app.apps?.tasks))
+          .map((app) => {
+            const cfg = app.apps!.tasks!;
+            return {
+              sourceApp: app.id,
+              entityType: String(cfg.entityType || app.id),
+              label: String(cfg.label || app.name),
+              defaultType: (cfg.defaultType as TaskType) || undefined,
+              groups: Array.isArray(cfg.groups) ? cfg.groups : [],
+              loadTargets: cfg.loadTargets,
+            };
+          })
+      : [];
+  const [sourceAppState, setSourceAppState] = useState<string>(
+    String(existing?.sourceApp ?? props?.sourceApp ?? "tasks"),
   );
+  const [entityTypeState, setEntityTypeState] = useState<string>(
+    String(existing?.entityType ?? props?.entityType ?? ""),
+  );
+  const [entityIdState, setEntityIdState] = useState<number | null>(
+    Number(existing?.entityId ?? props?.entityId ?? 0) || null,
+  );
+  const [entityTargetName, setEntityTargetName] = useState<string>("");
+  const [targetSearch, setTargetSearch] = useState<string>("");
+  const [debouncedTargetSearch, setDebouncedTargetSearch] = useState<string>("");
+  const [targetPopoverOpen, setTargetPopoverOpen] = useState(false);
+  const [groupKeyState, setGroupKeyState] = useState<string>(
+    String(existing?.groupKey ?? props?.groupKey ?? ""),
+  );
+
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedTargetSearch(targetSearch), 250);
+    return () => clearTimeout(timer);
+  }, [targetSearch]);
+
+  const resolvedSourceApp = isEdit
+    ? String(existing?.sourceApp ?? "tasks")
+    : sourceAppState;
+  const groupKey = isEdit
+    ? String(existing?.groupKey ?? "")
+    : groupKeyState;
+  const activeTaskAppConfig = getRegisteredApps().find(
+    (app) => app.id === resolvedSourceApp,
+  )?.apps?.tasks;
+  const activeTaskGroups = activeTaskAppConfig?.groups ?? [];
+  const activeTargetLoader = activeTaskAppConfig?.loadTargets;
+
+  const targetOptionsState = useSync(
+    () =>
+      !isEdit && !props?.entityId && activeTargetLoader && orgId
+        ? activeTargetLoader({
+            orgId,
+            branchId: workspace?.branch.id,
+            search: debouncedTargetSearch,
+          })
+        : Promise.resolve([]),
+    [
+      isEdit,
+      props?.entityId,
+      resolvedSourceApp,
+      orgId,
+      workspace?.branch.id,
+      debouncedTargetSearch,
+    ],
+  );
+  const targetOptions = targetOptionsState.data ?? [];
+
   const [labels, setLabels] = useState<TaskLabelItem[]>(() => {
     const base = mergeTaskAppLabel(
       parseTaskLabels(existing?.labels),
@@ -252,6 +320,60 @@ function TaskDrawerContent({
     }
     return base;
   });
+
+  const applyTaskGroupLabel = (
+    nextGroupKey: string,
+    groupsList: readonly { key: string; label: string; color?: string }[],
+  ) => {
+    const groupIdPrefix = "group:";
+    setLabels((prev) => {
+      const filtered = prev.filter(
+        (l) =>
+          !l.id.startsWith(groupIdPrefix) &&
+          !l.id.startsWith("lifecycle:"),
+      );
+      const grp = groupsList.find((g) => g.key === nextGroupKey);
+      if (!grp) return filtered;
+      return [
+        ...filtered,
+        {
+          id: `${groupIdPrefix}${grp.key}`,
+          name: grp.label,
+          color: (grp.color as any) || "sky",
+        },
+      ];
+    });
+  };
+
+  const handleSelectTaskApp = (nextAppId: string) => {
+    setSourceAppState(nextAppId);
+    setEntityIdState(null);
+    setEntityTargetName("");
+    setGroupKeyState("");
+    if (nextAppId === "tasks") {
+      setEntityTypeState("");
+      setLabels((prev) =>
+        mergeTaskAppLabel(
+          prev.filter(
+            (l) => !l.id.startsWith("group:") && !l.id.startsWith("lifecycle:"),
+          ),
+          "tasks",
+        ),
+      );
+      return;
+    }
+    const found = taskAppTargets.find((t) => t.sourceApp === nextAppId);
+    if (found) {
+      setEntityTypeState(found.entityType);
+      if (found.defaultType) setType(found.defaultType);
+      const firstGroup = found.groups[0];
+      if (firstGroup) {
+        setGroupKeyState(firstGroup.key);
+        applyTaskGroupLabel(firstGroup.key, found.groups);
+      }
+      setLabels((prev) => mergeTaskAppLabel(prev, nextAppId));
+    }
+  };
   const [coverColor, setCoverColor] = useState<string>(
     String(existing?.coverColor ?? ""),
   );
@@ -576,8 +698,8 @@ function TaskDrawerContent({
         dueDate: dueDate || null,
         dueTime: dueTime.trim() || null,
         sourceApp: resolvedSourceApp,
-        entityType: props?.entityType ?? null,
-        entityId: props?.entityId ?? null,
+        entityType: entityTypeState.trim() || null,
+        entityId: entityIdState ?? null,
         groupKey: groupKey.trim() || null,
         ...(canAssign
           ? {
@@ -1618,6 +1740,153 @@ function TaskDrawerContent({
                           ))}
                         </DropdownMenuContent>
                       </DropdownMenu>
+
+                      {/* Dynamic App / Group / Target from AppConfig.apps.tasks */}
+                      {!isEdit && taskAppTargets.length > 0 && (
+                        <DropdownMenu>
+                          <DropdownMenuTrigger
+                            render={
+                              <Button
+                                type="button"
+                                size="xs"
+                                variant="outline"
+                                className="h-7 gap-1.5 text-xs"
+                              />
+                            }
+                          >
+                            <Link2 className="size-3.5" />
+                            {resolvedSourceApp === "tasks"
+                              ? "Related To"
+                              : (taskAppTargets.find(
+                                  (t) => t.sourceApp === resolvedSourceApp,
+                                )?.label ?? resolvedSourceApp)}
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="start">
+                            <DropdownMenuItem
+                              onClick={() => handleSelectTaskApp("tasks")}
+                            >
+                              <span>None</span>
+                              {resolvedSourceApp === "tasks" && (
+                                <Check className="ml-auto size-3.5 text-primary" />
+                              )}
+                            </DropdownMenuItem>
+                            {taskAppTargets.map((t) => (
+                              <DropdownMenuItem
+                                key={t.sourceApp}
+                                onClick={() => handleSelectTaskApp(t.sourceApp)}
+                              >
+                                <span>{t.label}</span>
+                                {resolvedSourceApp === t.sourceApp && (
+                                  <Check className="ml-auto size-3.5 text-primary" />
+                                )}
+                              </DropdownMenuItem>
+                            ))}
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      )}
+
+                      {!isEdit && activeTaskGroups.length > 0 && (
+                        <DropdownMenu>
+                          <DropdownMenuTrigger
+                            render={
+                              <Button
+                                type="button"
+                                size="xs"
+                                variant="outline"
+                                className="h-7 gap-1.5 text-xs"
+                              />
+                            }
+                          >
+                            <span>
+                              {activeTaskGroups.find((g) => g.key === groupKey)
+                                ?.label ?? "Group"}
+                            </span>
+                            <ChevronDown className="size-3 opacity-60" />
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="start">
+                            {activeTaskGroups.map((g) => (
+                              <DropdownMenuItem
+                                key={g.key}
+                                onClick={() => {
+                                  setGroupKeyState(g.key);
+                                  applyTaskGroupLabel(g.key, activeTaskGroups);
+                                }}
+                              >
+                                <span>{g.label}</span>
+                                {groupKey === g.key && (
+                                  <Check className="ml-auto size-3.5 text-primary" />
+                                )}
+                              </DropdownMenuItem>
+                            ))}
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      )}
+
+                      {!isEdit && !props?.entityId && activeTargetLoader && (
+                        <Popover
+                          open={targetPopoverOpen}
+                          onOpenChange={setTargetPopoverOpen}
+                        >
+                          <PopoverTrigger
+                            render={
+                              <Button
+                                type="button"
+                                size="xs"
+                                variant="outline"
+                                className="h-7 gap-1.5 text-xs"
+                              />
+                            }
+                          >
+                            <span>
+                              {entityTargetName ||
+                                `Select ${activeTaskAppConfig?.label || "Target"}`}
+                            </span>
+                            <ChevronDown className="size-3 opacity-60" />
+                          </PopoverTrigger>
+                          <PopoverContent align="start" className="w-64 p-2">
+                            <Input
+                              value={targetSearch}
+                              onChange={(e) => setTargetSearch(e.target.value)}
+                              placeholder={`Search ${(activeTaskAppConfig?.label || "target").toLowerCase()}...`}
+                              className="mb-2 h-8 text-xs"
+                            />
+                            <div className="flex max-h-48 flex-col gap-0.5 overflow-y-auto">
+                              {targetOptionsState.isLoading &&
+                              targetOptions.length === 0 ? (
+                                <div className="py-3 text-center text-xs text-muted-foreground">
+                                  Searching...
+                                </div>
+                              ) : targetOptions.length === 0 ? (
+                                <div className="py-3 text-center text-xs text-muted-foreground">
+                                  No results found
+                                </div>
+                              ) : (
+                                targetOptions.map((opt) => (
+                                  <button
+                                    key={opt.id}
+                                    type="button"
+                                    onClick={() => {
+                                      setEntityIdState(opt.id);
+                                      setEntityTargetName(opt.name);
+                                      setTargetPopoverOpen(false);
+                                    }}
+                                    className={`flex items-center justify-between rounded-md px-2 py-1.5 text-left text-xs ${
+                                      entityIdState === opt.id
+                                        ? "bg-primary/10 font-medium"
+                                        : "hover:bg-muted/60"
+                                    }`}
+                                  >
+                                    <span className="truncate">{opt.name}</span>
+                                    {entityIdState === opt.id && (
+                                      <Check className="size-3.5 shrink-0 text-primary" />
+                                    )}
+                                  </button>
+                                ))
+                              )}
+                            </div>
+                          </PopoverContent>
+                        </Popover>
+                      )}
                     </>
                   )}
                 </div>

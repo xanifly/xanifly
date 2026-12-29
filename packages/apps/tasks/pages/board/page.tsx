@@ -423,7 +423,8 @@ export default function TasksBoardPage() {
   const myTeamMemberId = state.data?.myTeamMemberId ?? 0;
   const assigneeMap = state.data?.assigneeMap ?? new Map<number, number[]>();
   const subtaskCounts =
-    state.data?.subtaskCounts ?? new Map<number, { done: number; total: number }>();
+    state.data?.subtaskCounts ??
+    new Map<number, { done: number; total: number }>();
   const commentCounts = state.data?.commentCounts ?? new Map<number, number>();
 
   const availableLabels = useMemo(
@@ -500,8 +501,7 @@ export default function TasksBoardPage() {
   const canMoveTask = (task: any): boolean => {
     const assigneeIds = resolveTaskAssignees(task, assigneeMap);
     return (
-      canManage ||
-      (myTeamMemberId > 0 && assigneeIds.includes(myTeamMemberId))
+      canManage || (myTeamMemberId > 0 && assigneeIds.includes(myTeamMemberId))
     );
   };
 
@@ -534,7 +534,10 @@ export default function TasksBoardPage() {
     const insertIdx = Math.max(0, Math.min(target.index, toList.length));
     toList.splice(insertIdx, 0, updatedTask);
 
-    const nextOrderMap = new Map<number, { status: TaskStatus; sortOrder: number }>();
+    const nextOrderMap = new Map<
+      number,
+      { status: TaskStatus; sortOrder: number }
+    >();
     toList.forEach((item, idx) => {
       nextOrderMap.set(Number(item.id), { status: toCol, sortOrder: idx });
     });
@@ -608,10 +611,7 @@ export default function TasksBoardPage() {
     }
   };
 
-  const handleColumnQuickAdd = async (
-    e: React.FormEvent,
-    col: TaskStatus,
-  ) => {
+  const handleColumnQuickAdd = async (e: React.FormEvent, col: TaskStatus) => {
     e.preventDefault();
     if (!quickTitle.trim() || !orgId || !branchId || !canManage) return;
     try {
@@ -848,7 +848,9 @@ export default function TasksBoardPage() {
                   {/* Trello-style colored header */}
                   <div className="flex shrink-0 items-center justify-between px-1.5 pb-2 pt-0.5">
                     <div className="flex items-center gap-2">
-                      <ColIcon className={`size-4 shrink-0 ${theme.iconClass}`} />
+                      <ColIcon
+                        className={`size-4 shrink-0 ${theme.iconClass}`}
+                      />
                       <span
                         className={`text-[13px] font-semibold tracking-tight ${theme.headerText}`}
                       >
@@ -949,7 +951,9 @@ export default function TasksBoardPage() {
                           }}
                           className={[
                             "shrink-0 select-none rounded-xl bg-white text-slate-900 shadow-[0_1px_2px_rgba(15,23,42,0.06)] transition-shadow duration-150 dark:bg-[#1c2026] dark:text-slate-100 dark:shadow-[0_1px_2px_rgba(0,0,0,0.3)]",
-                            movable ? "cursor-grab active:cursor-grabbing" : "cursor-pointer",
+                            movable
+                              ? "cursor-grab active:cursor-grabbing"
+                              : "cursor-pointer",
                             "hover:shadow-[0_3px_10px_rgba(15,23,42,0.09)] dark:hover:bg-[#232830] dark:hover:shadow-[0_4px_12px_rgba(0,0,0,0.38)]",
                           ].join(" ")}
                         >

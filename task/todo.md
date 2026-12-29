@@ -20,6 +20,7 @@
 
 ## Features & Apps
 - [ ] Offer app
+- [ ] Build `@xanos/lms` app (courses, modules/lessons, batches, enrollments) reusing `@xanos/products` (`productType: "course"` + `sourceApp`, declarative `apps.products` config), `@xanos/customers`, `@xanos/orders`, `@xanos/ratings`, and `@xanos/tasks`
 - [ ] Push notifications
 - [ ] Convert notification polling (`NotificationMenu` 10s `xansql/rpc` check) to realtime
 - [ ] Scheduled chat messages with automatic notifications

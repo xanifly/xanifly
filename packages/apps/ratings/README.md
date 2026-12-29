@@ -31,3 +31,21 @@ Shared organization-wide rating and feedback engine for customer reviews, employ
 
 ## Widgets
 - `ratings:summary` — Dashboard widget showing average rating and latest feedback
+
+## Integrating Another App (`AppConfig.apps.ratings`)
+Any app can register itself as a selectable target in `@xanos/ratings` (with custom criteria and server-side target/rater search) from its own `config.ts`:
+```ts
+apps: {
+  ratings: {
+    entityType: "order",
+    label: "Order",
+    defaultCriteria: ["Delivery Speed", "Packaging", "Accuracy"],
+    async loadTargets({ orgId, branchId, search }) {
+      return [{ id: 1, name: "ORD-1001", subtitle: "Customer Name" }];
+    },
+    async loadRaters({ orgId, branchId, search }) {
+      return [{ id: 5, name: "Customer Name", subtitle: "017...", userId: null }];
+    },
+  },
+}
+```

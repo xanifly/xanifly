@@ -37,3 +37,23 @@ Shared organization-wide task management engine for general to-dos, follow-ups, 
 
 ## Widgets
 - `tasks:my_tasks` — Dashboard widget listing open tasks assigned to the current user with one-click completion
+
+## Integrating Another App (`AppConfig.apps.tasks`)
+Any app can expose itself under **Related To** in the Tasks drawer (with optional workflow groups and target search) from its own `config.ts`:
+```ts
+apps: {
+  tasks: {
+    entityType: "employee",
+    label: "Employee",
+    defaultType: "checklist",
+    groups: [
+      { key: "onboarding", label: "Onboarding", color: "emerald" },
+      { key: "offboarding", label: "Offboarding", color: "rose" },
+    ],
+    // Optional server-side search (omit when task Members already represent the target)
+    async loadTargets({ orgId, branchId, search }) {
+      return [{ id: 1, name: "Item Name", subtitle: "Optional" }];
+    },
+  },
+}
+```

@@ -115,6 +115,7 @@ export default function UserLayout({
       "promotions",
       "warranty",
       "tasks",
+      "ratings",
       "chat",
     ].some((slug) =>
       currentPath.is(`${branchBaseHref}/${slug}`, { exact: false }),

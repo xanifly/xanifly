@@ -55,6 +55,34 @@ const config: AppConfig = {
       permission: "view",
     },
   ],
+  apps: {
+    ratings: {
+      entityType: "product",
+      label: "Product",
+      defaultCriteria: ["Quality", "Value for Money"],
+      async loadTargets({ orgId, search }) {
+        const q = search?.trim() ?? "";
+        const rows = (await ProductModel.find({
+          where: {
+            organization: orgId,
+            ...(q
+              ? {
+                  OR: [{ name: { contains: q } }, { slug: { contains: q } }],
+                }
+              : {}),
+          },
+          select: { id: true, name: true, productType: true },
+          order: { name: "asc" },
+          limit: { take: 50 },
+        }).catch(() => [])) as any[];
+        return (rows ?? []).map((r) => ({
+          id: Number(r.id),
+          name: String(r.name ?? `Product #${r.id}`),
+          subtitle: r.productType ? String(r.productType) : null,
+        }));
+      },
+    },
+  },
   ai: {
     models: {
       ProductModel,

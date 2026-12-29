@@ -49,7 +49,6 @@ import {
   EmployeeExpenseClaimModel,
   EmployeeJobModel,
   EmployeeLeaveModel,
-  EmployeePerformanceModel,
   EmployeeSalaryStructureModel,
   EmployeeTrainingModel,
   type ApplicantStage,
@@ -68,6 +67,7 @@ import {
   loadOrgStaff,
   type StaffMember,
 } from "./lib/staffLoader";
+import { EntityRatingsPanel } from "@xanos/ratings/ui";
 import { employeesPermission } from "./permission";
 
 function toDateInputValue(val: unknown): string {
@@ -324,9 +324,9 @@ function EmployeeDrawerContent({
   const teamId = staffMember?.teamId ?? Number(row?.id ?? 0);
   const canPayroll = employeesPermission.has("payroll");
 
-  const [tab, setTab] = useState<"personal" | "job" | "salary" | "emergency">(
-    "personal",
-  );
+  const [tab, setTab] = useState<
+    "personal" | "job" | "salary" | "emergency" | "ratings"
+  >("personal");
 
   // Personal & ID
   const [employeeCode, setEmployeeCode] = useState(
@@ -508,6 +508,7 @@ function EmployeeDrawerContent({
               <TabsTrigger value="salary">Salary &amp; Bank</TabsTrigger>
             )}
             <TabsTrigger value="emergency">Address &amp; Emergency</TabsTrigger>
+            {teamId > 0 && <TabsTrigger value="ratings">Ratings</TabsTrigger>}
           </TabsList>
         </Tabs>
       </div>
@@ -860,6 +861,21 @@ function EmployeeDrawerContent({
                 />
               </div>
             </>
+          )}
+
+          {tab === "ratings" && teamId > 0 && (
+            <EntityRatingsPanel
+              sourceApp="employees"
+              entityType="employee"
+              entityId={teamId}
+              entityName={displayName}
+              defaultCriteria={["Quality", "Communication", "Punctuality"]}
+              allowEdit={
+                employeesPermission.has("reviews") ||
+                employeesPermission.has("manage")
+              }
+              title="Employee Performance Ratings"
+            />
           )}
         </div>
       </ScrollArea>
@@ -1654,125 +1670,6 @@ function ExpenseClaimDrawerContent({
 }
 
 /* -------------------------------------------------------------------------- */
-/* Performance Review Drawer                                                  */
-/* -------------------------------------------------------------------------- */
-
-function PerformanceDrawerContent({
-  props,
-  close,
-  success,
-}: AppDrawerComponentProps<{ review?: any; item?: any }>) {
-  const workspace = useUserBranchWorkspace();
-  const orgId = workspace?.org.id ?? 0;
-  const existing = props?.review ?? props?.item ?? null;
-  const staffState = useStaffOptions(orgId);
-  const staff = staffState.data ?? [];
-  const [teamId, setTeamId] = useState("");
-  const resolvedTeamId = resolveInitialTeamId(
-    staff,
-    extractRelationId(existing?.employee),
-    teamId,
-  );
-  const [period, setPeriod] = useState(String(existing?.period ?? ""));
-  const [rating, setRating] = useState(String(existing?.rating ?? "4"));
-  const [feedback, setFeedback] = useState(String(existing?.feedback ?? ""));
-  const [saving, setSaving] = useState(false);
-
-  if (!workspace) return null;
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!resolvedTeamId) {
-      toast.add({ title: "Select an employee.", type: "error" });
-      return;
-    }
-    setSaving(true);
-    try {
-      const empId = Number(resolvedTeamId);
-      const data = {
-        organization: workspace.org.id,
-        employee: empId,
-        period: period.trim() || "Q4 2026",
-        rating: Math.max(1, Math.min(5, Number(rating) || 4)),
-        feedback: feedback.trim() || null,
-      };
-      if (existing?.id) {
-        await EmployeePerformanceModel.update({
-          where: { id: existing.id },
-          data,
-        });
-        toast.add({ title: "Review updated.", type: "success" });
-      } else {
-        await EmployeePerformanceModel.create({ data });
-        toast.add({ title: "Review added.", type: "success" });
-      }
-      success();
-    } catch (err) {
-      toast.add({
-        title: err instanceof Error ? err.message : "Failed to save.",
-        type: "error",
-      });
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  return (
-    <form onSubmit={handleSubmit} className="flex h-full min-h-0 flex-1 flex-col">
-      <ScrollArea className="min-h-0 flex-1">
-        <div className="flex flex-col gap-4 p-5">
-          <StaffSelectField
-            staff={staff}
-            value={resolvedTeamId}
-            onChange={setTeamId}
-          />
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="pf-period">Review Period</Label>
-              <Input
-                id="pf-period"
-                value={period}
-                onChange={(e) => setPeriod(e.target.value)}
-                placeholder="e.g. Q4 2026"
-              />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="pf-rating">Rating (1-5)</Label>
-              <Input
-                id="pf-rating"
-                type="number"
-                min="1"
-                max="5"
-                value={rating}
-                onChange={(e) => setRating(e.target.value)}
-              />
-            </div>
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="pf-feedback">Feedback</Label>
-            <Textarea
-              id="pf-feedback"
-              rows={3}
-              value={feedback}
-              onChange={(e) => setFeedback(e.target.value)}
-            />
-          </div>
-        </div>
-      </ScrollArea>
-      <div className="flex justify-end gap-2 border-t p-4">
-        <Button type="button" variant="outline" onClick={close}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={saving}>
-          {saving && <Loader2 className="mr-1.5 size-4 animate-spin" />}
-          Save Review
-        </Button>
-      </div>
-    </form>
-  );
-}
-
-/* -------------------------------------------------------------------------- */
 /* Training Drawer                                                            */
 /* -------------------------------------------------------------------------- */
 
@@ -2309,13 +2206,6 @@ export const employeesDrawers: Record<string, AppDrawerConfig<any, any>> = {
     size: "md",
     permission: "expenses",
     component: ExpenseClaimDrawerContent,
-  },
-  performance: {
-    title: "Performance Review",
-    description: "Record staff KPI score and review feedback.",
-    size: "md",
-    permission: "reviews",
-    component: PerformanceDrawerContent,
   },
   training: {
     title: "Training Program",

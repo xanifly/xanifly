@@ -1,5 +1,6 @@
 import { BarChart3, Plus, ShoppingBag } from "lucide-react";
 import type { AppConfig } from "xanos";
+import { CustomerModel } from "@xanos/customers/db";
 import { getDhakaDayRange, getDhakaMonthRange } from "@/workspace-ai/dateContext";
 import { OrdersDocs } from "./docs";
 import { orderDrawers } from "./drawers";
@@ -50,6 +51,62 @@ const config: AppConfig = {
       permission: "view",
     },
   ],
+  apps: {
+    ratings: {
+      entityType: "order",
+      label: "Order",
+      defaultCriteria: ["Delivery Speed", "Packaging", "Accuracy"],
+      async loadTargets({ orgId, search }) {
+        const q = search?.trim() ?? "";
+        const rows = (await OrderModel.find({
+          where: {
+            organization: orgId,
+            ...(q
+              ? {
+                  OR: [
+                    { orderNumber: { contains: q } },
+                    { customerName: { contains: q } },
+                  ],
+                }
+              : {}),
+          },
+          select: { id: true, orderNumber: true, customerName: true },
+          order: { id: "desc" },
+          limit: { take: 50 },
+        }).catch(() => [])) as any[];
+        return (rows ?? []).map((r) => ({
+          id: Number(r.id),
+          name: String(r.orderNumber || `Order #${r.id}`),
+          subtitle: r.customerName ? String(r.customerName) : null,
+        }));
+      },
+      async loadRaters({ orgId, search }) {
+        const q = search?.trim() ?? "";
+        const rows = (await CustomerModel.find({
+          where: {
+            organization: orgId,
+            ...(q
+              ? {
+                  OR: [
+                    { name: { contains: q } },
+                    { phone: { contains: q } },
+                    { email: { contains: q } },
+                  ],
+                }
+              : {}),
+          },
+          select: { id: true, name: true, phone: true, email: true },
+          order: { name: "asc" },
+          limit: { take: 50 },
+        }).catch(() => [])) as any[];
+        return (rows ?? []).map((r) => ({
+          id: Number(r.id),
+          name: String(r.name ?? `Customer #${r.id}`),
+          subtitle: r.phone || r.email || null,
+        }));
+      },
+    },
+  },
   ai: {
     models: {
       OrderModel,

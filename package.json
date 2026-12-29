@@ -55,6 +55,7 @@
     "@xanos/products": "*",
     "@xanos/promotions": "*",
     "@xanos/purchases": "*",
+    "@xanos/ratings": "*",
     "@xanos/razorpay": "*",
     "@xanos/redx": "*",
     "@xanos/resend": "*",

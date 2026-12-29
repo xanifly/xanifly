@@ -1,5 +1,6 @@
 import { Users } from "lucide-react";
 import type { AppConfig } from "xanos";
+import { OrganizationTeamModel } from "xanos/db";
 import { employeesDrawers } from "./drawers";
 import { employeesPermission } from "./permission";
 import {
@@ -9,7 +10,6 @@ import {
   EmployeeJobModel,
   EmployeeLeaveModel,
   EmployeePayrollModel,
-  EmployeePerformanceModel,
   EmployeeSalaryStructureModel,
   EmployeeTrainingModel,
 } from "./db";
@@ -50,6 +50,79 @@ const config: AppConfig = {
   permissions: employeesPermission,
   drawers: employeesDrawers,
   contextMenu: [{ label: "Employees", icon: Users, href: "/", permission: "view" }],
+  apps: {
+    ratings: {
+      entityType: "employee",
+      label: "Employee",
+      defaultCriteria: ["Quality", "Communication", "Punctuality"],
+      async loadTargets({ orgId, search }) {
+        const q = search?.trim() ?? "";
+        const rows = (await OrganizationTeamModel.find({
+          where: {
+            organization: orgId,
+            ...(q
+              ? {
+                  OR: [
+                    { name: { contains: q } },
+                    { employeeCode: { contains: q } },
+                  ],
+                }
+              : {}),
+          },
+          select: { id: true, name: true, employeeCode: true, status: true },
+          order: { name: "asc" },
+          limit: { take: 50 },
+        }).catch(() => [])) as any[];
+        return (rows ?? [])
+          .filter((r) => r.status !== "inactive" && r.status !== "terminated")
+          .map((r) => ({
+            id: Number(r.id),
+            name: String(r.name ?? `Employee #${r.id}`),
+            subtitle: r.employeeCode ? String(r.employeeCode) : null,
+          }));
+      },
+      async loadRaters({ orgId, search }) {
+        const q = search?.trim() ?? "";
+        const rows = (await OrganizationTeamModel.find({
+          where: {
+            organization: orgId,
+            ...(q
+              ? {
+                  OR: [
+                    { name: { contains: q } },
+                    { employeeCode: { contains: q } },
+                  ],
+                }
+              : {}),
+          },
+          select: {
+            id: true,
+            name: true,
+            employeeCode: true,
+            status: true,
+            member: { id: true, user: true },
+          },
+          order: { name: "asc" },
+          limit: { take: 50 },
+        }).catch(() => [])) as any[];
+        return (rows ?? [])
+          .filter((r) => r.status !== "inactive" && r.status !== "terminated")
+          .map((r) => {
+            const rawUser = r.member?.user;
+            const uid =
+              typeof rawUser === "number"
+                ? rawUser
+                : Number(rawUser?.id ?? 0);
+            return {
+              id: Number(r.id),
+              name: String(r.name ?? `Employee #${r.id}`),
+              subtitle: r.employeeCode ? String(r.employeeCode) : null,
+              userId: uid > 0 ? uid : null,
+            };
+          });
+      },
+    },
+  },
   ai: {
     models: {
       EmployeeDocumentModel,
@@ -57,7 +130,6 @@ const config: AppConfig = {
       EmployeePayrollModel,
       EmployeeSalaryStructureModel,
       EmployeeExpenseClaimModel,
-      EmployeePerformanceModel,
       EmployeeTrainingModel,
       EmployeeJobModel,
       EmployeeApplicantModel,

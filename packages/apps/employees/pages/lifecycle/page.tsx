@@ -182,6 +182,7 @@ export default function HrmLifecyclePage() {
         groupKey: targetTab,
         defaultType: "checklist",
         defaultLabels: [lifecycleLabel],
+        allowManage: canManage,
         onChanged: () => void state.reload(),
       },
       {
@@ -203,6 +204,7 @@ export default function HrmLifecyclePage() {
       {
         task,
         defaultTab,
+        allowManage: canManage,
         onChanged: () => void state.reload(),
       },
       {

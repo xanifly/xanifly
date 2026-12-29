@@ -143,18 +143,8 @@ export const Drawer = {
         installedApps: [...workspaceGuard.installedApps],
       });
       if (
-        resolved.appId !== "core" &&
-        !workspaceGuard.installedApps.includes(resolved.appId)
-      ) {
-        toast.add({
-          title: `App "${resolved.appId}" is not installed in this organization.`,
-          type: "error",
-        });
-        return null;
-      }
-      if (
         resolved.config.permission &&
-        !checker.has(`${resolved.appId}.${resolved.config.permission}`)
+        !checker.has(`${resolved.appId}:${resolved.config.permission}`)
       ) {
         toast.add({
           title: "You don't have permission to perform this action.",

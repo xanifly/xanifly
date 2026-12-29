@@ -5,7 +5,6 @@ import EmployeeExpenseClaimSchema from "./schemas/EmployeeExpenseClaimSchema";
 import EmployeeJobSchema from "./schemas/EmployeeJobSchema";
 import EmployeeLeaveSchema from "./schemas/EmployeeLeaveSchema";
 import EmployeePayrollSchema from "./schemas/EmployeePayrollSchema";
-import EmployeePerformanceSchema from "./schemas/EmployeePerformanceSchema";
 import EmployeeSalaryStructureSchema from "./schemas/EmployeeSalaryStructureSchema";
 import EmployeeTrainingSchema from "./schemas/EmployeeTrainingSchema";
 
@@ -14,7 +13,6 @@ export const EmployeeLeaveModel = db.model(EmployeeLeaveSchema);
 export const EmployeeSalaryStructureModel = db.model(EmployeeSalaryStructureSchema);
 export const EmployeePayrollModel = db.model(EmployeePayrollSchema);
 export const EmployeeExpenseClaimModel = db.model(EmployeeExpenseClaimSchema);
-export const EmployeePerformanceModel = db.model(EmployeePerformanceSchema);
 export const EmployeeTrainingModel = db.model(EmployeeTrainingSchema);
 export const EmployeeJobModel = db.model(EmployeeJobSchema);
 export const EmployeeApplicantModel = db.model(EmployeeApplicantSchema);
@@ -26,7 +24,6 @@ export {
   EmployeeJobSchema,
   EmployeeLeaveSchema,
   EmployeePayrollSchema,
-  EmployeePerformanceSchema,
   EmployeeSalaryStructureSchema,
   EmployeeTrainingSchema,
 };

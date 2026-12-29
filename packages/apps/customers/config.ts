@@ -42,6 +42,38 @@ const config: AppConfig = {
   permissions: customersPermission,
   widgets: customerWidgets,
   drawers: customerDrawers,
+  apps: {
+    ratings: {
+      entityType: "customer",
+      label: "Customer",
+      defaultCriteria: ["Service", "Communication", "Satisfaction"],
+      async loadTargets({ orgId, search }) {
+        const q = search?.trim() ?? "";
+        const rows = (await CustomerModel.find({
+          where: {
+            organization: orgId,
+            ...(q
+              ? {
+                  OR: [
+                    { name: { contains: q } },
+                    { phone: { contains: q } },
+                    { email: { contains: q } },
+                  ],
+                }
+              : {}),
+          },
+          select: { id: true, name: true, phone: true, email: true },
+          order: { name: "asc" },
+          limit: { take: 50 },
+        }).catch(() => [])) as any[];
+        return (rows ?? []).map((r) => ({
+          id: Number(r.id),
+          name: String(r.name ?? `Customer #${r.id}`),
+          subtitle: r.phone || r.email || null,
+        }));
+      },
+    },
+  },
   ai: {
     models: {
       CustomerModel,

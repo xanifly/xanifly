@@ -178,6 +178,7 @@ type TaskDrawerProps = {
   defaultLabels?: TaskLabelItem[];
   defaultTab?: TaskDrawerTab;
   initialAssigneeIds?: number[];
+  allowManage?: boolean;
   onChanged?: () => void;
 };
 
@@ -200,8 +201,8 @@ function TaskDrawerContent({
   const existing = createdTask ?? props?.task ?? props?.item ?? null;
   const taskId = Number(existing?.id ?? 0);
   const isEdit = taskId > 0;
-  const canAssign = tasksPermission.has("assign");
-  const canManage = tasksPermission.has("manage");
+  const canAssign = tasksPermission.has("assign") || Boolean(props?.allowManage);
+  const canManage = tasksPermission.has("manage") || Boolean(props?.allowManage);
   const canComment = tasksPermission.has("comment") || canManage;
   const canDelete = tasksPermission.has("delete");
 

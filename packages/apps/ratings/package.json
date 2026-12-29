@@ -1,0 +1,20 @@
+{
+  "name": "@xanos/ratings",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./config.ts",
+    "./config": "./config.ts",
+    "./db": "./db.ts",
+    "./permission": "./permission.ts",
+    "./drawers": "./drawers.tsx",
+    "./lib": "./lib/ratings.ts",
+    "./utils": "./lib/ratingsUtils.ts",
+    "./ui": "./partials/EntityRatingsPanel.tsx"
+  },
+  "dependencies": {},
+  "peerDependencies": {
+    "xanos": "*"
+  }
+}

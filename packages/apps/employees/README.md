@@ -1,10 +1,10 @@
 # `@xanos/employees` — HR, Payroll & Staff Management App
 
-Organization-wide HR suite built on top of core `organization_teams` (`OrganizationTeamModel`), integrating `@xanos/finance` for salary & expense disbursements and `@xanos/tasks` for employee onboarding & offboarding checklists.
+Organization-wide HR suite built on top of core `organization_teams` (`OrganizationTeamModel`), integrating `@xanos/finance` for salary & expense disbursements, `@xanos/tasks` for employee onboarding & offboarding checklists, and `@xanos/ratings` for employee performance ratings.
 
 ## Exports
 - `@xanos/employees` / `./config` — `AppConfig`, context menu, AI models/navigation/actions
-- `@xanos/employees/db` — `EmployeeDocumentModel`, `EmployeeLeaveModel`, `EmployeePayrollModel`, `EmployeeSalaryStructureModel`, `EmployeeExpenseClaimModel`, `EmployeePerformanceModel`, `EmployeeTrainingModel`, `EmployeeJobModel`, `EmployeeApplicantModel`
+- `@xanos/employees/db` — `EmployeeDocumentModel`, `EmployeeLeaveModel`, `EmployeePayrollModel`, `EmployeeSalaryStructureModel`, `EmployeeExpenseClaimModel`, `EmployeeTrainingModel`, `EmployeeJobModel`, `EmployeeApplicantModel`
 - `@xanos/employees/permission` — `employeesPermission`
 - `@xanos/employees/drawers` — `employeesDrawers`
 - `@xanos/employees/lib` — `loadOrgStaff`, `buildEmployeeNameMap`, `StaffMember`
@@ -28,11 +28,11 @@ Organization-wide HR suite built on top of core `organization_teams` (`Organizat
 - `employees:leave` — Submit or review staff leave requests
 - `employees:claim` — Submit, approve, or reimburse expense claims
 - `employees:salary_structure` — Create/edit reusable salary templates
-- `employees:performance` — Record staff KPI ratings and review feedback
 - `employees:training` — Create/update staff training programs
 - `employees:job` — Post or edit job openings
 - `employees:applicant` — Add or update candidate applications
 - Reuses `tasks:task` (`@xanos/tasks`) for Onboarding & Offboarding checklist tasks
+- Reuses `ratings:rate` (`@xanos/ratings`) for Employee Performance ratings
 
 ## Routes
 - `/:org/:branch/employees` — Staff directory (`organization_teams` unified view)

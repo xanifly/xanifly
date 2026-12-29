@@ -94,6 +94,36 @@ export interface AppContextMenuItem {
   separatorBefore?: boolean;
 }
 
+export interface AppRatingTargetItem {
+  id: number;
+  name: string;
+  subtitle?: string | null;
+  /** Optional linked `users.id` when the item represents a login user. */
+  userId?: number | null;
+}
+
+export interface AppRatingLoaderContext {
+  orgId: number;
+  branchId?: number;
+  search?: string;
+}
+
+export interface AppRatingsIntegrationConfig {
+  entityType?: string;
+  label?: string;
+  defaultCriteria?: readonly string[];
+  /** Optional async server-side loader returning selectable target entities. */
+  loadTargets?: (ctx: AppRatingLoaderContext) => Promise<AppRatingTargetItem[]>;
+  /** Optional async server-side loader returning selectable raters/reviewers. */
+  loadRaters?: (ctx: AppRatingLoaderContext) => Promise<AppRatingTargetItem[]>;
+  [key: string]: any;
+}
+
+export interface AppIntegrationsConfig {
+  ratings?: AppRatingsIntegrationConfig;
+  [appId: string]: any;
+}
+
 export interface AppConfig {
   type?: "app";
   id: string;
@@ -113,6 +143,8 @@ export interface AppConfig {
   widgets?: readonly AppWidgetConfig[];
   drawers?: Record<string, AppDrawerConfig<any, any>>;
   contextMenu?: readonly AppContextMenuItem[];
+  /** Declarative integrations with shared apps (e.g. `apps: { ratings: { ... } }`). */
+  apps?: AppIntegrationsConfig;
   /** Declarative AI integration for this app (models, navigate, actions, tools). */
   ai?: AppAiConfig;
   /** @deprecated Prefer `ai.tools`. Kept for backward compatibility. */

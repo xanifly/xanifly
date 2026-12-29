@@ -97,6 +97,7 @@ export function getRegisteredApps(
       widgets: cfg.widgets,
       drawers: cfg.drawers,
       contextMenu: cfg.contextMenu,
+      apps: cfg.apps,
       permissions:
         cfg.permissions instanceof Permission
           ? cfg.permissions.definitions()

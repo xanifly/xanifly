@@ -45,8 +45,11 @@ export type OrderItemRow = {
   unitShortName: string;
   quantity: number;
   unitPrice: number;
+  discountAmount: number;
   unitCost: number;
   taxRate: number;
+  serialNumbers: string[];
+  note: string | null;
   lineTotal: number;
 };
 
@@ -64,8 +67,6 @@ export type OrderCatalogItem = {
   sellingPrice: number;
   costPrice: number;
   taxRate: number;
-  warrantyDays?: number;
-  warrantyType?: "none" | "brand" | "replacement" | "service";
   availableStock: number;
 };
 
@@ -371,8 +372,15 @@ export function mapOrderItemRow(raw: any): OrderItemRow {
     unitShortName: String(raw.unitShortName ?? "pcs"),
     quantity: Number(raw.quantity ?? 0),
     unitPrice: Number(raw.unitPrice ?? 0),
+    discountAmount: Number(raw.discountAmount ?? 0),
     unitCost: Number(raw.unitCost ?? 0),
     taxRate: Number(raw.taxRate ?? 0),
+    serialNumbers: Array.isArray(raw.serialNumbers)
+      ? raw.serialNumbers.map((s: any) => String(s)).filter(Boolean)
+      : raw.serialNumber
+        ? [String(raw.serialNumber)]
+        : [],
+    note: raw.note ? String(raw.note) : null,
     lineTotal: Number(raw.lineTotal ?? 0),
   };
 }
@@ -383,12 +391,14 @@ export function printOrderInvoice({
   orgName,
   branchName,
   currency,
+  warrantyLabels,
 }: {
   order: OrderRow;
   items: readonly OrderItemRow[];
   orgName: string;
   branchName: string;
   currency: string;
+  warrantyLabels?: ReadonlyMap<number, string>;
 }) {
   const esc = (s: string) =>
     s
@@ -398,19 +408,23 @@ export function printOrderInvoice({
       .replace(/"/g, "&quot;");
 
   const rowsHtml = items
-    .map(
-      (it) => `
+    .map((it) => {
+      const wLabel = warrantyLabels?.get(it.id);
+      return `
       <tr>
         <td>
           <strong>${esc(it.productName)}</strong>
           ${it.variantTitle && it.variantTitle !== "Default" ? `<div class="muted">${esc(it.variantTitle)}</div>` : ""}
           ${it.sku ? `<div class="muted">${esc(it.sku)}</div>` : ""}
+          ${it.serialNumbers.length > 0 ? `<div class="muted">SN: ${esc(it.serialNumbers.join(", "))}</div>` : ""}
+          ${it.note ? `<div class="muted">${esc(it.note)}</div>` : ""}
+          ${wLabel ? `<div style="font-size:11px;color:#059669;margin-top:2px;">${esc(wLabel)}</div>` : ""}
         </td>
         <td class="right">${formatQty(it.quantity)} ${esc(it.unitShortName)}</td>
         <td class="right">${formatMoney(it.unitPrice, currency)}</td>
         <td class="right">${formatMoney(it.lineTotal, currency)}</td>
-      </tr>`,
-    )
+      </tr>`;
+    })
     .join("");
 
   const html = `<!doctype html>
@@ -497,12 +511,14 @@ export function printOrderReceipt({
   orgName,
   branchName,
   currency,
+  warrantyLabels,
 }: {
   order: OrderRow;
   items: readonly OrderItemRow[];
   orgName: string;
   branchName: string;
   currency: string;
+  warrantyLabels?: ReadonlyMap<number, string>;
 }) {
   const esc = (s: string) =>
     s
@@ -512,16 +528,20 @@ export function printOrderReceipt({
       .replace(/"/g, "&quot;");
 
   const rowsHtml = items
-    .map(
-      (it) => `
+    .map((it) => {
+      const wLabel = warrantyLabels?.get(it.id);
+      return `
       <tr>
         <td style="padding:3px 0;">
           <div>${esc(it.productName)}</div>
           <div style="font-size:10px;color:#555;">${formatQty(it.quantity)} × ${formatMoney(it.unitPrice, currency)}</div>
+          ${it.serialNumbers.length > 0 ? `<div style="font-size:9px;color:#444;">SN: ${esc(it.serialNumbers.join(", "))}</div>` : ""}
+          ${it.note ? `<div style="font-size:9px;color:#555;">${esc(it.note)}</div>` : ""}
+          ${wLabel ? `<div style="font-size:9px;color:#333;">${esc(wLabel)}</div>` : ""}
         </td>
         <td style="text-align:right;vertical-align:top;padding:3px 0;white-space:nowrap;">${formatMoney(it.lineTotal, currency)}</td>
-      </tr>`,
-    )
+      </tr>`;
+    })
     .join("");
 
   const html = `<!doctype html>

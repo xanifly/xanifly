@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Calendar as CalendarIcon, CheckCircle2, Plus } from "lucide-react";
+import { CheckCircle2, Plus } from "lucide-react";
 import { useSync } from "xansync";
 import { Auth, extractRelationId } from "xanos";
 import { useUserBranchWorkspace } from "xanos/hooks";
@@ -9,10 +9,7 @@ import { formatMinutesToHours } from "@xanos/attendance/utils";
 import {
   Badge,
   Button,
-  Calendar,
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
+  CalendarInput,
   SectionPageHeader,
   Skeleton,
   Table,
@@ -32,64 +29,6 @@ import { EmployeePayrollModel } from "../../db";
 import { PayFromAccountDialog } from "../../lib/PayFromAccountDialog";
 import { loadOrgStaff, type StaffMember } from "../../lib/staffLoader";
 import { employeesPermission } from "../../permission";
-
-function PayrollMonthPicker({
-  value,
-  onChange,
-}: {
-  value: string;
-  onChange: (next: string) => void;
-}) {
-  const [open, setOpen] = useState(false);
-
-  const selectedDate = useMemo(() => {
-    const match = /^(\d{4})-(\d{2})$/.exec(value);
-    if (!match) return new Date();
-    return new Date(Number(match[1]), Number(match[2]) - 1, 1);
-  }, [value]);
-
-  const label = useMemo(
-    () =>
-      selectedDate.toLocaleDateString("en-US", {
-        month: "long",
-        year: "numeric",
-      }),
-    [selectedDate],
-  );
-
-  return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger
-        render={
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="h-9 min-w-40 justify-between px-3 text-left text-xs font-medium shadow-xs"
-          />
-        }
-      >
-        <span>{label}</span>
-        <CalendarIcon className="ml-2 size-4 text-muted-foreground" />
-      </PopoverTrigger>
-      <PopoverContent align="end" className="w-auto p-0">
-        <Calendar
-          mode="month"
-          selected={selectedDate}
-          defaultMonth={selectedDate}
-          onSelect={(d) => {
-            if (d) {
-              onChange(
-                `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`,
-              );
-            }
-            setOpen(false);
-          }}
-        />
-      </PopoverContent>
-    </Popover>
-  );
-}
 
 export default function HrmPayrollPage() {
   const workspace = useUserBranchWorkspace();
@@ -282,7 +221,14 @@ export default function HrmPayrollPage() {
         description={`Monthly salary slips for ${month}`}
         actions={
           <div className="flex items-center gap-2">
-            <PayrollMonthPicker value={month} onChange={setMonth} />
+            <CalendarInput
+              mode="month"
+              value={month}
+              onChange={setMonth}
+              align="end"
+              size="sm"
+              className="h-9 min-w-40 bg-card font-medium"
+            />
             {canPayroll && (
               <Button
                 size="sm"

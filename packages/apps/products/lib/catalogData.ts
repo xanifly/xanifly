@@ -1,4 +1,6 @@
 import { extractRelationId } from "xanos";
+import { SupplierLinkModel } from "@xanos/suppliers/db";
+import { WarrantyModel } from "@xanos/warranty/db";
 import {
   ProductAttributeModel,
   ProductBrandModel,
@@ -260,6 +262,8 @@ export type ProductQueryFilters = {
   statusTab: string;
   categoryFilter: string;
   brandFilter: string;
+  supplierFilter?: string;
+  warrantyFilter?: string;
   searchQuery: string;
 };
 
@@ -268,6 +272,8 @@ export async function buildProductWhereClause({
   statusTab,
   categoryFilter,
   brandFilter,
+  supplierFilter = "all",
+  warrantyFilter = "all",
   searchQuery,
 }: ProductQueryFilters): Promise<Record<string, any>> {
   const andClauses: Record<string, any>[] = [{ organization: orgId }];
@@ -280,6 +286,51 @@ export async function buildProductWhereClause({
   }
   if (brandFilter !== "all") {
     andClauses.push({ brand: Number(brandFilter) });
+  }
+  if (supplierFilter !== "all") {
+    const links = (await SupplierLinkModel.find({
+      select: { id: true, entityId: true },
+      where: {
+        organization: orgId,
+        supplier: Number(supplierFilter),
+        entityType: "product",
+      },
+    }).catch(() => [])) as any[];
+    const supProductIds = Array.from(
+      new Set(
+        (links ?? [])
+          .map((l) => Number(l.entityId ?? 0))
+          .filter((id) => id > 0),
+      ),
+    );
+    andClauses.push({
+      id: { in: supProductIds.length > 0 ? supProductIds : [-1] },
+    });
+  }
+  if (warrantyFilter === "with" || warrantyFilter === "without") {
+    const wRows = (await WarrantyModel.find({
+      select: { id: true, entityId: true },
+      where: {
+        organization: orgId,
+        entityType: "product",
+      },
+    }).catch(() => [])) as any[];
+    const warrantyProductIds = Array.from(
+      new Set(
+        (wRows ?? [])
+          .map((w) => Number(w.entityId ?? 0))
+          .filter((id) => id > 0),
+      ),
+    );
+    if (warrantyFilter === "with") {
+      andClauses.push({
+        id: { in: warrantyProductIds.length > 0 ? warrantyProductIds : [-1] },
+      });
+    } else if (warrantyProductIds.length > 0) {
+      andClauses.push({
+        id: { notIn: warrantyProductIds },
+      });
+    }
   }
 
   const needle = searchQuery.trim();
@@ -322,6 +373,8 @@ export async function fetchPaginatedProducts({
   statusTab,
   categoryFilter,
   brandFilter,
+  supplierFilter = "all",
+  warrantyFilter = "all",
   searchQuery,
   sortField = "id",
   sortDirection = "desc",
@@ -338,6 +391,8 @@ export async function fetchPaginatedProducts({
     statusTab,
     categoryFilter,
     brandFilter,
+    supplierFilter,
+    warrantyFilter,
     searchQuery,
   });
 

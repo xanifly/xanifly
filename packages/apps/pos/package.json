@@ -14,7 +14,8 @@
     "@xanos/finance": "*",
     "@xanos/inventory": "*",
     "@xanos/orders": "*",
-    "@xanos/products": "*"
+    "@xanos/products": "*",
+    "@xanos/warranty": "*"
   },
   "peerDependencies": {
     "xanos": "*"

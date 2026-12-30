@@ -22,9 +22,14 @@ import {
   InventoryStockModel,
 } from "@xanos/inventory/db";
 import { inventoryPermission } from "@xanos/inventory/permission";
-import { SupplierModel } from "@xanos/suppliers/db";
+import { SupplierLinkModel, SupplierModel } from "@xanos/suppliers/db";
+import {
+  WarrantyModel,
+  type WarrantyType,
+  type WarrantyUnit,
+} from "@xanos/warranty/db";
 import { useSync } from "xansync";
-import { Drawer } from "xanos";
+import { Drawer, extractRelationId } from "xanos";
 import { useUserBranchWorkspace } from "xanos/hooks";
 import {
   Alert,
@@ -399,6 +404,7 @@ export function ProductDrawer({
   const [categoryId, setCategoryId] = useState<string>("none");
   const [brandId, setBrandId] = useState<string>("none");
   const [supplierId, setSupplierId] = useState<string>("none");
+  const [supplierLinkId, setSupplierLinkId] = useState<number | null>(null);
   const [unitId, setUnitId] = useState<string>("none");
   const [activeTab, setActiveTab] = useState<
     "general" | "pricing" | "variants" | "settings"
@@ -406,6 +412,10 @@ export function ProductDrawer({
   const hasSuppliersApp = Boolean(
     workspace?.org.installedApps.includes("suppliers"),
   );
+  const hasWarrantyApp = Boolean(
+    workspace?.org.installedApps.includes("warranty"),
+  );
+  const [warrantyRecordId, setWarrantyRecordId] = useState<number | null>(null);
   const { data: suppliersData } = useSync(async () => {
     if (!hasSuppliersApp || !orgId) {
       return [] as { id: number; name: string; logo: string | null }[];
@@ -425,7 +435,10 @@ export function ProductDrawer({
   const supplierOptions = suppliersData ?? [];
   const [taxRate, setTaxRate] = useState("0");
   const [hasWarranty, setHasWarranty] = useState(false);
-  const [warrantyMonths, setWarrantyMonths] = useState("12");
+  const [warrantyValue, setWarrantyValue] = useState("12");
+  const [warrantyUnit, setWarrantyUnit] = useState<"days" | "months" | "years">(
+    "months",
+  );
   const [warrantyType, setWarrantyType] = useState<
     "none" | "brand" | "replacement" | "service"
   >("brand");
@@ -529,17 +542,58 @@ export function ProductDrawer({
       setStatus(product.status);
       setCategoryId(product.categoryId ? String(product.categoryId) : "none");
       setBrandId(product.brandId ? String(product.brandId) : "none");
-      setSupplierId(product.supplierId ? String(product.supplierId) : "none");
+      setSupplierId("none");
+      setSupplierLinkId(null);
+      if (hasSuppliersApp && orgId && product.id) {
+        void SupplierLinkModel.findOne({
+          where: {
+            organization: orgId,
+            entityType: "product",
+            entityId: product.id,
+          },
+        })
+          .then((lk: any) => {
+            if (!lk) return;
+            setSupplierLinkId(Number(lk.id));
+            const sid = extractRelationId(lk.supplier);
+            if (sid > 0) setSupplierId(String(sid));
+          })
+          .catch(() => {});
+      }
       setUnitId(product.unitId ? String(product.unitId) : "none");
       setTaxRate(String(product.taxRate ?? 0));
-      const days = Math.max(0, Number(product.warrantyDays ?? 0) || 0);
-      setHasWarranty(days > 0);
-      setWarrantyMonths(days > 0 ? String(Math.max(1, Math.round(days / 30))) : "12");
-      setWarrantyType(
-        product.warrantyType && product.warrantyType !== "none"
-          ? product.warrantyType
-          : "brand",
-      );
+      setHasWarranty(false);
+      setWarrantyValue("12");
+      setWarrantyUnit("months");
+      setWarrantyType("brand");
+      setWarrantyRecordId(null);
+      if (hasWarrantyApp && orgId && product.id) {
+        void WarrantyModel.findOne({
+          where: {
+            organization: orgId,
+            entityType: "product",
+            entityId: product.id,
+          },
+        })
+          .then((w: any) => {
+            if (!w) return;
+            setWarrantyRecordId(Number(w.id));
+            setHasWarranty(true);
+            setWarrantyValue(String(w.durationValue ?? 12));
+            setWarrantyUnit(
+              (w.durationUnit as WarrantyUnit) === "days" ||
+                (w.durationUnit as WarrantyUnit) === "years"
+                ? (w.durationUnit as WarrantyUnit)
+                : "months",
+            );
+            setWarrantyType(
+              w.warrantyType === "replacement" || w.warrantyType === "service"
+                ? w.warrantyType
+                : "brand",
+            );
+          })
+          .catch(() => {});
+      }
       setTagsText(product.tags.join(", "));
       setTrackInventory(product.trackInventory);
       setHasVariants(product.hasVariants);
@@ -987,7 +1041,6 @@ export function ProductDrawer({
         organization: orgId,
         category: categoryId === "none" ? null : Number(categoryId),
         brand: brandId === "none" ? null : Number(brandId),
-        supplier: supplierId === "none" ? null : Number(supplierId),
         unit: unitId === "none" ? null : Number(unitId),
         name: cleanName,
         slug: cleanSlug,
@@ -997,16 +1050,6 @@ export function ProductDrawer({
         hasVariants,
         trackInventory: productType === "service" ? false : trackInventory,
         taxRate: parseNonNegNumber(taxRate, 0),
-        warrantyDays: hasWarranty
-          ? Math.max(1, Math.round(Number(warrantyMonths) || 1)) * 30
-          : 0,
-        warrantyType: (
-          hasWarranty
-            ? warrantyType === "none"
-              ? "brand"
-              : warrantyType
-            : "none"
-        ) as "none" | "brand" | "replacement" | "service",
         tags: parsedTags,
         options: normalizedGroups,
         status,
@@ -1030,6 +1073,54 @@ export function ProductDrawer({
           data: productPayload,
         });
         savedProductId = Number(unwrapMutationRow(created)?.id ?? 0);
+      }
+
+      if (hasSuppliersApp && savedProductId > 0) {
+        if (supplierId !== "none") {
+          const linkData = {
+            organization: orgId,
+            supplier: Number(supplierId),
+            sourceApp: "products",
+            entityType: "product",
+            entityId: savedProductId,
+          };
+          if (supplierLinkId) {
+            await SupplierLinkModel.update({
+              where: { id: supplierLinkId },
+              data: linkData,
+            });
+          } else {
+            await SupplierLinkModel.create({ data: linkData });
+          }
+        } else if (supplierLinkId) {
+          await SupplierLinkModel.delete({ where: { id: supplierLinkId } });
+        }
+      }
+
+      if (hasWarrantyApp && savedProductId > 0) {
+        if (hasWarranty && productType !== "service") {
+          const wData = {
+            organization: orgId,
+            sourceApp: "products",
+            entityType: "product",
+            entityId: savedProductId,
+            durationValue: Math.max(1, Math.round(Number(warrantyValue) || 1)),
+            durationUnit: warrantyUnit,
+            warrantyType: (
+              warrantyType === "none" ? "brand" : warrantyType
+            ) as WarrantyType,
+          };
+          if (warrantyRecordId) {
+            await WarrantyModel.update({
+              where: { id: warrantyRecordId },
+              data: wData,
+            });
+          } else {
+            await WarrantyModel.create({ data: wData });
+          }
+        } else if (warrantyRecordId) {
+          await WarrantyModel.delete({ where: { id: warrantyRecordId } });
+        }
       }
 
       const freshProduct = savedProductId
@@ -1903,20 +1994,53 @@ export function ProductDrawer({
                               {hasWarranty && (
                                 <div className="grid gap-3 sm:grid-cols-2">
                                   <div className="flex flex-col gap-1.5">
-                                    <Label htmlFor="prod-warranty-months">
-                                      Duration (Months)
+                                    <Label htmlFor="prod-warranty-value">
+                                      Duration
                                     </Label>
-                                    <Input
-                                      id="prod-warranty-months"
-                                      type="number"
-                                      min="1"
-                                      step="1"
-                                      value={warrantyMonths}
-                                      onChange={(e) =>
-                                        setWarrantyMonths(e.target.value)
-                                      }
-                                      placeholder="e.g. 12"
-                                    />
+                                    <div className="flex items-center gap-2">
+                                      <Input
+                                        id="prod-warranty-value"
+                                        type="number"
+                                        min="1"
+                                        step="1"
+                                        value={warrantyValue}
+                                        onChange={(e) =>
+                                          setWarrantyValue(e.target.value)
+                                        }
+                                        placeholder="e.g. 12"
+                                        className="min-w-0 flex-1"
+                                      />
+                                      <Select
+                                        value={warrantyUnit}
+                                        onValueChange={(v) =>
+                                          setWarrantyUnit(
+                                            (v as "days" | "months" | "years") ||
+                                              "months",
+                                          )
+                                        }
+                                      >
+                                        <SelectTrigger className="w-28 shrink-0">
+                                          <SelectValue>
+                                            {warrantyUnit === "years"
+                                              ? "Years"
+                                              : warrantyUnit === "days"
+                                                ? "Days"
+                                                : "Months"}
+                                          </SelectValue>
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                          <SelectItem value="days">
+                                            Days
+                                          </SelectItem>
+                                          <SelectItem value="months">
+                                            Months
+                                          </SelectItem>
+                                          <SelectItem value="years">
+                                            Years
+                                          </SelectItem>
+                                        </SelectContent>
+                                      </Select>
+                                    </div>
                                   </div>
 
                                   <div className="flex flex-col gap-1.5">

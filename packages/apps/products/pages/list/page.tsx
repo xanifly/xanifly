@@ -14,7 +14,13 @@ import {
 import { useSync } from "xansync";
 import { Auth, Drawer, extractRelationId } from "xanos";
 import { InventoryStockModel } from "@xanos/inventory/db";
-import { SupplierModel } from "@xanos/suppliers/db";
+import { SupplierLinkModel, SupplierModel } from "@xanos/suppliers/db";
+import {
+  WarrantyModel,
+  type WarrantyType,
+  type WarrantyUnit,
+} from "@xanos/warranty/db";
+import { formatWarrantyDuration } from "@xanos/warranty/utils";
 import { useUserBranchWorkspace } from "xanos/hooks";
 import {
   Badge,
@@ -144,6 +150,12 @@ export default function ProductsListPage() {
   const [statusTab, setStatusTab] = useState<string>("all");
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
   const [brandFilter, setBrandFilter] = useState<string>("all");
+  const [supplierFilter, setSupplierFilter] = useState<string>(() => {
+    if (typeof window === "undefined") return "all";
+    const s = new URLSearchParams(window.location.search).get("supplier");
+    return s && Number(s) > 0 ? s : "all";
+  });
+  const [warrantyFilter, setWarrantyFilter] = useState<string>("all");
   const [query, setQuery] = useState("");
   const debouncedQuery = useDebouncedValue(query, 250);
 
@@ -267,6 +279,8 @@ export default function ProductsListPage() {
       statusTab,
       categoryFilter,
       brandFilter,
+      supplierFilter: hasSuppliersApp ? supplierFilter : "all",
+      warrantyFilter: hasWarrantyApp ? warrantyFilter : "all",
       searchQuery: debouncedQuery,
       sortField,
       sortDirection,
@@ -278,6 +292,10 @@ export default function ProductsListPage() {
     statusTab,
     categoryFilter,
     brandFilter,
+    supplierFilter,
+    warrantyFilter,
+    hasSuppliersApp,
+    hasWarrantyApp,
     debouncedQuery,
     sortField,
     sortDirection,
@@ -288,6 +306,56 @@ export default function ProductsListPage() {
     () => paged.products.map((p) => p.id),
     [paged.products],
   );
+
+  const { data: supplierLinksRaw } = useSync(async () => {
+    if (!hasSuppliersApp || !orgId || pageProductIds.length === 0) return [];
+    return (await SupplierLinkModel.find({
+      where: {
+        organization: orgId,
+        entityType: "product",
+        entityId: { in: pageProductIds },
+      },
+    }).catch(() => [])) as any[];
+  }, [hasSuppliersApp, orgId, pageProductIds]);
+
+  const productSupplierIdMap = useMemo(() => {
+    const map = new Map<number, number>();
+    for (const lk of supplierLinksRaw ?? []) {
+      const sid = extractRelationId(lk.supplier);
+      if (sid > 0) map.set(Number(lk.entityId), sid);
+    }
+    return map;
+  }, [supplierLinksRaw]);
+
+  const { data: warrantiesRaw } = useSync(async () => {
+    if (!hasWarrantyApp || !orgId || pageProductIds.length === 0) return [];
+    return (await WarrantyModel.find({
+      where: {
+        organization: orgId,
+        entityType: "product",
+        entityId: { in: pageProductIds },
+      },
+    }).catch(() => [])) as any[];
+  }, [hasWarrantyApp, orgId, pageProductIds]);
+
+  const warrantyMap = useMemo(() => {
+    const map = new Map<
+      number,
+      {
+        durationValue: number;
+        durationUnit: WarrantyUnit;
+        warrantyType: WarrantyType;
+      }
+    >();
+    for (const w of warrantiesRaw ?? []) {
+      map.set(Number(w.entityId), {
+        durationValue: Number(w.durationValue ?? 0),
+        durationUnit: (w.durationUnit as WarrantyUnit) || "months",
+        warrantyType: (w.warrantyType as WarrantyType) || "brand",
+      });
+    }
+    return map;
+  }, [warrantiesRaw]);
 
   const { data: branchStockRaw, reload: reloadStock } = useSync(async () => {
     if (!orgId || !branchId || pageProductIds.length === 0) return [];
@@ -388,6 +456,23 @@ export default function ProductsListPage() {
     );
   };
 
+  const openProductView = (row: ProductRow) => {
+    Drawer.open(
+      "products:view",
+      {
+        product: row,
+        variants: variantsByProduct.get(row.id) ?? [],
+      },
+      {
+        title: row.name,
+        onSuccess: () => {
+          void reloadProducts();
+          void reloadMeta();
+        },
+      },
+    );
+  };
+
   const openProduct = (row: ProductRow) => {
     Drawer.open(
       canEdit ? "products:edit" : "products:view",
@@ -474,7 +559,13 @@ export default function ProductsListPage() {
                 )}
               </div>
               <div className="flex min-w-0 flex-col">
-                <span className="truncate font-medium">{product.name}</span>
+                <button
+                  type="button"
+                  onClick={() => openProductView(product)}
+                  className="cursor-pointer truncate text-left font-medium hover:underline"
+                >
+                  {product.name}
+                </button>
                 <span className="truncate text-xs text-muted-foreground">
                   {subParts.length > 0 ? subParts.join(" · ") : product.productType}
                 </span>
@@ -546,7 +637,7 @@ export default function ProductsListPage() {
               meta: { label: "Supplier" },
               header: "Supplier",
               cell: ({ row }) => {
-                const sId = row.original.supplierId;
+                const sId = productSupplierIdMap.get(row.original.id) ?? null;
                 const sup = sId ? supplierMap.get(sId) : null;
                 if (!sup) {
                   return <span className="text-xs text-muted-foreground">—</span>;
@@ -674,30 +765,28 @@ export default function ProductsListPage() {
               meta: { label: "Warranty" },
               header: "Warranty",
               cell: ({ row }) => {
-                const days = Number(row.original.warrantyDays ?? 0);
-                if (days <= 0) {
+                const w = warrantyMap.get(row.original.id);
+                if (!w || w.durationValue <= 0) {
                   return <span className="text-xs text-muted-foreground">—</span>;
                 }
-                const months = Math.max(1, Math.round(days / 30));
-                const durationLabel = `${months} ${months === 1 ? "Month" : "Months"}`;
+                const durationLabel = formatWarrantyDuration(
+                  w.durationValue,
+                  w.durationUnit,
+                );
                 const typeLabel =
-                  row.original.warrantyType === "replacement"
+                  w.warrantyType === "replacement"
                     ? "Replacement"
-                    : row.original.warrantyType === "service"
+                    : w.warrantyType === "service"
                       ? "Service"
-                      : row.original.warrantyType === "brand"
-                        ? "Brand"
-                        : "";
+                      : "Brand";
                 return (
                   <div className="flex flex-col">
                     <span className="whitespace-nowrap text-xs font-medium text-foreground">
                       {durationLabel}
                     </span>
-                    {typeLabel && (
-                      <span className="whitespace-nowrap text-[11px] text-muted-foreground">
-                        {typeLabel}
-                      </span>
-                    )}
+                    <span className="whitespace-nowrap text-[11px] text-muted-foreground">
+                      {typeLabel}
+                    </span>
                   </div>
                 );
               },
@@ -808,6 +897,8 @@ export default function ProductsListPage() {
     hasSuppliersApp,
     hasWarrantyApp,
     supplierMap,
+    productSupplierIdMap,
+    warrantyMap,
   ]);
 
   if (!workspace) return null;
@@ -817,6 +908,8 @@ export default function ProductsListPage() {
     statusTab !== "all" ||
     categoryFilter !== "all" ||
     brandFilter !== "all" ||
+    supplierFilter !== "all" ||
+    warrantyFilter !== "all" ||
     query.trim().length > 0;
 
   const handleSaved = (
@@ -1140,6 +1233,58 @@ export default function ProductsListPage() {
                         {b.name}
                       </SelectItem>
                     ))}
+                  </SelectContent>
+                </Select>
+              )}
+
+              {hasSuppliersApp && (suppliersRaw?.length ?? 0) > 0 && (
+                <Select
+                  value={supplierFilter}
+                  onValueChange={(v) => {
+                    setSupplierFilter(v ?? "all");
+                    setPage(1);
+                  }}
+                >
+                  <SelectTrigger size="sm" className="w-36 bg-card">
+                    <SelectValue>
+                      {supplierFilter === "all"
+                        ? "All Suppliers"
+                        : (supplierMap.get(Number(supplierFilter))?.name ??
+                          "All Suppliers")}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All Suppliers</SelectItem>
+                    {(suppliersRaw ?? []).map((s) => (
+                      <SelectItem key={s.id} value={String(s.id)}>
+                        {s.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+
+              {hasWarrantyApp && (
+                <Select
+                  value={warrantyFilter}
+                  onValueChange={(v) => {
+                    setWarrantyFilter(v ?? "all");
+                    setPage(1);
+                  }}
+                >
+                  <SelectTrigger size="sm" className="w-36 bg-card">
+                    <SelectValue>
+                      {warrantyFilter === "with"
+                        ? "With Warranty"
+                        : warrantyFilter === "without"
+                          ? "No Warranty"
+                          : "All Warranties"}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All Warranties</SelectItem>
+                    <SelectItem value="with">With Warranty</SelectItem>
+                    <SelectItem value="without">No Warranty</SelectItem>
                   </SelectContent>
                 </Select>
               )}

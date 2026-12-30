@@ -6,13 +6,15 @@ import {
   MessageSquare,
   Printer,
   Receipt,
+  Settings,
+  ShieldCheck,
   Trash2,
   Truck,
   User,
   Wallet,
 } from "lucide-react";
 import { navigate } from "xanix";
-import { Drawer, orgBranchHref } from "xanos";
+import { Confirm, Drawer, orgBranchHref } from "xanos";
 import { useUserBranchWorkspace } from "xanos/hooks";
 import {
   Badge,
@@ -31,11 +33,27 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
   Textarea,
   toast,
 } from "xanos/ui";
 import { CustomerModel } from "@xanos/customers/db";
-import { OrderModel, type OrderStatus } from "../db";
+import { WarrantyModel, type WarrantyUnit } from "@xanos/warranty/db";
+import {
+  formatShortDate,
+  formatWarrantyDuration,
+  getTodayYmd,
+} from "@xanos/warranty/utils";
+import {
+  OrderItemModel,
+  OrderItemSerialModel,
+  OrderModel,
+  type OrderStatus,
+} from "../db";
 import {
   deleteOrder,
   fetchOrderItems,
@@ -128,8 +146,14 @@ export function OrderDetailDrawer({
   const hasShipmentsApp = Boolean(
     workspace?.org.installedApps.includes("shipments"),
   );
+  const hasWarrantyApp = Boolean(
+    workspace?.org.installedApps.includes("warranty"),
+  );
 
   const [items, setItems] = useState<OrderItemRow[]>([]);
+  const [itemWarranties, setItemWarranties] = useState<Map<number, any>>(
+    () => new Map(),
+  );
   const [loadingItems, setLoadingItems] = useState(false);
   const [customerDetail, setCustomerDetail] =
     useState<CustomerDetailSnapshot | null>(null);
@@ -140,6 +164,10 @@ export function OrderDetailDrawer({
   const [noteDialogOpen, setNoteDialogOpen] = useState(false);
   const [noteInput, setNoteInput] = useState("");
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [optionsItem, setOptionsItem] = useState<OrderItemRow | null>(null);
+  const [optSerials, setOptSerials] = useState<string[]>([]);
+  const [optNote, setOptNote] = useState("");
+  const [optSaving, setOptSaving] = useState(false);
 
   const [busy, setBusy] = useState(false);
 
@@ -151,9 +179,28 @@ export function OrderDetailDrawer({
 
     let active = true;
     setLoadingItems(true);
+    setItemWarranties(new Map());
     fetchOrderItems(orgId, order.id)
-      .then((res) => {
-        if (active) setItems(res);
+      .then(async (res) => {
+        if (!active) return;
+        setItems(res);
+        if (hasWarrantyApp && res.length > 0) {
+          const itemIds = res.map((r) => r.id).filter((id) => id > 0);
+          if (itemIds.length > 0) {
+            const wRows = (await WarrantyModel.find({
+              where: {
+                organization: orgId,
+                entityType: "order_item",
+                entityId: { in: itemIds },
+              },
+            }).catch(() => [])) as any[];
+            if (active) {
+              const map = new Map<number, any>();
+              for (const w of wRows ?? []) map.set(Number(w.entityId), w);
+              setItemWarranties(map);
+            }
+          }
+        }
       })
       .finally(() => {
         if (active) setLoadingItems(false);
@@ -211,11 +258,15 @@ export function OrderDetailDrawer({
 
   const displayName = customerDetail?.name || order.customerName;
   const displayPhone = customerDetail?.phone || order.customerPhone;
+  const isWalkIn =
+    !order.customerId || order.customerName === "Walk-in Customer";
+  const isOwner = Boolean(workspace?.org.isOwner);
   const showCreateShipment =
     canManage &&
     hasShipmentsApp &&
     workspace &&
     order.source !== "pos" &&
+    !isWalkIn &&
     order.status === "confirmed";
 
   const applyUpdate = async (patch: {
@@ -310,14 +361,27 @@ export function OrderDetailDrawer({
 
           <ScrollArea className="min-h-0 flex-1">
             <div className="space-y-6 px-6 py-5">
-              {/* Status Select + Create Shipment (only when confirmed & shipments app installed) */}
-              {canManage && (
+              {/* Status Select + Create Shipment (hidden for Walk-in Customer or Delivered) */}
+              {canManage && !isWalkIn && order.status !== "delivered" && (
                 <div className="flex flex-wrap items-center gap-2.5">
                   <Select
                     value={order.status}
                     disabled={busy || isFinalStatus}
-                    onValueChange={(v) => {
+                    onValueChange={(v: string | null) => {
                       if (!v || v === order.status) return;
+                      if (v === "delivered") {
+                        void Confirm.open({
+                          title: `Mark ${order.orderNumber} as Delivered?`,
+                          description:
+                            "After this, the order can only be marked as Returned (or reopened by an owner).",
+                          confirmText: "Mark Delivered",
+                          cancelText: "Cancel",
+                          onConfirm: async () => {
+                            await applyUpdate({ nextStatus: "delivered" });
+                          },
+                        });
+                        return;
+                      }
                       void applyUpdate({ nextStatus: v as OrderStatus });
                     }}
                   >
@@ -370,7 +434,7 @@ export function OrderDetailDrawer({
               )}
 
               {/* Compact Customer Row (Name, Phone, Orders, Returned + View drawer) */}
-              <div className="flex items-center justify-between gap-3 border-y py-3.5">
+              <div className="flex items-center justify-between gap-3 border-b pb-3.5">
                 <div className="flex min-w-0 items-center gap-3">
                   <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-semibold">
                     {order.customerId ? (
@@ -455,20 +519,108 @@ export function OrderDetailDrawer({
                         key={it.id}
                         className="flex items-start justify-between gap-3 py-2.5 text-sm"
                       >
-                        <div className="min-w-0">
+                        <div className="min-w-0 flex-1">
                           <div className="truncate font-medium">
                             {it.productName}
                           </div>
-                          <div className="font-mono text-[11px] text-muted-foreground">
-                            {it.variantTitle !== "Default"
-                              ? `${it.variantTitle} · `
-                              : ""}
-                            {formatQty(it.quantity)} {it.unitShortName} ×{" "}
-                            {formatMoney(it.unitPrice, currency)}
+                          <div className="mt-0.5 flex flex-wrap items-center gap-1.5 font-mono text-[11px] text-muted-foreground">
+                            <span>
+                              {it.variantTitle !== "Default"
+                                ? `${it.variantTitle} · `
+                                : ""}
+                              {formatQty(it.quantity)} {it.unitShortName} ×{" "}
+                              {formatMoney(it.unitPrice, currency)}
+                            </span>
+                            {it.discountAmount > 0 && (
+                              <Badge
+                                variant="secondary"
+                                className="h-4 px-1.5 font-mono text-[10px] text-emerald-700 dark:text-emerald-400"
+                              >
+                                −{formatMoney(it.discountAmount, currency)}
+                              </Badge>
+                            )}
                           </div>
+                          {it.note && (
+                            <div className="mt-1 flex items-start gap-1.5 text-[11px] text-muted-foreground">
+                              <MessageSquare className="mt-0.5 size-3 shrink-0 opacity-70" />
+                              <span className="break-words">{it.note}</span>
+                            </div>
+                          )}
+                          {(hasWarrantyApp && itemWarranties.has(it.id)) ||
+                          it.serialNumbers.length > 0 ? (
+                            <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                              {hasWarrantyApp && (() => {
+                                const w = itemWarranties.get(it.id);
+                                if (!w) return null;
+                                const dur = formatWarrantyDuration(
+                                  Number(w.durationValue ?? 0),
+                                  (w.durationUnit as WarrantyUnit) || "months",
+                                );
+                                const typeLabel =
+                                  w.warrantyType === "replacement"
+                                    ? "Replacement"
+                                    : w.warrantyType === "service"
+                                      ? "Service"
+                                      : "Brand";
+                                const expired =
+                                  w.expiresAt &&
+                                  String(w.expiresAt) < getTodayYmd();
+                                return (
+                                  <span
+                                    className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium ${
+                                      expired
+                                        ? "border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-400"
+                                        : "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
+                                    }`}
+                                  >
+                                    <ShieldCheck className="size-3 shrink-0" />
+                                    {dur} {typeLabel} Warranty
+                                    {w.expiresAt
+                                      ? expired
+                                        ? ` · Expired ${formatShortDate(String(w.expiresAt))}`
+                                        : ` · Valid until ${formatShortDate(String(w.expiresAt))}`
+                                      : ""}
+                                  </span>
+                                );
+                              })()}
+                              {it.serialNumbers.map((sn, idx) => (
+                                <span
+                                  key={`${sn}-${idx}`}
+                                  className="rounded-md border px-2 py-0.5 font-mono text-[10px] text-muted-foreground"
+                                >
+                                  SN: {sn}
+                                </span>
+                              ))}
+                            </div>
+                          ) : null}
                         </div>
-                        <div className="shrink-0 font-mono text-sm font-medium">
-                          {formatMoney(it.lineTotal, currency)}
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          <span className="font-mono text-sm font-medium">
+                            {formatMoney(it.lineTotal, currency)}
+                          </span>
+                          {canManage && (
+                            <button
+                              type="button"
+                              title="Item options (Serial / Note)"
+                              onClick={() => {
+                                setOptionsItem(it);
+                                const count = Math.max(
+                                  1,
+                                  Math.round(Number(it.quantity) || 1),
+                                );
+                                setOptSerials(
+                                  Array.from(
+                                    { length: count },
+                                    (_, i) => it.serialNumbers[i] ?? "",
+                                  ),
+                                );
+                                setOptNote(it.note ?? "");
+                              }}
+                              className="cursor-pointer rounded-md p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                            >
+                              <Settings className="size-3.5" />
+                            </button>
+                          )}
                         </div>
                       </div>
                     ))}
@@ -576,15 +728,35 @@ export function OrderDetailDrawer({
                   size="sm"
                   variant="outline"
                   className="h-8 text-xs"
-                  onClick={() =>
+                  onClick={() => {
+                    const warrantyLabels = new Map<number, string>();
+                    if (hasWarrantyApp) {
+                      for (const [itemId, w] of itemWarranties.entries()) {
+                        const dur = formatWarrantyDuration(
+                          Number(w.durationValue ?? 0),
+                          (w.durationUnit as WarrantyUnit) || "months",
+                        );
+                        const typeLabel =
+                          w.warrantyType === "replacement"
+                            ? "Replacement"
+                            : w.warrantyType === "service"
+                              ? "Service"
+                              : "Brand";
+                        warrantyLabels.set(
+                          itemId,
+                          `${dur} ${typeLabel} Warranty${w.expiresAt ? ` · Valid until ${formatShortDate(String(w.expiresAt))}` : ""}`,
+                        );
+                      }
+                    }
                     printOrderInvoice({
                       order,
                       items,
                       orgName,
                       branchName,
                       currency,
-                    })
-                  }
+                      warrantyLabels,
+                    });
+                  }}
                 >
                   <Printer className="mr-1.5 size-3.5" />
                   Invoice
@@ -593,15 +765,35 @@ export function OrderDetailDrawer({
                   size="sm"
                   variant="outline"
                   className="h-8 text-xs"
-                  onClick={() =>
+                  onClick={() => {
+                    const warrantyLabels = new Map<number, string>();
+                    if (hasWarrantyApp) {
+                      for (const [itemId, w] of itemWarranties.entries()) {
+                        const dur = formatWarrantyDuration(
+                          Number(w.durationValue ?? 0),
+                          (w.durationUnit as WarrantyUnit) || "months",
+                        );
+                        const typeLabel =
+                          w.warrantyType === "replacement"
+                            ? "Replacement"
+                            : w.warrantyType === "service"
+                              ? "Service"
+                              : "Brand";
+                        warrantyLabels.set(
+                          itemId,
+                          `${dur} ${typeLabel} Warranty${w.expiresAt ? ` · Valid until ${formatShortDate(String(w.expiresAt))}` : ""}`,
+                        );
+                      }
+                    }
                     printOrderReceipt({
                       order,
                       items,
                       orgName,
                       branchName,
                       currency,
-                    })
-                  }
+                      warrantyLabels,
+                    });
+                  }}
                 >
                   <Receipt className="mr-1.5 size-3.5" />
                   Receipt
@@ -615,12 +807,43 @@ export function OrderDetailDrawer({
                       className="h-8 text-xs text-amber-600 hover:text-amber-600"
                       disabled={busy}
                       onClick={() =>
-                        void applyUpdate({ nextStatus: "returned" })
+                        void Confirm.open({
+                          title: `Mark ${order.orderNumber} as returned?`,
+                          description:
+                            "This will change the order status to Returned.",
+                          confirmText: "Mark Returned",
+                          cancelText: "Cancel",
+                          onConfirm: async () => {
+                            await applyUpdate({ nextStatus: "returned" });
+                          },
+                        })
                       }
                     >
                       Mark Returned
                     </Button>
                   )}
+                {isOwner && !isWalkIn && order.status === "delivered" && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="h-8 text-xs"
+                    disabled={busy}
+                    onClick={() =>
+                      void Confirm.open({
+                        title: `Reopen ${order.orderNumber}?`,
+                        description:
+                          "This will move the order back to Confirmed status.",
+                        confirmText: "Reopen",
+                        cancelText: "Cancel",
+                        onConfirm: async () => {
+                          await applyUpdate({ nextStatus: "confirmed" });
+                        },
+                      })
+                    }
+                  >
+                    Reopen
+                  </Button>
+                )}
               </div>
             </div>
           </ScrollArea>
@@ -769,6 +992,155 @@ export function OrderDetailDrawer({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* Item Options Sheet (Serial / IMEI & Note) */}
+      <Sheet
+        open={Boolean(optionsItem)}
+        onOpenChange={(isOpen) => {
+          if (!isOpen && !optSaving) setOptionsItem(null);
+        }}
+      >
+        <SheetContent
+          side="right"
+          className="flex w-full flex-col sm:max-w-[420px]"
+        >
+          <SheetHeader className="border-b pb-4">
+            <SheetTitle className="text-base">
+              {optionsItem?.productName ?? "Item Options"}
+            </SheetTitle>
+            {optionsItem && (
+              <SheetDescription className="font-mono text-xs">
+                {optionsItem.variantTitle !== "Default"
+                  ? `${optionsItem.variantTitle} · `
+                  : ""}
+                {formatQty(optionsItem.quantity)} {optionsItem.unitShortName} ×{" "}
+                {formatMoney(optionsItem.unitPrice, currency)}
+              </SheetDescription>
+            )}
+          </SheetHeader>
+
+          <form
+            className="flex flex-1 flex-col"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (!optionsItem) return;
+              const cleanSerials = optSerials
+                .map((s) => s.trim())
+                .filter(Boolean);
+              const cleanNote = optNote.trim() || null;
+              setOptSaving(true);
+              try {
+                await OrderItemModel.update({
+                  where: { id: optionsItem.id },
+                  data: {
+                    note: cleanNote,
+                  },
+                });
+                await OrderItemSerialModel.delete({
+                  where: { organization: orgId, orderItem: optionsItem.id },
+                }).catch(() => {});
+                for (const sn of cleanSerials) {
+                  await OrderItemSerialModel.create({
+                    data: {
+                      organization: orgId,
+                      order: optionsItem.orderId,
+                      orderItem: optionsItem.id,
+                      serialNumber: sn,
+                    },
+                  });
+                }
+                setItems((prev) =>
+                  prev.map((row) =>
+                    row.id === optionsItem.id
+                      ? { ...row, serialNumbers: cleanSerials, note: cleanNote }
+                      : row,
+                  ),
+                );
+                toast.add({
+                  title: "Item options saved.",
+                  type: "success",
+                });
+                setOptionsItem(null);
+              } catch (err) {
+                toast.add({
+                  title:
+                    err instanceof Error
+                      ? err.message
+                      : "Failed to save item options.",
+                  type: "error",
+                });
+              } finally {
+                setOptSaving(false);
+              }
+            }}
+          >
+            <div className="flex flex-1 flex-col gap-5 overflow-y-auto p-5">
+              <div className="space-y-2">
+                <Label className="text-xs font-medium">
+                  Serial / IMEI
+                  {optSerials.length > 1 ? ` (${optSerials.length} units)` : ""}
+                </Label>
+                <div className="space-y-2">
+                  {optSerials.map((val, idx) => (
+                    <Input
+                      key={idx}
+                      id={
+                        idx === 0
+                          ? "detail-item-opt-serial"
+                          : `detail-item-opt-serial-${idx}`
+                      }
+                      value={val}
+                      onChange={(e) => {
+                        const next = e.target.value;
+                        setOptSerials((prev) =>
+                          prev.map((s, i) => (i === idx ? next : s)),
+                        );
+                      }}
+                      placeholder={
+                        optSerials.length > 1
+                          ? `Serial / IMEI #${idx + 1}`
+                          : "Optional serial or IMEI number"
+                      }
+                      className="h-9 font-mono text-xs"
+                    />
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-1.5 border-t pt-4">
+                <Label
+                  htmlFor="detail-item-opt-note"
+                  className="text-xs font-medium"
+                >
+                  Item Note
+                </Label>
+                <Textarea
+                  id="detail-item-opt-note"
+                  rows={3}
+                  value={optNote}
+                  onChange={(e) => setOptNote(e.target.value)}
+                  placeholder="Optional note (e.g. gift wrap, special instruction)"
+                  className="text-xs"
+                />
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 border-t p-4">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={optSaving}
+                onClick={() => setOptionsItem(null)}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" disabled={optSaving}>
+                {optSaving ? "Saving..." : "Save"}
+              </Button>
+            </div>
+          </form>
+        </SheetContent>
+      </Sheet>
     </>
   );
 }

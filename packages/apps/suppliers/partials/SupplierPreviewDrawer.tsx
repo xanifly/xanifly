@@ -4,12 +4,14 @@ import {
   ExternalLink,
   Mail,
   MapPin,
+  Package,
   Pencil,
   Phone,
   User,
 } from "lucide-react";
 import { useSync } from "xansync";
-import { Drawer } from "xanos";
+import { navigate } from "xanix";
+import { Drawer, orgBranchHref } from "xanos";
 import { useUserBranchWorkspace } from "xanos/hooks";
 import {
   Avatar,
@@ -20,7 +22,7 @@ import {
   ScrollArea,
   Skeleton,
 } from "xanos/ui";
-import { SupplierModel } from "../db";
+import { SupplierLinkModel, SupplierModel } from "../db";
 import {
   formatMoney,
   mapSupplierRow,
@@ -49,6 +51,26 @@ export function SupplierPreviewDrawer({
     if (!raw) return initialSupplier ?? null;
     return mapSupplierRow(raw);
   }, [supplierId]);
+
+  const orgId = workspace?.org.id ?? 0;
+  const hasProductsApp = Boolean(
+    workspace?.org.installedApps.includes("products"),
+  );
+
+  const { data: linkedProductCount } = useSync(async () => {
+    if (!hasProductsApp || !orgId || !supplierId) return 0;
+    const links = (await SupplierLinkModel.find({
+      where: {
+        organization: orgId,
+        supplier: supplierId,
+        entityType: "product",
+      },
+      select: { id: true, entityId: true },
+    }).catch(() => [])) as any[];
+    return new Set(
+      (links ?? []).map((l) => Number(l.entityId ?? 0)).filter((id) => id > 0),
+    ).size;
+  }, [hasProductsApp, orgId, supplierId]);
 
   const supplier = loaded ?? initialSupplier ?? null;
   const initials =
@@ -256,6 +278,39 @@ export function SupplierPreviewDrawer({
               </div>
             )}
           </div>
+
+          {/* Linked Products Count */}
+          {hasProductsApp && workspace && (
+            <div className="flex items-center justify-between rounded-lg border bg-muted/25 px-3.5 py-3 text-xs">
+              <div className="flex items-center gap-2.5">
+                <Package className="size-4 shrink-0 text-muted-foreground" />
+                <div>
+                  <div className="font-medium text-foreground">
+                    Linked Products
+                  </div>
+                  <div className="font-mono text-[11px] text-muted-foreground">
+                    {linkedProductCount ?? 0}{" "}
+                    {(linkedProductCount ?? 0) === 1 ? "product" : "products"}
+                  </div>
+                </div>
+              </div>
+              {(linkedProductCount ?? 0) > 0 && (
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="outline"
+                  onClick={() => {
+                    onClose();
+                    navigate(
+                      `${orgBranchHref(workspace.org.oid, workspace.branch.bid)}/products/list?supplier=${supplier.id}`,
+                    );
+                  }}
+                >
+                  View Products
+                </Button>
+              )}
+            </div>
+          )}
         </div>
       </ScrollArea>
 

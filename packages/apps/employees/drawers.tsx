@@ -1,6 +1,5 @@
 import { useRef, useState } from "react";
 import {
-  Calendar as CalendarIcon,
   FileText,
   Loader2,
   Trash2,
@@ -24,12 +23,9 @@ import {
   AvatarFallback,
   AvatarImage,
   Button,
-  Calendar,
+  CalendarInput,
   Input,
   Label,
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
   ScrollArea,
   Select,
   SelectContent,
@@ -113,64 +109,12 @@ function DatePickerField({
   onChange: (next: string) => void;
   placeholder?: string;
 }) {
-  const [open, setOpen] = useState(false);
-  const selected = parseYmdDate(value);
-
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger
-        render={
-          <Button
-            type="button"
-            variant="outline"
-            className="h-9 w-full justify-between px-3 text-left text-sm font-normal shadow-xs"
-          >
-            <span className={selected ? "text-foreground" : "text-muted-foreground"}>
-              {selected ? formatDisplayDate(value) : placeholder}
-            </span>
-            <span className="ml-auto flex shrink-0 items-center gap-1">
-              {selected && (
-                <span
-                  role="button"
-                  tabIndex={0}
-                  aria-label="Clear date"
-                  onPointerDown={(e) => {
-                    e.stopPropagation();
-                    e.preventDefault();
-                  }}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    e.preventDefault();
-                    onChange("");
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.stopPropagation();
-                      e.preventDefault();
-                      onChange("");
-                    }
-                  }}
-                  className="flex size-4 items-center justify-center rounded-sm text-muted-foreground hover:bg-muted hover:text-foreground"
-                >
-                  <X className="size-3.5" />
-                </span>
-              )}
-              <CalendarIcon className="size-4 text-muted-foreground" />
-            </span>
-          </Button>
-        }
-      />
-      <PopoverContent align="start" className="w-auto p-0">
-        <Calendar
-          selected={selected}
-          defaultMonth={selected}
-          onSelect={(d) => {
-            onChange(d ? formatYmdDate(d) : "");
-            setOpen(false);
-          }}
-        />
-      </PopoverContent>
-    </Popover>
+    <CalendarInput
+      value={value}
+      onChange={onChange}
+      placeholder={placeholder}
+    />
   );
 }
 

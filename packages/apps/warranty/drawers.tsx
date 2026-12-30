@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import {
-  Calendar as CalendarIcon,
   Check,
   Loader2,
   Package,
@@ -9,37 +8,41 @@ import {
   X,
 } from "lucide-react";
 import { useSync } from "xansync";
-import { extractRelationId } from "xanos";
+import { Drawer, extractRelationId } from "xanos";
 import type { AppDrawerComponentProps, AppDrawerConfig } from "xanos";
 import { useUserBranchWorkspace } from "xanos/hooks";
 import {
+  Avatar,
+  AvatarFallback,
   Badge,
   Button,
-  Calendar,
   Input,
   Label,
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
   ScrollArea,
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
   Textarea,
   toast,
 } from "xanos/ui";
-import { OrderItemModel, OrderModel } from "@xanos/orders/db";
+import { OrderItemModel, OrderItemSerialModel, OrderModel } from "@xanos/orders/db";
 import { ProductModel } from "@xanos/products/db";
 import { SupplierModel } from "@xanos/suppliers/db";
 import {
   WarrantyClaimModel,
+  WarrantyModel,
   type WarrantyDirection,
   type WarrantyStatus,
 } from "./db";
 import {
-  WARRANTY_DURATION_PRESETS,
   WARRANTY_STATUS_META,
   WARRANTY_STATUS_ORDER,
   addDaysYmd,
@@ -52,10 +55,6 @@ function parseYmdDate(ymd?: string): Date | undefined {
   if (!ymd || !/^\d{4}-\d{2}-\d{2}$/.test(ymd)) return undefined;
   const d = new Date(`${ymd}T00:00:00`);
   return Number.isNaN(d.getTime()) ? undefined : d;
-}
-
-function formatYmdDate(d: Date): string {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
 function formatDisplayDate(ymd?: string): string {
@@ -77,78 +76,6 @@ function formatTimestampDate(val: unknown): string {
     month: "short",
     year: "numeric",
   });
-}
-
-function WarrantyDatePicker({
-  value,
-  onChange,
-  placeholder = "Select date",
-}: {
-  value: string;
-  onChange: (next: string) => void;
-  placeholder?: string;
-}) {
-  const [open, setOpen] = useState(false);
-  const selected = parseYmdDate(value);
-
-  return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger
-        render={
-          <Button
-            type="button"
-            variant="outline"
-            className="h-9 w-full justify-between px-3 text-left text-sm font-normal shadow-xs"
-          >
-            <span
-              className={selected ? "text-foreground" : "text-muted-foreground"}
-            >
-              {selected ? formatDisplayDate(value) : placeholder}
-            </span>
-            <span className="ml-auto flex shrink-0 items-center gap-1">
-              {selected && (
-                <span
-                  role="button"
-                  tabIndex={0}
-                  aria-label="Clear date"
-                  onPointerDown={(e) => {
-                    e.stopPropagation();
-                    e.preventDefault();
-                  }}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    e.preventDefault();
-                    onChange("");
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.stopPropagation();
-                      e.preventDefault();
-                      onChange("");
-                    }
-                  }}
-                  className="flex size-4 items-center justify-center rounded-sm text-muted-foreground hover:bg-muted hover:text-foreground"
-                >
-                  <X className="size-3.5" />
-                </span>
-              )}
-              <CalendarIcon className="size-4 text-muted-foreground" />
-            </span>
-          </Button>
-        }
-      />
-      <PopoverContent align="start" className="w-auto p-0">
-        <Calendar
-          selected={selected}
-          defaultMonth={selected}
-          onSelect={(d) => {
-            onChange(d ? formatYmdDate(d) : "");
-            setOpen(false);
-          }}
-        />
-      </PopoverContent>
-    </Popover>
-  );
 }
 
 type ClaimDrawerProps = {
@@ -185,6 +112,15 @@ function WarrantyClaimDrawerContent({
   const [orderPickerOpen, setOrderPickerOpen] = useState(false);
   const [selectedOrder, setSelectedOrder] = useState<any | null>(null);
   const [orderItems, setOrderItems] = useState<any[]>([]);
+  const [orderItemWarranties, setOrderItemWarranties] = useState<Map<number, any>>(
+    () => new Map(),
+  );
+  const [orderItemSerials, setOrderItemSerials] = useState<
+    Map<number, string[]>
+  >(() => new Map());
+  const [selectedOrderItemId, setSelectedOrderItemId] = useState<number | null>(
+    null,
+  );
   const [loadingOrderItems, setLoadingOrderItems] = useState(false);
 
   // Form fields
@@ -195,8 +131,6 @@ function WarrantyClaimDrawerContent({
   const [productName, setProductName] = useState<string>(
     String(existing?.productName ?? ""),
   );
-  const [productQuery, setProductQuery] = useState("");
-  const [productPickerOpen, setProductPickerOpen] = useState(false);
   const [serialNumber, setSerialNumber] = useState<string>(
     String(existing?.serialNumber ?? ""),
   );
@@ -211,7 +145,7 @@ function WarrantyClaimDrawerContent({
     const id = extractRelationId(existing?.supplier);
     return id ? String(id) : "";
   });
-  const [givenDate, setGivenDate] = useState<string>(initialGivenDate);
+  const [givenDate] = useState<string>(initialGivenDate);
   const [durationDays, setDurationDays] = useState<string>(
     String(initialDuration),
   );
@@ -260,7 +194,7 @@ function WarrantyClaimDrawerContent({
       }).catch(() => []),
       ProductModel.find({
         where: { organization: orgId },
-        select: { id: true, name: true },
+        select: { id: true, name: true, thumbnail: true },
         order: { name: "asc" },
         limit: { take: 200 },
       }).catch(() => []),
@@ -324,7 +258,41 @@ function WarrantyClaimDrawerContent({
         order: { id: "asc" },
         limit: { take: 100 },
       }).catch(() => [])) as any[];
-      setOrderItems(items ?? []);
+      const itemList = items ?? [];
+      setOrderItems(itemList);
+      const itemIds = itemList.map((x) => Number(x.id)).filter((id) => id > 0);
+      if (itemIds.length > 0) {
+        const [wRows, sRows] = await Promise.all([
+          WarrantyModel.find({
+            where: {
+              organization: orgId,
+              entityType: "order_item",
+              entityId: { in: itemIds },
+            },
+          }).catch(() => []),
+          OrderItemSerialModel.find({
+            where: { organization: orgId, orderItem: { in: itemIds } },
+            order: { id: "asc" },
+          }).catch(() => []),
+        ]);
+        const wMap = new Map<number, any>();
+        for (const w of (wRows ?? []) as any[]) wMap.set(Number(w.entityId), w);
+        setOrderItemWarranties(wMap);
+
+        const sMap = new Map<number, string[]>();
+        for (const s of (sRows ?? []) as any[]) {
+          const iId = extractRelationId(s.orderItem);
+          const val = String(s.serialNumber ?? "").trim();
+          if (!iId || !val) continue;
+          const list = sMap.get(iId) ?? [];
+          list.push(val);
+          sMap.set(iId, list);
+        }
+        setOrderItemSerials(sMap);
+      } else {
+        setOrderItemWarranties(new Map());
+        setOrderItemSerials(new Map());
+      }
     } finally {
       setLoadingOrderItems(false);
     }
@@ -334,6 +302,9 @@ function WarrantyClaimDrawerContent({
     setSelectedOrder(null);
     setOrderId("");
     setOrderItems([]);
+    setOrderItemWarranties(new Map());
+    setOrderItemSerials(new Map());
+    setSelectedOrderItemId(null);
     setOrderQuery("");
     setCustomerId("");
   };
@@ -348,12 +319,6 @@ function WarrantyClaimDrawerContent({
       .includes(q);
   });
 
-  const filteredProducts = products.filter((p: any) => {
-    const q = productQuery.trim().toLowerCase();
-    if (!q) return true;
-    return String(p.name ?? "").toLowerCase().includes(q);
-  });
-
   if (!workspace) return null;
 
   const applyDuration = (days: number, baseDate = givenDate) => {
@@ -364,20 +329,24 @@ function WarrantyClaimDrawerContent({
 
   const handleSelectOrderItem = (item: any) => {
     const pId = extractRelationId(item.product);
+    setSelectedOrderItemId(Number(item.id));
     setProductId(pId ? String(pId) : "");
     const title =
       item.variantTitle && item.variantTitle !== "Default"
         ? `${item.productName} · ${item.variantTitle}`
         : String(item.productName ?? "");
     setProductName(title);
-    setQuantity(String(Math.max(1, Math.round(Number(item.quantity) || 1))));
-  };
-
-  const handleProductSelect = (p: any) => {
-    setProductId(String(p.id));
-    if (p.name) setProductName(String(p.name));
-    setProductQuery("");
-    setProductPickerOpen(false);
+    const serials = orderItemSerials.get(Number(item.id)) ?? [];
+    if (serials.length === 1) {
+      setSerialNumber(serials[0]!);
+      setQuantity("1");
+    } else if (serials.length > 1) {
+      setSerialNumber(serials[0]!);
+      setQuantity("1");
+    } else {
+      setSerialNumber("");
+      setQuantity(String(Math.max(1, Math.round(Number(item.quantity) || 1))));
+    }
   };
 
   const handleStatusChange = (val: string | null) => {
@@ -474,118 +443,230 @@ function WarrantyClaimDrawerContent({
         <div className="flex flex-col gap-4 p-5">
           {/* Step 1: Order Number lookup */}
           <div className="space-y-3">
-            <div className="relative space-y-1.5">
+            <div className="relative space-y-3">
               <Label>Order Number / Customer Phone</Label>
               {selectedOrder ? (
-                <div className="rounded-lg border bg-muted/30 p-3">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-mono text-sm font-semibold">
-                          {selectedOrder.orderNumber}
-                        </span>
-                        <Badge variant="outline" className="text-[10px] capitalize">
-                          {String(selectedOrder.status ?? "").replace(/_/g, " ")}
-                        </Badge>
-                      </div>
-                      <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
-                        <span className="inline-flex items-center gap-1">
-                          <User className="size-3" />
-                          {selectedOrder.customerName || "Customer"}
-                          {selectedOrder.customerPhone
-                            ? ` · ${selectedOrder.customerPhone}`
-                            : ""}
-                        </span>
-                        <span>
-                          Ordered: {formatTimestampDate(selectedOrder.createdAt)}
-                        </span>
+                <div className="flex flex-col gap-4 border-b pb-4">
+                  {/* Customer & Order Header (flat, Avatar + View button) */}
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex min-w-0 items-center gap-3">
+                      <Avatar className="size-10 shrink-0 border">
+                        <AvatarFallback className="text-xs font-semibold">
+                          {(selectedOrder.customerName || "C")
+                            .trim()
+                            .split(/\s+/)
+                            .slice(0, 2)
+                            .map((p: string) => p[0] ?? "")
+                            .join("")
+                            .toUpperCase()}
+                        </AvatarFallback>
+                      </Avatar>
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="truncate text-sm font-semibold text-foreground">
+                            {selectedOrder.customerName || "Walk-in Customer"}
+                          </span>
+                          <Badge variant="secondary" className="text-[10px] capitalize">
+                            {String(selectedOrder.status ?? "").replace(/_/g, " ")}
+                          </Badge>
+                        </div>
+                        <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+                          <span className="font-mono">
+                            {selectedOrder.orderNumber}
+                          </span>
+                          {selectedOrder.customerPhone && (
+                            <span className="font-mono">
+                              · {selectedOrder.customerPhone}
+                            </span>
+                          )}
+                          <span>
+                            · {formatTimestampDate(selectedOrder.createdAt)}
+                          </span>
+                        </div>
                       </div>
                     </div>
-                    <Button
-                      type="button"
-                      size="icon-xs"
-                      variant="ghost"
-                      onClick={clearSelectedOrder}
-                      title="Change order"
-                    >
-                      <X className="size-3.5" />
-                    </Button>
+
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      {extractRelationId(selectedOrder.customer) > 0 && (
+                        <Button
+                          type="button"
+                          size="xs"
+                          variant="outline"
+                          onClick={() =>
+                            Drawer.open(
+                              "customers:overview",
+                              {
+                                customerId: extractRelationId(
+                                  selectedOrder.customer,
+                                ),
+                              },
+                              {
+                                title:
+                                  selectedOrder.customerName || "Customer",
+                              },
+                            )
+                          }
+                        >
+                          View
+                        </Button>
+                      )}
+                      <Button
+                        type="button"
+                        size="icon-xs"
+                        variant="ghost"
+                        onClick={clearSelectedOrder}
+                        title="Change order"
+                      >
+                        <X className="size-3.5" />
+                      </Button>
+                    </div>
                   </div>
 
-                  {/* Items from this order */}
-                  <div className="mt-3 space-y-1.5 border-t pt-2.5">
-                    <div className="text-[11px] font-medium text-muted-foreground">
-                      Select item for warranty:
+                  {/* Products Table */}
+                  <div className="space-y-1.5">
+                    <div className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+                      Select item for warranty
                     </div>
                     {loadingOrderItems ? (
-                      <div className="flex items-center gap-2 py-2 text-xs text-muted-foreground">
+                      <div className="flex items-center gap-2 py-3 text-xs text-muted-foreground">
                         <Loader2 className="size-3.5 animate-spin" />
                         Loading order items...
                       </div>
                     ) : orderItems.length === 0 ? (
-                      <p className="text-xs text-muted-foreground">
+                      <p className="py-1 text-xs text-muted-foreground">
                         No line items found for this order.
                       </p>
                     ) : (
-                      <div className="flex flex-col gap-1.5">
-                        {orderItems.map((item) => {
-                          const itemTitle =
-                            item.variantTitle && item.variantTitle !== "Default"
-                              ? `${item.productName} · ${item.variantTitle}`
-                              : String(item.productName ?? "");
-                          const isSelected = productName === itemTitle;
-                          return (
-                            <button
-                              key={item.id}
-                              type="button"
-                              onClick={() => handleSelectOrderItem(item)}
-                              className={`flex w-full items-center justify-between gap-2 rounded-md border px-2.5 py-2 text-left text-xs transition-colors ${
-                                isSelected
-                                  ? "border-primary bg-primary/10 text-foreground"
-                                  : "border-border bg-card hover:bg-muted/60"
-                              }`}
-                            >
-                              <div className="flex min-w-0 items-center gap-2">
-                                <Package className="size-3.5 shrink-0 text-muted-foreground" />
-                                <div className="min-w-0">
-                                  <div className="truncate font-medium">
-                                    {itemTitle}
-                                  </div>
-                                  <div className="font-mono text-[10px] text-muted-foreground">
-                                    Qty: {Number(item.quantity ?? 1)}
-                                    {item.sku ? ` · ${item.sku}` : ""}
-                                  </div>
-                                  {Number(item.warrantyDays ?? 0) > 0 && item.warrantyExpiresAt ? (() => {
-                                    const expired =
-                                      String(item.warrantyExpiresAt) < getTodayYmd();
-                                    return (
-                                      <div
-                                        className={`mt-0.5 text-[10px] font-medium ${
-                                          expired
-                                            ? "text-rose-600 dark:text-rose-400"
-                                            : "text-emerald-600 dark:text-emerald-400"
-                                        }`}
-                                      >
-                                        {expired
-                                          ? `Expired (${formatDisplayDate(String(item.warrantyExpiresAt))})`
-                                          : `${item.warrantyType && item.warrantyType !== "none" ? `${String(item.warrantyType).charAt(0).toUpperCase()}${String(item.warrantyType).slice(1)} ` : ""}Warranty valid until ${formatDisplayDate(String(item.warrantyExpiresAt))}`}
+                      <div className="overflow-hidden rounded-lg border bg-card">
+                        <Table>
+                          <TableHeader>
+                            <TableRow className="hover:bg-transparent">
+                              <TableHead className="h-8 text-[11px]">Product</TableHead>
+                              <TableHead className="h-8 w-20 text-right text-[11px]">Qty</TableHead>
+                            </TableRow>
+                          </TableHeader>
+                          <TableBody>
+                            {orderItems.map((item) => {
+                              const itemTitle =
+                                item.variantTitle && item.variantTitle !== "Default"
+                                  ? `${item.productName} · ${item.variantTitle}`
+                                  : String(item.productName ?? "");
+                              const isSelected = productName === itemTitle;
+                              const w = orderItemWarranties.get(Number(item.id));
+                              const expired =
+                                w?.expiresAt &&
+                                String(w.expiresAt) < getTodayYmd();
+
+                              return (
+                                <TableRow
+                                  key={item.id}
+                                  onClick={() => handleSelectOrderItem(item)}
+                                  className={`cursor-pointer ${
+                                    isSelected
+                                      ? "bg-primary/10 hover:bg-primary/10"
+                                      : ""
+                                  }`}
+                                >
+                                  <TableCell className="py-2">
+                                    <div className="flex items-center gap-2.5">
+                                      {(() => {
+                                        const pid = extractRelationId(item.product);
+                                        const thumb = pid
+                                          ? products.find((p: any) => Number(p.id) === pid)
+                                              ?.thumbnail
+                                          : null;
+                                        return (
+                                          <div className="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-md border bg-muted/40">
+                                            {thumb ? (
+                                              <img
+                                                src={String(thumb)}
+                                                alt={itemTitle}
+                                                className="size-full object-cover"
+                                              />
+                                            ) : (
+                                              <Package className="size-3.5 text-muted-foreground" />
+                                            )}
+                                          </div>
+                                        );
+                                      })()}
+                                      <div className="min-w-0">
+                                        <div className="truncate text-xs font-medium">
+                                          {itemTitle}
+                                        </div>
+                                        <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[10px] text-muted-foreground">
+                                          {item.sku && (
+                                            <span className="font-mono">{item.sku}</span>
+                                          )}
+                                          {(orderItemSerials.get(Number(item.id)) ?? []).length > 0 && (
+                                            <span className="font-mono text-foreground">
+                                              SN:{" "}
+                                              {(orderItemSerials.get(Number(item.id)) ?? []).join(", ")}
+                                            </span>
+                                          )}
+                                          {!w || !w.expiresAt ? (
+                                            <span>No warranty</span>
+                                          ) : (
+                                            <span
+                                              className={`font-medium ${
+                                                expired
+                                                  ? "text-rose-600 dark:text-rose-400"
+                                                  : "text-emerald-600 dark:text-emerald-400"
+                                              }`}
+                                            >
+                                              {expired
+                                                ? `Expired (${formatDisplayDate(String(w.expiresAt))})`
+                                                : `Valid until ${formatDisplayDate(String(w.expiresAt))}`}
+                                            </span>
+                                          )}
+                                        </div>
                                       </div>
-                                    );
-                                  })() : (
-                                    <div className="mt-0.5 text-[10px] text-muted-foreground">
-                                      No warranty attached
                                     </div>
-                                  )}
-                                </div>
-                              </div>
-                              {isSelected && (
-                                <Check className="size-3.5 shrink-0 text-primary" />
-                              )}
-                            </button>
-                          );
-                        })}
+                                  </TableCell>
+                                  <TableCell className="py-2 text-right font-mono text-xs">
+                                    <span className="inline-flex items-center justify-end gap-1.5">
+                                      <span>{Number(item.quantity ?? 1)}</span>
+                                      {isSelected && (
+                                        <Check className="size-3.5 text-primary" />
+                                      )}
+                                    </span>
+                                  </TableCell>
+                                </TableRow>
+                              );
+                            })}
+                          </TableBody>
+                        </Table>
                       </div>
                     )}
+                    {selectedOrderItemId &&
+                      (orderItemSerials.get(selectedOrderItemId) ?? []).length >
+                        1 && (
+                        <div className="space-y-1.5 pt-2">
+                          <div className="text-[11px] font-medium text-muted-foreground">
+                            Select faulty Serial / IMEI
+                          </div>
+                          <div className="flex flex-wrap gap-1.5">
+                            {(
+                              orderItemSerials.get(selectedOrderItemId) ?? []
+                            ).map((sn) => {
+                              const active = serialNumber === sn;
+                              return (
+                                <button
+                                  key={sn}
+                                  type="button"
+                                  onClick={() => setSerialNumber(sn)}
+                                  className={`cursor-pointer rounded-md border px-2.5 py-1 font-mono text-[11px] transition-colors ${
+                                    active
+                                      ? "border-primary bg-primary/10 font-medium text-primary"
+                                      : "border-border bg-card text-muted-foreground hover:text-foreground"
+                                  }`}
+                                >
+                                  {sn}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
                   </div>
                 </div>
               ) : (
@@ -593,21 +674,28 @@ function WarrantyClaimDrawerContent({
                   <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
                   <Input
                     value={orderQuery}
-                    onFocus={() => setOrderPickerOpen(true)}
+                    onFocus={() => {
+                      if (orderQuery.trim()) setOrderPickerOpen(true);
+                    }}
                     onBlur={() =>
                       setTimeout(() => setOrderPickerOpen(false), 150)
                     }
                     onChange={(e) => {
-                      setOrderPickerOpen(true);
-                      setOrderQuery(e.target.value);
+                      const val = e.target.value;
+                      setOrderQuery(val);
+                      setOrderPickerOpen(val.trim().length > 0);
                     }}
                     onKeyDown={(e) => {
-                      if (e.key === "Enter" && filteredOrders[0]) {
+                      if (
+                        e.key === "Enter" &&
+                        orderQuery.trim().length > 0 &&
+                        filteredOrders[0]
+                      ) {
                         e.preventDefault();
                         void selectOrder(filteredOrders[0]);
                       }
                     }}
-                    placeholder="Search by order number, customer name, or phone..."
+                    placeholder="Enter order number or phone..."
                     className="h-9 pl-8 pr-7 text-sm"
                   />
                   {orderQuery && (
@@ -615,14 +703,17 @@ function WarrantyClaimDrawerContent({
                       type="button"
                       aria-label="Clear search"
                       onMouseDown={(e) => e.preventDefault()}
-                      onClick={() => setOrderQuery("")}
+                      onClick={() => {
+                        setOrderQuery("");
+                        setOrderPickerOpen(false);
+                      }}
                       className="absolute top-1/2 right-2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
                     >
                       <X className="size-3.5" />
                     </button>
                   )}
 
-                  {orderPickerOpen && (
+                  {orderPickerOpen && orderQuery.trim().length > 0 && (
                     <div className="absolute inset-x-0 top-full z-30 mt-1.5 overflow-hidden rounded-lg border bg-popover shadow-lg">
                       <ScrollArea
                         className={filteredOrders.length > 4 ? "h-56" : ""}
@@ -665,156 +756,46 @@ function WarrantyClaimDrawerContent({
                 </div>
               )}
             </div>
-
-            {!selectedOrder && (
-              <div className="relative space-y-1.5">
-                <Label htmlFor="wrn-product-name">
-                  Or search / type Product Name *
-                </Label>
-                <div className="relative">
-                  <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
-                  <Input
-                    id="wrn-product-name"
-                    value={
-                      productPickerOpen
-                        ? productQuery
-                        : productName || productQuery
-                    }
-                    onFocus={() => {
-                      setProductPickerOpen(true);
-                      setProductQuery("");
-                    }}
-                    onBlur={() =>
-                      setTimeout(() => setProductPickerOpen(false), 150)
-                    }
-                    onChange={(e) => {
-                      setProductPickerOpen(true);
-                      setProductQuery(e.target.value);
-                      setProductName(e.target.value);
-                      setProductId("");
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" && filteredProducts[0]) {
-                        e.preventDefault();
-                        handleProductSelect(filteredProducts[0]);
-                      }
-                    }}
-                    placeholder="Search catalog or type manually..."
-                    className="h-9 pl-8 pr-7 text-sm"
-                  />
-                  {(productId || productName) && (
-                    <button
-                      type="button"
-                      aria-label="Clear product"
-                      onMouseDown={(e) => e.preventDefault()}
-                      onClick={() => {
-                        setProductId("");
-                        setProductName("");
-                        setProductQuery("");
-                      }}
-                      className="absolute top-1/2 right-2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-                    >
-                      <X className="size-3.5" />
-                    </button>
-                  )}
-
-                  {productPickerOpen && filteredProducts.length > 0 && (
-                    <div className="absolute inset-x-0 top-full z-30 mt-1.5 overflow-hidden rounded-lg border bg-popover shadow-lg">
-                      <ScrollArea
-                        className={filteredProducts.length > 4 ? "h-52" : ""}
-                      >
-                        <div className="divide-y">
-                          {filteredProducts.map((p: any) => (
-                            <button
-                              key={p.id}
-                              type="button"
-                              onMouseDown={(e) => e.preventDefault()}
-                              onClick={() => handleProductSelect(p)}
-                              className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm transition-colors hover:bg-muted/70"
-                            >
-                              <span className="truncate font-medium">
-                                {p.name}
-                              </span>
-                            </button>
-                          ))}
-                        </div>
-                      </ScrollArea>
-                    </div>
-                  )}
-                </div>
-              </div>
-            )}
           </div>
 
-          {/* Serial & Qty */}
-          <div className="grid gap-3 sm:grid-cols-3">
-            <div className="space-y-1.5 sm:col-span-2">
-              <Label htmlFor="wrn-serial">Serial / IMEI / Tag</Label>
-              <Input
-                id="wrn-serial"
-                value={serialNumber}
-                onChange={(e) => setSerialNumber(e.target.value)}
-                placeholder="Optional serial number"
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="wrn-qty">Qty</Label>
-              <Input
-                id="wrn-qty"
-                type="number"
-                min="1"
-                value={quantity}
-                onChange={(e) => setQuantity(e.target.value)}
-              />
-            </div>
-          </div>
-
-          {/* Dates & Return Duration */}
-          <div className="space-y-3 rounded-lg border bg-muted/20 p-3.5">
+          {/* Qty & Expected Return Days */}
+          <div className="space-y-1.5">
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
-                <Label>Received / Sent Date</Label>
-                <WarrantyDatePicker
-                  value={givenDate}
-                  onChange={(d) => {
-                    const nextDate = d || getTodayYmd();
-                    setGivenDate(nextDate);
-                    applyDuration(Number(durationDays) || 0, nextDate);
-                  }}
+                <Label htmlFor="wrn-qty">Qty</Label>
+                <Input
+                  id="wrn-qty"
+                  type="number"
+                  min="1"
+                  value={quantity}
+                  onChange={(e) => setQuantity(e.target.value)}
                 />
               </div>
               <div className="space-y-1.5">
-                <Label>Expected Return Date</Label>
-                <WarrantyDatePicker
-                  value={expectedReturnDate}
-                  onChange={setExpectedReturnDate}
+                <Label htmlFor="wrn-duration-days">
+                  Expected Return (days)
+                </Label>
+                <Input
+                  id="wrn-duration-days"
+                  type="number"
+                  min="0"
+                  value={durationDays}
+                  onChange={(e) => {
+                    const raw = e.target.value;
+                    setDurationDays(raw);
+                    const safeDays = Math.max(0, Math.round(Number(raw) || 0));
+                    setExpectedReturnDate(addDaysYmd(givenDate, safeDays));
+                  }}
+                  placeholder="e.g. 15"
                 />
               </div>
             </div>
-            <div className="space-y-1.5">
-              <Label className="text-xs text-muted-foreground">
-                Quick Return Window (days)
-              </Label>
-              <div className="flex flex-wrap gap-1.5">
-                {WARRANTY_DURATION_PRESETS.map((days) => {
-                  const active = Number(durationDays) === days;
-                  return (
-                    <button
-                      key={days}
-                      type="button"
-                      onClick={() => applyDuration(days)}
-                      className={`rounded-md border px-2.5 py-1 text-xs font-medium transition-colors ${
-                        active
-                          ? "border-primary bg-primary/10 text-primary"
-                          : "border-border bg-card text-muted-foreground hover:bg-muted/60"
-                      }`}
-                    >
-                      {days === 30 ? "1 Month" : `${days}d`}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
+            <p className="text-[11px] text-muted-foreground">
+              Received: {formatDisplayDate(givenDate)} · Expected return:{" "}
+              <span className="font-medium text-foreground">
+                {formatDisplayDate(expectedReturnDate)}
+              </span>
+            </p>
           </div>
 
           {/* Status & Issue */}

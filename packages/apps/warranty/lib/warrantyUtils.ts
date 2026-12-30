@@ -133,3 +133,28 @@ export function formatShortDate(ymd?: string | null): string {
     year: "numeric",
   });
 }
+
+export function formatWarrantyDuration(
+  value: number,
+  unit: "days" | "months" | "years",
+): string {
+  const n = Math.max(0, Math.round(Number(value) || 0));
+  if (n <= 0) return "—";
+  if (unit === "years") return `${n} ${n === 1 ? "Year" : "Years"}`;
+  if (unit === "months") return `${n} ${n === 1 ? "Month" : "Months"}`;
+  return `${n} ${n === 1 ? "Day" : "Days"}`;
+}
+
+export function computeWarrantyExpiry(
+  startYmd: string,
+  value: number,
+  unit: "days" | "months" | "years",
+): string {
+  const d = new Date(`${startYmd}T00:00:00`);
+  if (Number.isNaN(d.getTime())) return getTodayYmd();
+  const n = Math.max(0, Math.round(Number(value) || 0));
+  if (unit === "years") d.setFullYear(d.getFullYear() + n);
+  else if (unit === "months") d.setMonth(d.getMonth() + n);
+  else d.setDate(d.getDate() + n);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}

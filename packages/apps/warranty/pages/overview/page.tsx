@@ -2,7 +2,10 @@ import { useMemo, useState } from "react";
 import {
   AlertTriangle,
   ArrowRight,
+  CalendarClock,
   CheckCircle2,
+  PackageCheck,
+  ShieldAlert,
   ShieldCheck,
   Truck,
   Wallet,
@@ -53,12 +56,19 @@ import {
 } from "xanos/ui";
 import { CustomerModel } from "@xanos/customers/db";
 import { SupplierModel } from "@xanos/suppliers/db";
-import { WarrantyClaimModel, type WarrantyStatus } from "../../db";
+import {
+  WarrantyClaimModel,
+  WarrantyModel,
+  type WarrantyStatus,
+  type WarrantyType,
+} from "../../db";
 import {
   WARRANTY_DIRECTION_META,
   WARRANTY_STATUS_META,
   WARRANTY_STATUS_ORDER,
+  addDaysYmd,
   formatShortDate,
+  getTodayYmd,
   isWarrantyClosed,
   isWarrantyOverdue,
 } from "../../lib/warrantyUtils";
@@ -66,6 +76,17 @@ import {
 const STATUS_CHART_CONFIG = {
   count: {
     label: "Claims",
+    color: "var(--chart-1)",
+  },
+} satisfies ChartConfig;
+
+const TYPE_CHART_CONFIG = {
+  products: {
+    label: "Products",
+    color: "var(--chart-2)",
+  },
+  issued: {
+    label: "Issued",
     color: "var(--chart-1)",
   },
 } satisfies ChartConfig;
@@ -99,9 +120,18 @@ export default function WarrantyOverviewPage() {
 
   const state = useSync(async () => {
     if (!orgId || !branchId) {
-      return { claims: [] as any[], customers: [] as any[], suppliers: [] as any[] };
+      return {
+        warranties: [] as any[],
+        claims: [] as any[],
+        customers: [] as any[],
+        suppliers: [] as any[],
+      };
     }
-    const [claims, customers, suppliers] = await Promise.all([
+    const [warranties, claims, customers, suppliers] = await Promise.all([
+      WarrantyModel.find({
+        where: { organization: orgId },
+        limit: { take: 2000 },
+      }).catch(() => []),
       WarrantyClaimModel.find({
         where: { organization: orgId, branch: branchId },
         order: { id: "desc" },
@@ -129,6 +159,7 @@ export default function WarrantyOverviewPage() {
     });
 
     return {
+      warranties: (warranties ?? []) as any[],
       claims: filtered,
       customers: (customers ?? []) as any[],
       suppliers: (suppliers ?? []) as any[],
@@ -136,6 +167,7 @@ export default function WarrantyOverviewPage() {
   }, [orgId, branchId, dateRange.from, dateRange.to]);
 
   const isLoading = state.isLoading && !state.data;
+  const warranties = state.data?.warranties ?? [];
   const claims = state.data?.claims ?? [];
 
   const customerMap = useMemo(() => {
@@ -150,9 +182,86 @@ export default function WarrantyOverviewPage() {
     return m;
   }, [state.data?.suppliers]);
 
+  const coverageStats = useMemo(() => {
+    const today = getTodayYmd();
+    const soonLimit = addDaysYmd(today, 30);
+
+    let productTotal = 0;
+    let issuedTotal = 0;
+    let issuedActive = 0;
+    let expiringSoon = 0;
+    let expired = 0;
+
+    const productByType: Record<WarrantyType, number> = {
+      brand: 0,
+      replacement: 0,
+      service: 0,
+    };
+    const issuedByType: Record<WarrantyType, number> = {
+      brand: 0,
+      replacement: 0,
+      service: 0,
+    };
+
+    for (const w of warranties) {
+      const t = (w.warrantyType as WarrantyType) || "brand";
+      const typeKey: WarrantyType =
+        t === "replacement" || t === "service" ? t : "brand";
+
+      if (w.entityType === "product") {
+        productTotal += 1;
+        productByType[typeKey] += 1;
+      } else if (w.entityType === "order_item") {
+        issuedTotal += 1;
+        issuedByType[typeKey] += 1;
+        const exp = w.expiresAt ? String(w.expiresAt) : "";
+        if (exp && exp < today) {
+          expired += 1;
+        } else {
+          issuedActive += 1;
+          if (exp && exp <= soonLimit) {
+            expiringSoon += 1;
+          }
+        }
+      }
+    }
+
+    const typeChartData = [
+      {
+        type: "Brand",
+        products: productByType.brand,
+        issued: issuedByType.brand,
+      },
+      {
+        type: "Replacement",
+        products: productByType.replacement,
+        issued: issuedByType.replacement,
+      },
+      {
+        type: "Service",
+        products: productByType.service,
+        issued: issuedByType.service,
+      },
+    ];
+
+    return {
+      total: productTotal + issuedTotal,
+      productTotal,
+      issuedTotal,
+      issuedActive,
+      expiringSoon,
+      expired,
+      productByType,
+      issuedByType,
+      typeChartData,
+    };
+  }, [warranties]);
+
   const stats = useMemo(() => {
     let active = 0;
     let withSupplier = 0;
+    let customerClaims = 0;
+    let supplierClaims = 0;
     let overdue = 0;
     let closed = 0;
     let serviceCost = 0;
@@ -168,6 +277,8 @@ export default function WarrantyOverviewPage() {
       const cost = Number(r.serviceCost ?? 0);
       serviceCost += cost;
       statusCounts.set(status, (statusCounts.get(status) ?? 0) + 1);
+      if (r.direction === "supplier_send") supplierClaims += 1;
+      else customerClaims += 1;
 
       const bucket = byDate.get(d) ?? {
         total: 0,
@@ -207,6 +318,8 @@ export default function WarrantyOverviewPage() {
       total: claims.length,
       active,
       withSupplier,
+      customerClaims,
+      supplierClaims,
       overdue,
       closed,
       serviceCost,
@@ -259,7 +372,104 @@ export default function WarrantyOverviewPage() {
         <DateRangeFilter value={dateRange} onChange={setDateRange} />
       </SectionPageHeader>
 
-      {/* Band 1: 5 KPI Cards with Sparklines */}
+      {/* Band 1: Warranty Coverage Summary (All-time live totals) */}
+      <div className="grid grid-cols-2 gap-3 sm:gap-3.5 lg:grid-cols-4">
+        <Card className="gap-1.5 [--card-spacing:--spacing(3.5)] sm:gap-2 sm:[--card-spacing:--spacing(5)]">
+          <CardHeader className="flex flex-row items-center justify-between gap-2 pb-1">
+            <CardTitle className="text-xs font-medium text-muted-foreground">
+              Covered Products
+            </CardTitle>
+            <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-teal-500/12 text-teal-600 dark:text-teal-400 sm:size-8">
+              <PackageCheck className="size-3.5 sm:size-4" />
+            </span>
+          </CardHeader>
+          <CardContent>
+            {isLoading ? (
+              <Skeleton className="h-6 w-14 sm:h-7 sm:w-16" />
+            ) : (
+              <div className="font-mono text-base font-semibold tracking-tight sm:text-xl">
+                {coverageStats.productTotal}
+              </div>
+            )}
+            <p className="mt-1 text-[11px] leading-snug text-muted-foreground sm:text-xs">
+              {coverageStats.productByType.brand} brand ·{" "}
+              {coverageStats.productByType.replacement} repl. ·{" "}
+              {coverageStats.productByType.service} service
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card className="gap-1.5 [--card-spacing:--spacing(3.5)] sm:gap-2 sm:[--card-spacing:--spacing(5)]">
+          <CardHeader className="flex flex-row items-center justify-between gap-2 pb-1">
+            <CardTitle className="text-xs font-medium text-muted-foreground">
+              Issued Warranties
+            </CardTitle>
+            <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-sky-500/12 text-sky-600 dark:text-sky-400 sm:size-8">
+              <ShieldCheck className="size-3.5 sm:size-4" />
+            </span>
+          </CardHeader>
+          <CardContent>
+            {isLoading ? (
+              <Skeleton className="h-6 w-14 sm:h-7 sm:w-16" />
+            ) : (
+              <div className="font-mono text-base font-semibold tracking-tight sm:text-xl">
+                {coverageStats.issuedTotal}
+              </div>
+            )}
+            <p className="mt-1 text-[11px] leading-snug text-muted-foreground sm:text-xs">
+              {coverageStats.issuedActive} active on sold items
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card className="gap-1.5 [--card-spacing:--spacing(3.5)] sm:gap-2 sm:[--card-spacing:--spacing(5)]">
+          <CardHeader className="flex flex-row items-center justify-between gap-2 pb-1">
+            <CardTitle className="text-xs font-medium text-muted-foreground">
+              Expiring Soon
+            </CardTitle>
+            <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-amber-500/12 text-amber-600 dark:text-amber-400 sm:size-8">
+              <CalendarClock className="size-3.5 sm:size-4" />
+            </span>
+          </CardHeader>
+          <CardContent>
+            {isLoading ? (
+              <Skeleton className="h-6 w-14 sm:h-7 sm:w-16" />
+            ) : (
+              <div className="font-mono text-base font-semibold tracking-tight text-amber-600 dark:text-amber-400 sm:text-xl">
+                {coverageStats.expiringSoon}
+              </div>
+            )}
+            <p className="mt-1 text-[11px] leading-snug text-muted-foreground sm:text-xs">
+              Within next 30 days
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card className="gap-1.5 [--card-spacing:--spacing(3.5)] sm:gap-2 sm:[--card-spacing:--spacing(5)]">
+          <CardHeader className="flex flex-row items-center justify-between gap-2 pb-1">
+            <CardTitle className="text-xs font-medium text-muted-foreground">
+              Expired Warranties
+            </CardTitle>
+            <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-rose-500/12 text-rose-600 dark:text-rose-400 sm:size-8">
+              <ShieldAlert className="size-3.5 sm:size-4" />
+            </span>
+          </CardHeader>
+          <CardContent>
+            {isLoading ? (
+              <Skeleton className="h-6 w-14 sm:h-7 sm:w-16" />
+            ) : (
+              <div className="font-mono text-base font-semibold tracking-tight text-rose-600 dark:text-rose-400 sm:text-xl">
+                {coverageStats.expired}
+              </div>
+            )}
+            <p className="mt-1 text-[11px] leading-snug text-muted-foreground sm:text-xs">
+              Past validity period
+            </p>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Band 2: 5 Claims KPI Cards with Sparklines (date-range filtered) */}
       <div className="grid grid-cols-2 gap-3 sm:gap-3.5 lg:grid-cols-5">
         <Card className="relative gap-1.5 pb-6 [--card-spacing:--spacing(3.5)] sm:gap-2 sm:pb-7 sm:[--card-spacing:--spacing(5)]">
           <CardHeader className="relative z-10 flex flex-row items-center justify-between gap-2 pb-1">
@@ -425,53 +635,109 @@ export default function WarrantyOverviewPage() {
         </Card>
       </div>
 
-      {/* Band 2: Status Distribution Chart */}
-      <Card>
-        <CardHeader className="pb-2">
-          <CardTitle className="text-sm font-medium">Claims by Status</CardTitle>
-          <CardDescription className="text-xs">
-            Distribution of {stats.total} warranty claims in selected range
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          {isLoading ? (
-            <Skeleton className="h-[220px] w-full rounded-lg" />
-          ) : stats.statusData.length === 0 ? (
-            <div className="flex h-[220px] items-center justify-center text-sm text-muted-foreground">
-              No warranty claims for this period.
-            </div>
-          ) : (
-            <ChartContainer
-              config={STATUS_CHART_CONFIG}
-              className="h-[220px] w-full"
-            >
-              <BarChart data={stats.statusData}>
-                <CartesianGrid vertical={false} strokeDasharray="3 3" />
-                <XAxis
-                  dataKey="label"
-                  tickLine={false}
-                  axisLine={false}
-                  tickMargin={8}
-                  fontSize={11}
-                />
-                <YAxis
-                  tickLine={false}
-                  axisLine={false}
-                  allowDecimals={false}
-                  fontSize={11}
-                  width={28}
-                />
-                <ChartTooltip content={<ChartTooltipContent />} />
-                <Bar
-                  dataKey="count"
-                  fill="var(--color-count)"
-                  radius={[4, 4, 0, 0]}
-                />
-              </BarChart>
-            </ChartContainer>
-          )}
-        </CardContent>
-      </Card>
+      {/* Band 3: Charts (Claims by Status + Warranties by Type) */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm font-medium">Claims by Status</CardTitle>
+            <CardDescription className="text-xs">
+              {stats.total} claims · {stats.customerClaims} customer ·{" "}
+              {stats.supplierClaims} supplier
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            {isLoading ? (
+              <Skeleton className="h-[220px] w-full rounded-lg" />
+            ) : stats.statusData.length === 0 ? (
+              <div className="flex h-[220px] items-center justify-center text-sm text-muted-foreground">
+                No warranty claims for this period.
+              </div>
+            ) : (
+              <ChartContainer
+                config={STATUS_CHART_CONFIG}
+                className="h-[220px] w-full"
+              >
+                <BarChart data={stats.statusData}>
+                  <CartesianGrid vertical={false} strokeDasharray="3 3" />
+                  <XAxis
+                    dataKey="label"
+                    tickLine={false}
+                    axisLine={false}
+                    tickMargin={8}
+                    fontSize={11}
+                  />
+                  <YAxis
+                    tickLine={false}
+                    axisLine={false}
+                    allowDecimals={false}
+                    fontSize={11}
+                    width={28}
+                  />
+                  <ChartTooltip content={<ChartTooltipContent />} />
+                  <Bar
+                    dataKey="count"
+                    fill="var(--color-count)"
+                    radius={[4, 4, 0, 0]}
+                  />
+                </BarChart>
+              </ChartContainer>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm font-medium">Warranties by Type</CardTitle>
+            <CardDescription className="text-xs">
+              {coverageStats.total} total records ({coverageStats.productTotal}{" "}
+              products · {coverageStats.issuedTotal} issued)
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            {isLoading ? (
+              <Skeleton className="h-[220px] w-full rounded-lg" />
+            ) : coverageStats.total === 0 ? (
+              <div className="flex h-[220px] items-center justify-center text-sm text-muted-foreground">
+                No warranty records yet.
+              </div>
+            ) : (
+              <ChartContainer
+                config={TYPE_CHART_CONFIG}
+                className="h-[220px] w-full"
+              >
+                <BarChart data={coverageStats.typeChartData}>
+                  <CartesianGrid vertical={false} strokeDasharray="3 3" />
+                  <XAxis
+                    dataKey="type"
+                    tickLine={false}
+                    axisLine={false}
+                    tickMargin={8}
+                    fontSize={11}
+                  />
+                  <YAxis
+                    tickLine={false}
+                    axisLine={false}
+                    allowDecimals={false}
+                    fontSize={11}
+                    width={28}
+                  />
+                  <ChartTooltip content={<ChartTooltipContent />} />
+                  <Bar
+                    dataKey="products"
+                    fill="var(--color-products)"
+                    radius={[4, 4, 0, 0]}
+                  />
+                  <Bar
+                    dataKey="issued"
+                    fill="var(--color-issued)"
+                    radius={[4, 4, 0, 0]}
+                  />
+                </BarChart>
+              </ChartContainer>
+            )}
+          </CardContent>
+        </Card>
+      </div>
 
       {/* Band 3: Recent Claims Table */}
       <Card className="gap-0 overflow-hidden pb-0">

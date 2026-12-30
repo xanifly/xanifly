@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSync } from "xansync";
 import { Drawer } from "xanos";
+import { useUserBranchWorkspace } from "xanos/hooks";
 import { Finance } from "@xanos/finance/ledger";
 import {
   ArrowLeft,
@@ -11,6 +12,7 @@ import {
   Minus,
   Plus,
   Search,
+  Settings,
   ShoppingCart,
   Trash2,
   User,
@@ -36,6 +38,11 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
   Textarea,
   toast,
 } from "xanos/ui";
@@ -115,6 +122,19 @@ export function OrderDrawer({
   const [productQuery, setProductQuery] = useState("");
   const productSearchRef = useRef<HTMLInputElement | null>(null);
   const [lines, setLines] = useState<CreateOrderLineInput[]>([]);
+  const [optionsLineVariantId, setOptionsLineVariantId] = useState<
+    number | null
+  >(null);
+  const [optDiscountType, setOptDiscountType] = useState<"flat" | "percent">(
+    "flat",
+  );
+  const [optDiscountValue, setOptDiscountValue] = useState("");
+  const [optSerials, setOptSerials] = useState<string[]>([]);
+  const [optNote, setOptNote] = useState("");
+  const workspace = useUserBranchWorkspace();
+  const hasWarrantyApp = Boolean(
+    workspace?.org.installedApps.includes("warranty"),
+  );
 
   // Totals & discounts
   const [discountType, setDiscountType] = useState<"flat" | "percent">("flat");
@@ -354,8 +374,18 @@ export function OrderDrawer({
     };
   }, [lines, discountText, discountType, shippingText]);
 
-  const paidNum = Math.max(0, Number(paidText || "0") || 0);
-  const dueNum = Math.max(0, Number((totals.grandTotal - paidNum).toFixed(2)));
+  const paidNum = selectedCustomer
+    ? Math.max(0, Number(paidText || "0") || 0)
+    : totals.grandTotal;
+  const dueNum = selectedCustomer
+    ? Math.max(0, Number((totals.grandTotal - paidNum).toFixed(2)))
+    : 0;
+
+  useEffect(() => {
+    if (!selectedCustomer && totals.grandTotal > 0) {
+      setPaidText(String(totals.grandTotal));
+    }
+  }, [selectedCustomer, totals.grandTotal]);
 
   const pickCustomer = (c: OrderCustomerOption | null) => {
     setSelectedCustomer(c);
@@ -404,6 +434,10 @@ export function OrderDrawer({
       setStep("cart");
       return;
     }
+    const resolvedPaid = selectedCustomer ? paidNum : totals.grandTotal;
+    const resolvedSource: OrderSource = selectedCustomer ? source : "manual";
+    const resolvedStatus: OrderStatus =
+      !selectedCustomer && status === "pending" ? "confirmed" : status;
     setSaving(true);
     try {
       const created = await createOrder({
@@ -413,11 +447,11 @@ export function OrderDrawer({
         customerId: selectedCustomer?.id ?? null,
         customerName: selectedCustomer?.name || "Walk-in Customer",
         customerPhone: selectedCustomer?.phone ?? undefined,
-        source,
-        status,
+        source: resolvedSource,
+        status: resolvedStatus,
         paymentMethod,
         financeAccountId: selectedFinanceAccount?.id ?? null,
-        paidAmount: paidNum,
+        paidAmount: resolvedPaid,
         discountAmount: totals.discountAmount,
         shippingFee: totals.shippingFee,
         note,
@@ -558,9 +592,41 @@ export function OrderDrawer({
                 type="button"
                 variant="outline"
                 size="icon"
-                title="Quick add customer"
+                title="Add customer"
                 className="size-9 shrink-0"
-                onClick={() => setQuickAddOpen(true)}
+                onClick={() => {
+                  setCustOpen(false);
+                  Drawer.open(
+                    "customers:create",
+                    { defaultBranchId: branchId },
+                    {
+                      title: "Add Customer",
+                      onSuccess: (saved: any) => {
+                        if (!saved?.id) return;
+                        const opt: OrderCustomerOption = {
+                          id: Number(saved.id),
+                          name: String(saved.name ?? ""),
+                          phone: saved.phone ? String(saved.phone) : null,
+                          address: saved.address ? String(saved.address) : null,
+                          city: saved.city ? String(saved.city) : null,
+                          customerType:
+                            saved.customerType === "wholesale" ||
+                            saved.customerType === "vip"
+                              ? saved.customerType
+                              : "retail",
+                          dueBalance: Number(saved.dueBalance ?? 0),
+                          creditLimit: Number(saved.creditLimit ?? 0),
+                        };
+                        setLocalAddedCustomers((prev) =>
+                          prev.some((c) => c.id === opt.id)
+                            ? prev
+                            : [opt, ...prev],
+                        );
+                        setSelectedCustomer(opt);
+                      },
+                    },
+                  );
+                }}
               >
                 <Plus className="size-4" />
               </Button>
@@ -658,6 +724,37 @@ export function OrderDrawer({
                             : ""}
                           {formatMoney(line.unitPrice, currency)}
                         </div>
+                        {((line.serialNumbers?.length ?? 0) > 0 ||
+                          (line.itemDiscount ?? 0) > 0 ||
+                          line.itemNote?.trim()) && (
+                          <div className="mt-1 flex flex-wrap items-center gap-1">
+                            {(line.itemDiscount ?? 0) > 0 && (
+                              <Badge
+                                variant="secondary"
+                                className="h-4 px-1.5 font-mono text-[10px] text-emerald-700 dark:text-emerald-400"
+                              >
+                                -{formatMoney(line.itemDiscount ?? 0, currency)}
+                              </Badge>
+                            )}
+                            {(line.serialNumbers ?? []).map((sn, idx) => (
+                              <Badge
+                                key={`${sn}-${idx}`}
+                                variant="outline"
+                                className="h-4 px-1.5 font-mono text-[10px]"
+                              >
+                                SN: {sn}
+                              </Badge>
+                            ))}
+                            {line.itemNote?.trim() && (
+                              <Badge
+                                variant="outline"
+                                className="h-4 max-w-[160px] truncate px-1.5 text-[10px]"
+                              >
+                                {line.itemNote.trim()}
+                              </Badge>
+                            )}
+                          </div>
+                        )}
                         <div className="mt-1.5 flex items-center gap-1">
                           <Button
                             type="button"
@@ -708,7 +805,39 @@ export function OrderDrawer({
                             currency,
                           )}
                         </span>
-                        <Button
+                        <div className="flex items-center gap-0.5">
+                          <Button
+                            type="button"
+                            size="icon-xs"
+                            variant="ghost"
+                            title="Item options"
+                            aria-label="Item options"
+                            className="text-muted-foreground hover:text-foreground"
+                            onClick={() => {
+                              setOptionsLineVariantId(line.item.variantId);
+                              setOptDiscountType("flat");
+                              setOptDiscountValue(
+                                (line.itemDiscount ?? 0) > 0
+                                  ? String(line.itemDiscount)
+                                  : "",
+                              );
+                              const count = Math.max(
+                                1,
+                                Math.round(Number(line.quantity) || 1),
+                              );
+                              const existing = line.serialNumbers ?? [];
+                              setOptSerials(
+                                Array.from(
+                                  { length: count },
+                                  (_, i) => existing[i] ?? "",
+                                ),
+                              );
+                              setOptNote(line.itemNote ?? "");
+                            }}
+                          >
+                            <Settings className="size-3.5" />
+                          </Button>
+                          <Button
                           type="button"
                           size="icon-xs"
                           variant="ghost"
@@ -717,6 +846,7 @@ export function OrderDrawer({
                         >
                           <Trash2 className="size-3.5" />
                         </Button>
+                        </div>
                       </div>
                     </div>
                   ))}
@@ -847,55 +977,57 @@ export function OrderDrawer({
 
             <ScrollArea className="min-h-0 flex-1 px-4">
               <div className="space-y-5 py-4">
-                {/* Source & Status */}
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="space-y-1.5">
-                    <Label className="text-xs text-muted-foreground">
-                      Source
-                    </Label>
-                    <Select
-                      value={source}
-                      onValueChange={(v) => v && setSource(v as OrderSource)}
-                    >
-                      <SelectTrigger className="h-9 w-full">
-                        <SelectValue>
-                          {getOrderSourceMeta(source).label}
-                        </SelectValue>
-                      </SelectTrigger>
-                      <SelectContent>
-                        {ORDER_SOURCES.map((s) => (
-                          <SelectItem key={s} value={s}>
-                            {getOrderSourceMeta(s).label}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                {/* Source & Status (only when a customer is selected; Walk-in auto-uses manual & confirmed) */}
+                {selectedCustomer && (
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="space-y-1.5">
+                      <Label className="text-xs text-muted-foreground">
+                        Source
+                      </Label>
+                      <Select
+                        value={source}
+                        onValueChange={(v) => v && setSource(v as OrderSource)}
+                      >
+                        <SelectTrigger className="h-9 w-full">
+                          <SelectValue>
+                            {getOrderSourceMeta(source).label}
+                          </SelectValue>
+                        </SelectTrigger>
+                        <SelectContent>
+                          {ORDER_SOURCES.map((s) => (
+                            <SelectItem key={s} value={s}>
+                              {getOrderSourceMeta(s).label}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label className="text-xs text-muted-foreground">
+                        Status
+                      </Label>
+                      <Select
+                        value={status}
+                        onValueChange={(v) => v && setStatus(v as OrderStatus)}
+                      >
+                        <SelectTrigger className="h-9 w-full">
+                          <SelectValue>
+                            {ORDER_STATUS_META[status].label}
+                          </SelectValue>
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="pending">Pending</SelectItem>
+                          <SelectItem value="no_response">No Response</SelectItem>
+                          <SelectItem value="on_hold">On Hold</SelectItem>
+                          <SelectItem value="confirmed">Confirmed</SelectItem>
+                          <SelectItem value="processing">Processing</SelectItem>
+                          <SelectItem value="shipped">Shipped</SelectItem>
+                          <SelectItem value="delivered">Delivered</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
                   </div>
-                  <div className="space-y-1.5">
-                    <Label className="text-xs text-muted-foreground">
-                      Status
-                    </Label>
-                    <Select
-                      value={status}
-                      onValueChange={(v) => v && setStatus(v as OrderStatus)}
-                    >
-                      <SelectTrigger className="h-9 w-full">
-                        <SelectValue>
-                          {ORDER_STATUS_META[status].label}
-                        </SelectValue>
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="pending">Pending</SelectItem>
-                        <SelectItem value="no_response">No Response</SelectItem>
-                        <SelectItem value="on_hold">On Hold</SelectItem>
-                        <SelectItem value="confirmed">Confirmed</SelectItem>
-                        <SelectItem value="processing">Processing</SelectItem>
-                        <SelectItem value="shipped">Shipped</SelectItem>
-                        <SelectItem value="delivered">Delivered</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                </div>
+                )}
 
                 {/* Payment */}
                 <div className="space-y-2.5 border-t pt-4">
@@ -903,31 +1035,37 @@ export function OrderDrawer({
                     <Label className="text-xs text-muted-foreground">
                       Payment
                     </Label>
-                    <div className="flex gap-1">
-                      <Button
-                        type="button"
-                        size="xs"
-                        variant={paidNum === 0 ? "secondary" : "ghost"}
-                        onClick={() => {
-                          setPaidText("0");
-                        }}
-                      >
-                        COD
-                      </Button>
-                      <Button
-                        type="button"
-                        size="xs"
-                        variant={
-                          totals.grandTotal > 0 &&
-                          paidNum >= totals.grandTotal - 0.01
-                            ? "secondary"
-                            : "ghost"
-                        }
-                        onClick={() => setPaidText(String(totals.grandTotal))}
-                      >
-                        Full Paid
-                      </Button>
-                    </div>
+                    {selectedCustomer ? (
+                      <div className="flex gap-1">
+                        <Button
+                          type="button"
+                          size="xs"
+                          variant={paidNum === 0 ? "secondary" : "ghost"}
+                          onClick={() => {
+                            setPaidText("0");
+                          }}
+                        >
+                          COD
+                        </Button>
+                        <Button
+                          type="button"
+                          size="xs"
+                          variant={
+                            totals.grandTotal > 0 &&
+                            paidNum >= totals.grandTotal - 0.01
+                              ? "secondary"
+                              : "ghost"
+                          }
+                          onClick={() => setPaidText(String(totals.grandTotal))}
+                        >
+                          Full Paid
+                        </Button>
+                      </div>
+                    ) : (
+                      <span className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
+                        Full Paid ({formatMoney(totals.grandTotal, currency)})
+                      </span>
+                    )}
                   </div>
                   <div className="grid grid-cols-2 gap-3">
                     <div className="flex min-w-0 items-center gap-1.5">
@@ -988,10 +1126,17 @@ export function OrderDrawer({
                       type="number"
                       min="0"
                       step="0.01"
-                      value={paidText}
-                      onChange={(e) => setPaidText(e.target.value)}
+                      value={
+                        selectedCustomer
+                          ? paidText
+                          : String(totals.grandTotal)
+                      }
+                      readOnly={!selectedCustomer}
+                      onChange={(e) => {
+                        if (selectedCustomer) setPaidText(e.target.value);
+                      }}
                       placeholder="Paid amount"
-                      className="h-9 font-mono"
+                      className={`h-9 font-mono ${!selectedCustomer ? "bg-muted/60 text-muted-foreground" : ""}`}
                     />
                   </div>
                   <div className="flex justify-between text-xs">
@@ -1099,6 +1244,172 @@ export function OrderDrawer({
         </form>
       </DialogContent>
     </Dialog>
+
+    {/* Per-Item Options Drawer */}
+    {(() => {
+      const optLine = optionsLineVariantId
+        ? lines.find((l) => l.item.variantId === optionsLineVariantId) ?? null
+        : null;
+      const basePrice = optLine ? optLine.item.sellingPrice : 0;
+      const rawDisc = Math.max(0, Number(optDiscountValue) || 0);
+      const computedDiscount =
+        optDiscountType === "percent"
+          ? Math.min(basePrice, Number(((basePrice * rawDisc) / 100).toFixed(2)))
+          : Math.min(basePrice, rawDisc);
+      const finalUnitPrice = Number(
+        Math.max(0, basePrice - computedDiscount).toFixed(2),
+      );
+
+      return (
+        <Sheet
+          open={Boolean(optLine)}
+          onOpenChange={(open) => {
+            if (!open) setOptionsLineVariantId(null);
+          }}
+        >
+          <SheetContent side="right" className="flex w-full flex-col sm:max-w-[420px]">
+            <SheetHeader className="border-b pb-4">
+              <SheetTitle className="text-base">
+                {optLine?.item.productName ?? "Item Options"}
+              </SheetTitle>
+              <SheetDescription className="font-mono text-xs">
+                Base Price: {formatMoney(basePrice, currency)} · Qty:{" "}
+                {optLine ? formatQty(optLine.quantity) : 0}
+              </SheetDescription>
+            </SheetHeader>
+
+            <div className="flex flex-1 flex-col gap-5 overflow-y-auto p-5">
+              {/* Item Discount */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <Label className="text-xs font-medium">Item Discount</Label>
+                  <div className="inline-flex rounded-md border p-0.5 text-[11px]">
+                    <button
+                      type="button"
+                      onClick={() => setOptDiscountType("flat")}
+                      className={`cursor-pointer rounded px-2 py-0.5 font-medium transition-colors ${
+                        optDiscountType === "flat"
+                          ? "bg-primary text-primary-foreground"
+                          : "text-muted-foreground"
+                      }`}
+                    >
+                      {currency}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setOptDiscountType("percent")}
+                      className={`cursor-pointer rounded px-2 py-0.5 font-medium transition-colors ${
+                        optDiscountType === "percent"
+                          ? "bg-primary text-primary-foreground"
+                          : "text-muted-foreground"
+                      }`}
+                    >
+                      %
+                    </button>
+                  </div>
+                </div>
+                <Input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={optDiscountValue}
+                  onChange={(e) => setOptDiscountValue(e.target.value)}
+                  placeholder={optDiscountType === "percent" ? "e.g. 10" : "e.g. 50"}
+                  className="h-9 font-mono"
+                />
+                {computedDiscount > 0 && (
+                  <p className="text-[11px] text-emerald-600 dark:text-emerald-400">
+                    Unit price after discount:{" "}
+                    <strong className="font-mono">
+                      {formatMoney(finalUnitPrice, currency)}
+                    </strong>{" "}
+                    (−{formatMoney(computedDiscount, currency)} each)
+                  </p>
+                )}
+              </div>
+
+              {/* Serial / IMEI (one input per unit) */}
+              <div className="space-y-2 border-t pt-4">
+                <Label className="text-xs font-medium">
+                  Serial / IMEI
+                  {optSerials.length > 1 ? ` (${optSerials.length} units)` : ""}
+                </Label>
+                <div className="space-y-2">
+                  {optSerials.map((val, idx) => (
+                    <Input
+                      key={idx}
+                      id={idx === 0 ? "item-opt-serial" : `item-opt-serial-${idx}`}
+                      value={val}
+                      onChange={(e) => {
+                        const next = e.target.value;
+                        setOptSerials((prev) =>
+                          prev.map((s, i) => (i === idx ? next : s)),
+                        );
+                      }}
+                      placeholder={
+                        optSerials.length > 1
+                          ? `Serial / IMEI #${idx + 1}`
+                          : "Optional serial or IMEI number"
+                      }
+                      className="h-9 font-mono text-xs"
+                    />
+                  ))}
+                </div>
+              </div>
+
+              {/* Item Note */}
+              <div className="space-y-1.5 border-t pt-4">
+                <Label htmlFor="item-opt-note" className="text-xs font-medium">
+                  Item Note
+                </Label>
+                <Textarea
+                  id="item-opt-note"
+                  rows={3}
+                  value={optNote}
+                  onChange={(e) => setOptNote(e.target.value)}
+                  placeholder="Optional note (e.g. gift wrap, special instruction)"
+                  className="text-xs"
+                />
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 border-t p-4">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setOptionsLineVariantId(null)}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                onClick={() => {
+                  if (!optLine) return;
+                  setLines((prev) =>
+                    prev.map((l) =>
+                      l.item.variantId === optLine.item.variantId
+                        ? {
+                            ...l,
+                            unitPrice: finalUnitPrice,
+                            itemDiscount: computedDiscount,
+                            serialNumbers: optSerials
+                              .map((s) => s.trim())
+                              .filter(Boolean),
+                            itemNote: optNote.trim() || undefined,
+                          }
+                        : l,
+                    ),
+                  );
+                  setOptionsLineVariantId(null);
+                }}
+              >
+                Apply
+              </Button>
+            </div>
+          </SheetContent>
+        </Sheet>
+      );
+    })()}
   </>
   );
 }

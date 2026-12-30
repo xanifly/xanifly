@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Calendar as CalendarIcon, Download, Users } from "lucide-react";
+import { Download, Users } from "lucide-react";
 import { useSync } from "xansync";
 import { extractRelationId } from "xanos";
 import { useUserBranchWorkspace } from "xanos/hooks";
@@ -8,7 +8,7 @@ import {
   AvatarFallback,
   AvatarImage,
   Button,
-  Calendar,
+  CalendarInput,
   Card,
   CardContent,
   Empty,
@@ -16,9 +16,6 @@ import {
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
   SectionPageHeader,
   Skeleton,
   Table,
@@ -42,50 +39,6 @@ function formatMonthLabel(ym: string): string {
   const d = new Date(Number(y), Number(m) - 1, 1);
   if (Number.isNaN(d.getTime())) return ym;
   return d.toLocaleDateString("en-US", { month: "long", year: "numeric" });
-}
-
-function MonthPickerButton({
-  value,
-  onChange,
-}: {
-  value: string;
-  onChange: (ym: string) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const [y, m] = value.split("-");
-  const selected = new Date(Number(y), Number(m) - 1, 1);
-
-  return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger
-        render={
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="h-9 gap-1.5 bg-card"
-          />
-        }
-      >
-        <CalendarIcon className="size-3.5 text-muted-foreground" />
-        {formatMonthLabel(value)}
-      </PopoverTrigger>
-      <PopoverContent align="end" className="w-auto p-0">
-        <Calendar
-          mode="month"
-          selected={Number.isNaN(selected.getTime()) ? new Date() : selected}
-          onSelect={(d) => {
-            if (d) {
-              onChange(
-                `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`,
-              );
-              setOpen(false);
-            }
-          }}
-        />
-      </PopoverContent>
-    </Popover>
-  );
 }
 
 export default function AttendanceReportsPage() {
@@ -242,7 +195,14 @@ export default function AttendanceReportsPage() {
         description={`Attendance summary and work hours for ${formatMonthLabel(month)}`}
         actions={
           <div className="flex items-center gap-2">
-            <MonthPickerButton value={month} onChange={setMonth} />
+            <CalendarInput
+              mode="month"
+              value={month}
+              onChange={setMonth}
+              align="end"
+              size="sm"
+              className="h-9 min-w-40 bg-card font-medium"
+            />
             <Button
               size="sm"
               variant="outline"

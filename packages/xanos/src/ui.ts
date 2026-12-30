@@ -17,6 +17,7 @@ export * from "./components/ui/badge";
 export * from "./components/ui/bubble";
 export * from "./components/ui/button";
 export * from "./components/ui/calendar";
+export * from "./components/ui/calendar-input";
 export * from "./components/ui/card";
 export * from "./components/ui/card-sparkline";
 export * from "./components/ui/carousel";

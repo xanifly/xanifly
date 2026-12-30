@@ -60,7 +60,6 @@ export type ProductRow = {
   id: number;
   categoryId: number | null;
   brandId: number | null;
-  supplierId: number | null;
   unitId: number | null;
   name: string;
   slug: string;
@@ -70,8 +69,6 @@ export type ProductRow = {
   hasVariants: boolean;
   trackInventory: boolean;
   taxRate: number;
-  warrantyDays: number;
-  warrantyType: "none" | "brand" | "replacement" | "service";
   tags: string[];
   options: ProductOptionGroup[];
   thumbnail: string | null;
@@ -239,7 +236,6 @@ export function mapProductRow(rawInput: any): ProductRow {
     id: Number(raw.id),
     categoryId: categoryId > 0 ? categoryId : null,
     brandId: brandId > 0 ? brandId : null,
-    supplierId: raw.supplier ? extractRelationId(raw.supplier) || null : null,
     unitId: unitId > 0 ? unitId : null,
     name: String(raw.name ?? ""),
     slug: String(raw.slug ?? ""),
@@ -255,13 +251,6 @@ export function mapProductRow(rawInput: any): ProductRow {
     trackInventory:
       raw.trackInventory === undefined ? true : Boolean(raw.trackInventory),
     taxRate: Number(raw.taxRate ?? 0),
-    warrantyDays: Math.max(0, Math.round(Number(raw.warrantyDays ?? 0) || 0)),
-    warrantyType:
-      raw.warrantyType === "brand" ||
-      raw.warrantyType === "replacement" ||
-      raw.warrantyType === "service"
-        ? raw.warrantyType
-        : "none",
     tags: parseJsonArray<string>(raw.tags),
     options: parseJsonArray<ProductOptionGroup>(raw.options),
     thumbnail: typeof raw.thumbnail === "string" ? raw.thumbnail : null,

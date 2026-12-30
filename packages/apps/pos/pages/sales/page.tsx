@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Banknote, Loader2, Plus, Printer, Receipt, RotateCcw, Search } from "lucide-react";
+import { Banknote, Eye, Loader2, Plus, Printer, Receipt, RotateCcw, Search } from "lucide-react";
 import { useSync } from "xansync";
 import { Auth, Drawer } from "xanos";
 import { useUserBranchWorkspace } from "xanos/hooks";
@@ -316,6 +316,25 @@ export default function PosSalesPage() {
                   Pay Due
                 </Button>
               )}
+            <Button
+              type="button"
+              size="icon-sm"
+              variant="ghost"
+              title="View / Edit Order"
+              onClick={() =>
+                Drawer.open(
+                  "orders:view",
+                  {
+                    orderId: row.original.id,
+                    onUpdated: () => void reload(),
+                    onDeleted: () => void reload(),
+                  },
+                  { title: row.original.receiptNumber },
+                )
+              }
+            >
+              <Eye className="size-3.5" />
+            </Button>
             <Button
               type="button"
               size="icon-sm"

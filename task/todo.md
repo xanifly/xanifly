@@ -29,3 +29,4 @@
 
 ## Helpers & Config
 - [ ] Create `Http` class for server request handling
+- [ ] Switch `products` (`supplierFilter` / `warrantyFilter`) and other polymorphic filters (`supplier_links`, `warranties`, `ratings`, `tasks`) to `xansql` `in` / `notIn` subqueries once implemented in `xansql`

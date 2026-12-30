@@ -17,24 +17,16 @@ class OrderItemSchema extends Model {
     unitShortName: XQL.string(30).default("pcs"),
     quantity: XQL.number().decimal(14, 3).min(0).default(1),
     unitPrice: XQL.number().decimal(14, 2).min(0).default(0),
-    unitCost: XQL.number().decimal(14, 2).min(0).default(0),
-    taxRate: XQL.number().decimal(5, 2).min(0).default(0),
-    warrantyDays: XQL.number()
-      .int()
+    discountAmount: XQL.number()
+      .decimal(14, 2)
       .min(0)
       .default(0)
-      .comment("Snapshotted warranty duration in days from product at order time"),
-    warrantyType: XQL.enum([
-      "none",
-      "brand",
-      "replacement",
-      "service",
-    ] as const)
-      .default("none")
-      .comment("Snapshotted warranty type at order time"),
-    warrantyExpiresAt: XQL.string(10)
+      .comment("Per-unit discount applied to this line item"),
+    unitCost: XQL.number().decimal(14, 2).min(0).default(0),
+    taxRate: XQL.number().decimal(5, 2).min(0).default(0),
+    note: XQL.string(300)
       .nullable()
-      .comment("Calculated warranty expiry date (YYYY-MM-DD)"),
+      .comment("Optional item-level note"),
     lineTotal: XQL.number().decimal(14, 2).min(0).default(0),
     createdAt: XQL.createdAt(),
   };

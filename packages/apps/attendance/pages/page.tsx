@@ -25,7 +25,7 @@ import {
   AvatarImage,
   Badge,
   Button,
-  Calendar,
+  CalendarInput,
   Card,
   CardContent,
   CardHeader,
@@ -827,39 +827,18 @@ export default function AttendanceDailyLogPage() {
             >
               <ChevronLeft className="size-4" />
             </Button>
-            <Popover open={datePickerOpen} onOpenChange={setDatePickerOpen}>
-              <PopoverTrigger
-                render={
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    className="h-8 gap-1.5 rounded-none px-2.5 text-xs font-medium"
-                  />
-                }
-              >
-                <CalendarIcon className="size-3.5 text-muted-foreground" />
-                {formatReadableDate(date)}
-              </PopoverTrigger>
-              <PopoverContent align="end" className="w-auto p-0">
-                <Calendar
-                  mode="day"
-                  selected={
-                    Number.isNaN(selectedDateObj.getTime())
-                      ? new Date()
-                      : selectedDateObj
-                  }
-                  onSelect={(d) => {
-                    if (d) {
-                      setDate(
-                        `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`,
-                      );
-                      setDatePickerOpen(false);
-                    }
-                  }}
-                />
-              </PopoverContent>
-            </Popover>
+            <CalendarInput
+              mode="day"
+              value={date}
+              onChange={(next) => {
+                if (next) setDate(next);
+              }}
+              clearable={false}
+              align="end"
+              size="sm"
+              variant="ghost"
+              className="h-8 rounded-none px-2.5 text-xs font-medium"
+            />
             <Button
               type="button"
               variant="ghost"

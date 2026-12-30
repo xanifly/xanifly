@@ -10,7 +10,8 @@
     "./permission": "./permission.ts"
   },
   "dependencies": {
-    "@xanos/suppliers": "*"
+    "@xanos/suppliers": "*",
+    "@xanos/warranty": "*"
   },
   "peerDependencies": {
     "xanos": "*"

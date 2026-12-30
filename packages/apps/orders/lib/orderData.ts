@@ -6,6 +6,8 @@ import {
   InventoryMovementModel,
   InventoryStockModel,
 } from "@xanos/inventory/db";
+import { WarrantyModel } from "@xanos/warranty/db";
+import { computeWarrantyExpiry, getTodayYmd } from "@xanos/warranty/utils";
 import {
   ProductCategoryModel,
   ProductModel,
@@ -14,6 +16,7 @@ import {
 } from "@xanos/products/db";
 import {
   OrderItemModel,
+  OrderItemSerialModel,
   OrderModel,
   type OrderPaymentMethod,
   type OrderSource,
@@ -103,8 +106,6 @@ export async function fetchOrderMeta(
       categoryName: string | null;
       unitShortName: string;
       taxRate: number;
-      warrantyDays: number;
-      warrantyType: "none" | "brand" | "replacement" | "service";
     }
   >();
   for (const p of productsRaw) {
@@ -120,13 +121,6 @@ export async function fetchOrderMeta(
       categoryName: cId ? (catMap.get(cId) ?? null) : null,
       unitShortName: uId ? (unitMap.get(uId) ?? "pcs") : "pcs",
       taxRate: Number(p.taxRate ?? 0),
-      warrantyDays: Math.max(0, Math.round(Number(p.warrantyDays ?? 0) || 0)),
-      warrantyType:
-        p.warrantyType === "brand" ||
-        p.warrantyType === "replacement" ||
-        p.warrantyType === "service"
-          ? p.warrantyType
-          : "none",
     });
   }
 
@@ -149,8 +143,6 @@ export async function fetchOrderMeta(
       sellingPrice: Number(v.sellingPrice ?? 0),
       costPrice: Number(v.costPrice ?? 0),
       taxRate: prod.taxRate,
-      warrantyDays: prod.warrantyDays,
-      warrantyType: prod.warrantyType,
       availableStock: stockMap.get(Number(v.id)) ?? 0,
     });
   }
@@ -311,7 +303,27 @@ export async function fetchOrderItems(
     where: { organization: orgId, order: orderId },
     order: { id: "asc" },
   });
-  return rows.map(mapOrderItemRow);
+  const items = rows.map(mapOrderItemRow);
+  const itemIds = items.map((it) => it.id).filter((id) => id > 0);
+  if (itemIds.length > 0) {
+    const serialRows = (await OrderItemSerialModel.find({
+      where: { organization: orgId, orderItem: { in: itemIds } },
+      order: { id: "asc" },
+    }).catch(() => [])) as any[];
+    const serialMap = new Map<number, string[]>();
+    for (const s of serialRows ?? []) {
+      const iId = extractRelationId(s.orderItem);
+      const val = String(s.serialNumber ?? "").trim();
+      if (!iId || !val) continue;
+      const list = serialMap.get(iId) ?? [];
+      list.push(val);
+      serialMap.set(iId, list);
+    }
+    for (const it of items) {
+      it.serialNumbers = serialMap.get(it.id) ?? [];
+    }
+  }
+  return items;
 }
 
 async function applyStockReserve(
@@ -452,6 +464,9 @@ export type CreateOrderLineInput = {
   item: OrderCatalogItem;
   quantity: number;
   unitPrice: number;
+  serialNumbers?: string[];
+  itemDiscount?: number;
+  itemNote?: string;
 };
 
 export async function createOrder({
@@ -559,19 +574,27 @@ export async function createOrder({
     unitCost: number;
   }[] = [];
 
+  const lineProductIds = Array.from(
+    new Set(lines.map((l) => l.item.productId).filter((id) => id > 0)),
+  );
+  const productWarrantyMap = new Map<number, any>();
+  if (lineProductIds.length > 0) {
+    const wRows = (await WarrantyModel.find({
+      where: {
+        organization: orgId,
+        entityType: "product",
+        entityId: { in: lineProductIds },
+      },
+    }).catch(() => [])) as any[];
+    for (const w of wRows ?? []) {
+      productWarrantyMap.set(Number(w.entityId), w);
+    }
+  }
+  const todayYmd = getTodayYmd();
+
   for (const l of lines) {
     const lineTotal = Number((l.unitPrice * l.quantity).toFixed(2));
-    const warrantyDays = Math.max(0, Math.round(Number(l.item.warrantyDays ?? 0) || 0));
-    const warrantyType = warrantyDays > 0 ? (l.item.warrantyType ?? "brand") : "none";
-    const warrantyExpiresAt =
-      warrantyDays > 0
-        ? (() => {
-            const d = new Date();
-            d.setDate(d.getDate() + warrantyDays);
-            return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-          })()
-        : null;
-    await OrderItemModel.create({
+    const createdItem = await OrderItemModel.create({
       data: {
         organization: orgId,
         order: orderId,
@@ -583,14 +606,48 @@ export async function createOrder({
         unitShortName: l.item.unitShortName,
         quantity: Number(l.quantity.toFixed(3)),
         unitPrice: Number(l.unitPrice.toFixed(2)),
+        discountAmount: Number(Math.max(0, l.itemDiscount ?? 0).toFixed(2)),
         unitCost: Number(l.item.costPrice.toFixed(2)),
         taxRate: Number(l.item.taxRate.toFixed(2)),
-        warrantyDays,
-        warrantyType,
-        warrantyExpiresAt,
+        note: l.itemNote?.trim() || null,
         lineTotal,
       },
     });
+    const createdItemId = Number(unwrapMutationRow(createdItem)?.id ?? 0);
+    if (createdItemId > 0 && Array.isArray(l.serialNumbers)) {
+      for (const sn of l.serialNumbers) {
+        const cleanSn = sn.trim();
+        if (!cleanSn) continue;
+        await OrderItemSerialModel.create({
+          data: {
+            organization: orgId,
+            order: orderId,
+            orderItem: createdItemId,
+            serialNumber: cleanSn,
+          },
+        }).catch(() => {});
+      }
+    }
+    const prodW = productWarrantyMap.get(l.item.productId);
+    if (createdItemId > 0 && prodW && Number(prodW.durationValue) > 0) {
+      await WarrantyModel.create({
+        data: {
+          organization: orgId,
+          sourceApp: "orders",
+          entityType: "order_item",
+          entityId: createdItemId,
+          durationValue: Number(prodW.durationValue),
+          durationUnit: prodW.durationUnit,
+          warrantyType: prodW.warrantyType,
+          startsAt: todayYmd,
+          expiresAt: computeWarrantyExpiry(
+            todayYmd,
+            Number(prodW.durationValue),
+            prodW.durationUnit,
+          ),
+        },
+      }).catch(() => {});
+    }
     if (l.item.trackInventory) {
       itemRefs.push({
         productId: l.item.productId,

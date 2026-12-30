@@ -287,24 +287,156 @@ function Calendar({
       )}
 
       {showTodayButton && (
-        <div className="mt-2 border-t pt-2">
-          <Button
-            type="button"
-            variant="ghost"
-            size="xs"
-            className="w-full text-[11px]"
-            onClick={() => {
-              const target =
-                mode === "month"
-                  ? new Date(today.getFullYear(), today.getMonth(), 1)
-                  : today;
-              setViewDate(new Date(today.getFullYear(), today.getMonth(), 1));
-              setView(mode === "month" ? "months" : "days");
-              onSelect?.(target);
-            }}
-          >
-            {mode === "month" ? "This Month" : "Today"}
-          </Button>
+        <div className="mt-2 space-y-1.5 border-t pt-2">
+          <div className="flex flex-wrap items-center gap-1">
+            {mode === "month" ? (
+              <>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="xs"
+                  className="h-6 px-2 text-[11px]"
+                  onClick={() => {
+                    const target = new Date(
+                      today.getFullYear(),
+                      today.getMonth() - 1,
+                      1,
+                    );
+                    setViewDate(target);
+                    setView("months");
+                    onSelect?.(target);
+                  }}
+                >
+                  Last Month
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="xs"
+                  className="h-6 px-2 text-[11px]"
+                  onClick={() => {
+                    const target = new Date(
+                      today.getFullYear(),
+                      today.getMonth(),
+                      1,
+                    );
+                    setViewDate(target);
+                    setView("months");
+                    onSelect?.(target);
+                  }}
+                >
+                  This Month
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="xs"
+                  className="h-6 px-2 text-[11px]"
+                  onClick={() => {
+                    const target = new Date(
+                      today.getFullYear(),
+                      today.getMonth() + 1,
+                      1,
+                    );
+                    setViewDate(target);
+                    setView("months");
+                    onSelect?.(target);
+                  }}
+                >
+                  Next
+                </Button>
+              </>
+            ) : (
+              <>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="xs"
+                  className="h-6 px-2 text-[11px]"
+                  onClick={() => {
+                    setViewDate(
+                      new Date(today.getFullYear(), today.getMonth(), 1),
+                    );
+                    setView("days");
+                    onSelect?.(today);
+                  }}
+                >
+                  Today
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="xs"
+                  className="h-6 px-2 text-[11px]"
+                  onClick={() => {
+                    const target = new Date(
+                      today.getFullYear(),
+                      today.getMonth(),
+                      today.getDate() + 1,
+                    );
+                    setViewDate(
+                      new Date(target.getFullYear(), target.getMonth(), 1),
+                    );
+                    setView("days");
+                    onSelect?.(target);
+                  }}
+                >
+                  Tomorrow
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="xs"
+                  className="h-6 px-2 text-[11px]"
+                  onClick={() => {
+                    const target = new Date(
+                      today.getFullYear(),
+                      today.getMonth(),
+                      today.getDate() + 7,
+                    );
+                    setViewDate(
+                      new Date(target.getFullYear(), target.getMonth(), 1),
+                    );
+                    setView("days");
+                    onSelect?.(target);
+                  }}
+                >
+                  +7d
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="xs"
+                  className="h-6 px-2 text-[11px]"
+                  onClick={() => {
+                    const target = new Date(
+                      today.getFullYear(),
+                      today.getMonth(),
+                      today.getDate() + 30,
+                    );
+                    setViewDate(
+                      new Date(target.getFullYear(), target.getMonth(), 1),
+                    );
+                    setView("days");
+                    onSelect?.(target);
+                  }}
+                >
+                  +30d
+                </Button>
+              </>
+            )}
+          </div>
+          {selected && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              className="h-6 w-full text-[11px] text-muted-foreground hover:text-destructive"
+              onClick={() => onSelect?.(undefined)}
+            >
+              Clear
+            </Button>
+          )}
         </div>
       )}
     </div>

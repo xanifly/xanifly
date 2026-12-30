@@ -26,8 +26,6 @@ export type PosCatalogItem = {
   regularPrice: number | null;
   costPrice: number;
   taxRate: number;
-  warrantyDays?: number;
-  warrantyType?: "none" | "brand" | "replacement" | "service";
   availableStock: number;
   reorderPoint: number;
 };
@@ -48,6 +46,9 @@ export type PosCartLine = {
   key: string;
   item: PosCatalogItem;
   quantity: number;
+  itemDiscount?: number;
+  serialNumbers?: string[];
+  itemNote?: string;
 };
 
 export type PosShiftRow = {

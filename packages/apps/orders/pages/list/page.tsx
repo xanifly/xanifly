@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import {
+  Check,
+  Copy,
   Download,
   Eye,
   FileJson,
@@ -74,18 +76,23 @@ import { OrderDetailDrawer } from "../../partials/OrderDetailDrawer";
 import { OrderDrawer } from "../../partials/OrderDrawer";
 import { ordersPermission } from "../../permission";
 
-const STATUS_TABS = [
+const PRIMARY_TABS = [
   { value: "all", label: "All" },
   { value: "pending", label: "Pending" },
-  { value: "no_response", label: "No Resp." },
-  { value: "on_hold", label: "On Hold" },
   { value: "confirmed", label: "Confirmed" },
-  { value: "processing", label: "Packing" },
   { value: "shipped", label: "Shipped" },
   { value: "delivered", label: "Delivered" },
+] as const;
+
+const MORE_STATUS_OPTIONS = [
+  { value: "no_response", label: "No Response" },
+  { value: "on_hold", label: "On Hold" },
+  { value: "processing", label: "Packing" },
   { value: "cancelled", label: "Cancelled" },
   { value: "returned", label: "Returned" },
 ] as const;
+
+const STATUS_TABS = [...PRIMARY_TABS, ...MORE_STATUS_OPTIONS] as const;
 
 function downloadOrdersFile(
   rows: readonly OrderRow[],
@@ -303,6 +310,18 @@ export default function OrdersListPage({
     return map;
   }, [metaState.data?.branches]);
 
+  const [copiedOrderId, setCopiedOrderId] = useState<number | null>(null);
+
+  const handleCopyOrderNumber = (o: OrderRow) => {
+    void navigator.clipboard?.writeText(o.orderNumber).then(() => {
+      setCopiedOrderId(o.id);
+      toast.add({ title: `Copied ${o.orderNumber}`, type: "success" });
+      window.setTimeout(() => {
+        setCopiedOrderId((prev) => (prev === o.id ? null : prev));
+      }, 1500);
+    });
+  };
+
   const openDetail = (order: OrderRow) => {
     Drawer.open("orders:view", {
       order,
@@ -370,11 +389,27 @@ export default function OrdersListPage({
         ),
         cell: ({ row }) => {
           const o = row.original;
+          const copied = copiedOrderId === o.id;
           return (
             <div className="flex flex-col">
-              <span className="font-mono text-xs font-semibold text-foreground">
-                {o.orderNumber}
-              </span>
+              <div className="inline-flex items-center gap-1">
+                <span className="font-mono text-xs font-semibold text-foreground">
+                  {o.orderNumber}
+                </span>
+                <button
+                  type="button"
+                  title="Copy order number"
+                  aria-label={`Copy ${o.orderNumber}`}
+                  onClick={() => handleCopyOrderNumber(o)}
+                  className="cursor-pointer rounded p-0.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                >
+                  {copied ? (
+                    <Check className="size-3 text-emerald-600 dark:text-emerald-400" />
+                  ) : (
+                    <Copy className="size-3" />
+                  )}
+                </button>
+              </div>
               <span className="text-[11px] text-muted-foreground">
                 {formatDateTime(o.createdAt)}
               </span>
@@ -541,7 +576,7 @@ export default function OrdersListPage({
         ),
       },
     ],
-    [branchFilter, metaState.data?.branches.length, branchNameMap, currency],
+    [branchFilter, metaState.data?.branches.length, branchNameMap, currency, copiedOrderId],
   );
 
   return (
@@ -623,7 +658,6 @@ export default function OrdersListPage({
           setSorting(next);
           setPage(1);
         }}
-        onRowClick={openDetail}
         pagination={{
           page,
           pageSize,
@@ -685,7 +719,7 @@ export default function OrdersListPage({
                 }}
               >
                 <TabsList variant="line">
-                  {STATUS_TABS.map((t) => (
+                  {PRIMARY_TABS.map((t) => (
                     <TabsTrigger key={t.value} value={t.value} className="px-2.5">
                       {t.label}
                       {t.value === "all" ? ` (${data.total})` : ""}
@@ -696,6 +730,36 @@ export default function OrdersListPage({
             </div>
 
             <div className="flex shrink-0 flex-wrap items-center gap-2">
+              <Select
+                value={
+                  MORE_STATUS_OPTIONS.some((o) => o.value === statusTab)
+                    ? statusTab
+                    : "more"
+                }
+                onValueChange={(v) => {
+                  if (!v || v === "more") {
+                    setStatusTab("all");
+                  } else {
+                    setStatusTab(v);
+                  }
+                  setPage(1);
+                }}
+              >
+                <SelectTrigger size="sm" className="w-32 bg-card">
+                  <SelectValue>
+                    {MORE_STATUS_OPTIONS.find((o) => o.value === statusTab)
+                      ?.label ?? "More Status"}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="more">More Status</SelectItem>
+                  {MORE_STATUS_OPTIONS.map((o) => (
+                    <SelectItem key={o.value} value={o.value}>
+                      {o.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
               <div className="relative w-full sm:w-52">
                 <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
                 <Input

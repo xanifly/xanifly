@@ -16,6 +16,7 @@ import {
   Play,
   Plus,
   ScanBarcode,
+  Settings,
   ShoppingCart,
   Smartphone,
   Trash2,
@@ -56,9 +57,11 @@ import {
   SelectValue,
   Sheet,
   SheetContent,
+  SheetDescription,
   SheetHeader,
   SheetTitle,
   Skeleton,
+  Textarea,
   toast,
 } from "xanos/ui";
 import type {
@@ -192,6 +195,13 @@ export default function PosRegisterPage() {
   } = usePosFilters();
 
   const [cart, setCart] = useState<PosCartLine[]>([]);
+  const [optionsLineKey, setOptionsLineKey] = useState<string | null>(null);
+  const [optDiscountType, setOptDiscountType] = useState<"flat" | "percent">(
+    "flat",
+  );
+  const [optDiscountValue, setOptDiscountValue] = useState("");
+  const [optSerials, setOptSerials] = useState<string[]>([]);
+  const [optNote, setOptNote] = useState("");
   const [customerId, setCustomerId] = useState<string>("walk_in");
   const [discountType, setDiscountType] = useState<PosDiscountType>("flat");
   const [discountText, setDiscountText] = useState("");
@@ -431,7 +441,11 @@ export default function PosRegisterPage() {
     let itemCount = 0;
 
     for (const line of cart) {
-      const lineSub = line.item.sellingPrice * line.quantity;
+      const effectivePrice = Math.max(
+        0,
+        line.item.sellingPrice - Math.max(0, line.itemDiscount ?? 0),
+      );
+      const lineSub = effectivePrice * line.quantity;
       subtotal += lineSub;
       if (line.item.taxRate > 0) {
         rawTax += lineSub * (line.item.taxRate / 100);
@@ -973,17 +987,85 @@ export default function PosRegisterPage() {
                         {line.item.hasVariants
                           ? `${line.item.variantTitle} · `
                           : ""}
-                        {formatMoney(line.item.sellingPrice, currency)}
+                        {formatMoney(
+                          Math.max(
+                            0,
+                            line.item.sellingPrice - (line.itemDiscount ?? 0),
+                          ),
+                          currency,
+                        )}
                       </div>
+                      {((line.serialNumbers?.length ?? 0) > 0 ||
+                        (line.itemDiscount ?? 0) > 0 ||
+                        line.itemNote?.trim()) && (
+                        <div className="mt-1 flex flex-wrap items-center gap-1">
+                          {(line.itemDiscount ?? 0) > 0 && (
+                            <Badge
+                              variant="secondary"
+                              className="h-4 px-1.5 font-mono text-[10px] text-emerald-700 dark:text-emerald-400"
+                            >
+                              -{formatMoney(line.itemDiscount ?? 0, currency)}
+                            </Badge>
+                          )}
+                          {(line.serialNumbers ?? []).map((sn, idx) => (
+                            <Badge
+                              key={`${sn}-${idx}`}
+                              variant="outline"
+                              className="h-4 px-1.5 font-mono text-[10px]"
+                            >
+                              SN: {sn}
+                            </Badge>
+                          ))}
+                          {line.itemNote?.trim() && (
+                            <Badge
+                              variant="outline"
+                              className="h-4 max-w-[140px] truncate px-1.5 text-[10px]"
+                            >
+                              {line.itemNote.trim()}
+                            </Badge>
+                          )}
+                        </div>
+                      )}
                     </div>
-                    <button
-                      type="button"
-                      aria-label={`Remove ${line.item.productName}`}
-                      onClick={() => removeLine(line.key)}
-                      className="-mr-1 rounded-md p-1 text-muted-foreground/60 transition-colors hover:bg-destructive/10 hover:text-destructive"
-                    >
-                      <Trash2 className="size-3.5" />
-                    </button>
+                    <div className="-mr-1 flex shrink-0 items-center gap-0.5">
+                      <button
+                        type="button"
+                        aria-label={`Options for ${line.item.productName}`}
+                        title="Item options"
+                        onClick={() => {
+                          setOptionsLineKey(line.key);
+                          setOptDiscountType("flat");
+                          setOptDiscountValue(
+                            (line.itemDiscount ?? 0) > 0
+                              ? String(line.itemDiscount)
+                              : "",
+                          );
+                          const count = Math.max(
+                            1,
+                            Math.round(Number(line.quantity) || 1),
+                          );
+                          const existing = line.serialNumbers ?? [];
+                          setOptSerials(
+                            Array.from(
+                              { length: count },
+                              (_, i) => existing[i] ?? "",
+                            ),
+                          );
+                          setOptNote(line.itemNote ?? "");
+                        }}
+                        className="rounded-md p-1 text-muted-foreground/60 transition-colors hover:bg-muted hover:text-foreground"
+                      >
+                        <Settings className="size-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`Remove ${line.item.productName}`}
+                        onClick={() => removeLine(line.key)}
+                        className="rounded-md p-1 text-muted-foreground/60 transition-colors hover:bg-destructive/10 hover:text-destructive"
+                      >
+                        <Trash2 className="size-3.5" />
+                      </button>
+                    </div>
                   </div>
 
                   <div className="flex items-center justify-between gap-2">
@@ -2106,6 +2188,182 @@ export default function PosRegisterPage() {
           )}
         </SheetContent>
       </Sheet>
+
+      {/* Per-Item Options Drawer */}
+      {(() => {
+        const optLine = optionsLineKey
+          ? cart.find((l) => l.key === optionsLineKey) ?? null
+          : null;
+        const basePrice = optLine ? optLine.item.sellingPrice : 0;
+        const rawDisc = Math.max(0, Number(optDiscountValue) || 0);
+        const computedDiscount =
+          optDiscountType === "percent"
+            ? Math.min(basePrice, Number(((basePrice * rawDisc) / 100).toFixed(2)))
+            : Math.min(basePrice, rawDisc);
+        const finalUnitPrice = Number(
+          Math.max(0, basePrice - computedDiscount).toFixed(2),
+        );
+
+        return (
+          <Sheet
+            open={Boolean(optLine)}
+            onOpenChange={(open) => {
+              if (!open) setOptionsLineKey(null);
+            }}
+          >
+            <SheetContent
+              side="right"
+              className="flex w-full flex-col sm:max-w-[420px]"
+            >
+              <SheetHeader className="border-b pb-4">
+                <SheetTitle className="text-base">
+                  {optLine?.item.productName ?? "Item Options"}
+                </SheetTitle>
+                <SheetDescription className="font-mono text-xs">
+                  Base Price: {formatMoney(basePrice, currency)} · Qty:{" "}
+                  {optLine ? optLine.quantity : 0}
+                </SheetDescription>
+              </SheetHeader>
+
+              <div className="flex flex-1 flex-col gap-5 overflow-y-auto p-5">
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <Label className="text-xs font-medium">Item Discount</Label>
+                    <div className="inline-flex rounded-md border p-0.5 text-[11px]">
+                      <button
+                        type="button"
+                        onClick={() => setOptDiscountType("flat")}
+                        className={`cursor-pointer rounded px-2 py-0.5 font-medium transition-colors ${
+                          optDiscountType === "flat"
+                            ? "bg-primary text-primary-foreground"
+                            : "text-muted-foreground"
+                        }`}
+                      >
+                        {currency}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setOptDiscountType("percent")}
+                        className={`cursor-pointer rounded px-2 py-0.5 font-medium transition-colors ${
+                          optDiscountType === "percent"
+                            ? "bg-primary text-primary-foreground"
+                            : "text-muted-foreground"
+                        }`}
+                      >
+                        %
+                      </button>
+                    </div>
+                  </div>
+                  <Input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={optDiscountValue}
+                    onChange={(e) => setOptDiscountValue(e.target.value)}
+                    placeholder={
+                      optDiscountType === "percent" ? "e.g. 10" : "e.g. 50"
+                    }
+                    className="h-9 font-mono"
+                  />
+                  {computedDiscount > 0 && (
+                    <p className="text-[11px] text-emerald-600 dark:text-emerald-400">
+                      Unit price after discount:{" "}
+                      <strong className="font-mono">
+                        {formatMoney(finalUnitPrice, currency)}
+                      </strong>{" "}
+                      (−{formatMoney(computedDiscount, currency)} each)
+                    </p>
+                  )}
+                </div>
+
+                <div className="space-y-2 border-t pt-4">
+                  <Label className="text-xs font-medium">
+                    Serial / IMEI
+                    {optSerials.length > 1
+                      ? ` (${optSerials.length} units)`
+                      : ""}
+                  </Label>
+                  <div className="space-y-2">
+                    {optSerials.map((val, idx) => (
+                      <Input
+                        key={idx}
+                        id={
+                          idx === 0
+                            ? "pos-item-opt-serial"
+                            : `pos-item-opt-serial-${idx}`
+                        }
+                        value={val}
+                        onChange={(e) => {
+                          const next = e.target.value;
+                          setOptSerials((prev) =>
+                            prev.map((s, i) => (i === idx ? next : s)),
+                          );
+                        }}
+                        placeholder={
+                          optSerials.length > 1
+                            ? `Serial / IMEI #${idx + 1}`
+                            : "Optional serial or IMEI number"
+                        }
+                        className="h-9 font-mono text-xs"
+                      />
+                    ))}
+                  </div>
+                </div>
+
+                <div className="space-y-1.5 border-t pt-4">
+                  <Label
+                    htmlFor="pos-item-opt-note"
+                    className="text-xs font-medium"
+                  >
+                    Item Note
+                  </Label>
+                  <Textarea
+                    id="pos-item-opt-note"
+                    rows={3}
+                    value={optNote}
+                    onChange={(e) => setOptNote(e.target.value)}
+                    placeholder="Optional note (e.g. gift wrap, special instruction)"
+                    className="text-xs"
+                  />
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-2 border-t p-4">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setOptionsLineKey(null)}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="button"
+                  onClick={() => {
+                    if (!optLine) return;
+                    setCart((prev) =>
+                      prev.map((l) =>
+                        l.key === optLine.key
+                          ? {
+                              ...l,
+                              itemDiscount: computedDiscount,
+                              serialNumbers: optSerials
+                                .map((s) => s.trim())
+                                .filter(Boolean),
+                              itemNote: optNote.trim() || undefined,
+                            }
+                          : l,
+                      ),
+                    );
+                    setOptionsLineKey(null);
+                  }}
+                >
+                  Apply
+                </Button>
+              </div>
+            </SheetContent>
+          </Sheet>
+        );
+      })()}
     </div>
   );
 }

@@ -25,6 +25,7 @@ export interface TasksMetaBundle {
   empMap: Map<number, string>;
   memberMap: Map<number, OrgTeamMember>;
   availableLabels: TaskLabelItem[];
+  availableSources: string[];
   stats: {
     total: number;
     open: number;
@@ -42,6 +43,7 @@ export const EMPTY_TASKS_META: TasksMetaBundle = {
   empMap: new Map(),
   memberMap: new Map(),
   availableLabels: collectUniqueTaskLabels([]),
+  availableSources: [],
   stats: {
     total: 0,
     open: 0,
@@ -149,7 +151,7 @@ export async function fetchTasksMeta({
         organization: orgId,
         ...(myTaskIds ? { id: { in: myTaskIds } } : {}),
       },
-      select: { id: true, status: true, dueDate: true, labels: true },
+      select: { id: true, status: true, dueDate: true, labels: true, sourceApp: true },
       limit: { take: 5000 },
     }).catch(() => [])) as any[];
   }
@@ -162,7 +164,10 @@ export async function fetchTasksMeta({
   let overdue = 0;
   let completed = 0;
 
+  const sourceSet = new Set<string>();
   for (const t of rows ?? []) {
+    const src = String(t.sourceApp ?? "").trim();
+    if (src && src !== "tasks") sourceSet.add(src);
     total += 1;
     const st = t.status as TaskStatus;
     if (st === "completed") completed += 1;
@@ -181,6 +186,7 @@ export async function fetchTasksMeta({
     empMap,
     memberMap,
     availableLabels: collectUniqueTaskLabels(rows ?? []),
+    availableSources: Array.from(sourceSet).sort(),
     stats: {
       total,
       open,
@@ -203,6 +209,7 @@ export async function fetchPaginatedTasks({
   statusFilter,
   priorityFilter,
   typeFilter,
+  sourceFilter = "all",
   labelFilter,
   assigneeFilter,
   searchQuery,
@@ -218,6 +225,7 @@ export async function fetchPaginatedTasks({
   statusFilter: "all" | "open" | "closed";
   priorityFilter: string;
   typeFilter: string;
+  sourceFilter?: string;
   labelFilter: string;
   assigneeFilter: string;
   searchQuery: string;
@@ -252,6 +260,13 @@ export async function fetchPaginatedTasks({
   }
   if (typeFilter !== "all") {
     andClauses.push({ type: typeFilter });
+  }
+  if (sourceFilter === "manual") {
+    andClauses.push({
+      OR: [{ sourceApp: null }, { sourceApp: "" }, { sourceApp: "tasks" }],
+    });
+  } else if (sourceFilter !== "all") {
+    andClauses.push({ sourceApp: sourceFilter });
   }
 
   const needle = searchQuery.trim();

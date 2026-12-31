@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import {
   CheckCircle2,
+  Download,
   ListTodo,
   Pencil,
   Plus,
@@ -37,6 +38,7 @@ import {
 } from "xanos/ui";
 import { CustomerModel } from "@xanos/customers/db";
 import { SupplierModel } from "@xanos/suppliers/db";
+import { TaskModel } from "@xanos/tasks/db";
 import {
   WarrantyClaimModel,
   type WarrantyDirection,
@@ -86,9 +88,9 @@ export function WarrantyListView({
 
   const { data, isLoading } = useSync(async () => {
     if (!workspace?.org.id) {
-      return { claims: [], customers: [], suppliers: [] };
+      return { claims: [], customers: [], suppliers: [], tasks: [] };
     }
-    const [claims, customers, suppliers] = await Promise.all([
+    const [claims, customers, suppliers, tasks] = await Promise.all([
       WarrantyClaimModel.find({
         where: {
           organization: workspace.org.id,
@@ -107,16 +109,39 @@ export function WarrantyListView({
         select: { id: true, name: true, phone: true },
         limit: { take: 500 },
       }),
+      hasTasksApp
+        ? TaskModel.find({
+            where: {
+              organization: workspace.org.id,
+              sourceApp: "warranty",
+              entityType: "warranty_claim",
+            },
+            order: { id: "desc" },
+            limit: { take: 500 },
+          }).catch(() => [])
+        : Promise.resolve([]),
     ]);
 
     return {
       claims: (claims ?? []) as any[],
       customers: (customers ?? []) as any[],
       suppliers: (suppliers ?? []) as any[],
+      tasks: (tasks ?? []) as any[],
     };
-  }, [workspace?.org.id, workspace?.branch.id, refreshKey]);
+  }, [workspace?.org.id, workspace?.branch.id, hasTasksApp, refreshKey]);
 
   const claims = data?.claims ?? [];
+
+  const taskByClaimId = useMemo(() => {
+    const map = new Map<number, any>();
+    for (const t of data?.tasks ?? []) {
+      const eId = Number(t.entityId ?? 0);
+      if (eId > 0 && !map.has(eId)) {
+        map.set(eId, t);
+      }
+    }
+    return map;
+  }, [data?.tasks]);
 
   const customerMap = useMemo(() => {
     const map = new Map<number, { name: string; phone?: string }>();
@@ -211,92 +236,408 @@ export function WarrantyListView({
     );
   };
 
-  const handlePrintSlip = (row: any) => {
-    if (!workspace) return;
-    const custName =
-      customerMap.get(extractRelationId(row.customer))?.name ?? "—";
-    const suppName =
-      supplierMap.get(extractRelationId(row.supplier))?.name ?? "—";
+  const buildClaimInvoiceHtml = (row: any, autoPrint = false): string => {
+    if (!workspace) return "";
+    const customer = customerMap.get(extractRelationId(row.customer));
+    const supplier = supplierMap.get(extractRelationId(row.supplier));
     const stLabel =
       WARRANTY_STATUS_META[row.status as WarrantyStatus]?.label ?? row.status;
-    const win = window.open("", "_blank", "width=420,height=640");
-    if (!win) {
-      toast.add({ title: "Allow pop-ups to print claim slip.", type: "error" });
-      return;
-    }
+    const dirMeta =
+      WARRANTY_DIRECTION_META[row.direction as WarrantyDirection];
+    const currency = workspace.org.currency ?? "BDT";
+    const cost = Number(row.serviceCost ?? 0);
     const esc = (s: unknown) =>
       String(s ?? "")
         .replace(/&/g, "&amp;")
         .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;");
-    win.document.write(`<!doctype html><html><head><title>${esc(row.claimNo)}</title>
-      <style>
-        body{font-family:system-ui,sans-serif;padding:20px;color:#111;max-width:360px;margin:0 auto;}
-        h1{font-size:18px;margin:0 0 4px;} .sub{font-size:12px;color:#666;margin-bottom:16px;}
-        .box{border:1px solid #ddd;border-radius:8px;padding:12px;font-size:12px;}
-        .row{display:flex;justify-content:space-between;gap:12px;padding:5px 0;border-bottom:1px dashed #eee;}
-        .row:last-child{border-bottom:none;} .lbl{color:#666;} .val{font-weight:600;text-align:right;}
-        .note{margin-top:12px;font-size:12px;padding:10px;background:#f8f8f8;border-radius:6px;}
-        @media print{button{display:none;}}
-      </style></head><body>
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    const branchContact = [workspace.branch.phone, workspace.branch.address]
+      .filter(Boolean)
+      .map(esc)
+      .join(" · ");
+
+    return `<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>${esc(row.claimNo)} - Warranty Claim</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      color: #111827;
+      background: #fff;
+      max-width: 780px;
+      margin: 0 auto;
+      padding: 36px 40px;
+      font-size: 13px;
+      line-height: 1.5;
+    }
+    .toolbar {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      margin-bottom: 20px;
+    }
+    .toolbar button {
+      padding: 7px 14px;
+      font-size: 12px;
+      font-weight: 600;
+      border-radius: 6px;
+      border: 1px solid #d1d5db;
+      background: #111827;
+      color: #fff;
+      cursor: pointer;
+    }
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 24px;
+      border-bottom: 2px solid #111827;
+      padding-bottom: 18px;
+      margin-bottom: 24px;
+    }
+    .brand h1 { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: -0.02em; }
+    .brand .sub { margin-top: 3px; color: #4b5563; font-size: 12px; }
+    .doc-meta { text-align: right; }
+    .doc-meta .title { font-size: 11px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: #6b7280; }
+    .doc-meta .no { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 17px; font-weight: 700; margin-top: 2px; }
+    .badge {
+      display: inline-block;
+      margin-top: 6px;
+      padding: 2px 9px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      border: 1px solid #d1d5db;
+      background: #f3f4f6;
+      color: #111827;
+    }
+    .meta-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 24px;
+      margin-bottom: 26px;
+    }
+    .label {
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: #6b7280;
+      margin-bottom: 6px;
+    }
+    .meta-line { font-size: 12.5px; color: #374151; margin-top: 2px; }
+    .meta-line strong { color: #111827; }
+    .meta-right { text-align: right; }
+    table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+    thead th {
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: #4b5563;
+      background: #f9fafb;
+      border-top: 1px solid #e5e7eb;
+      border-bottom: 1px solid #e5e7eb;
+      padding: 10px 12px;
+      text-align: left;
+    }
+    tbody td {
+      padding: 14px 12px;
+      border-bottom: 1px solid #e5e7eb;
+      vertical-align: top;
+    }
+    .right { text-align: right; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+    .muted { color: #6b7280; font-size: 11.5px; margin-top: 3px; }
+    .summary {
+      width: 280px;
+      margin-left: auto;
+      margin-top: 18px;
+      font-size: 12.5px;
+    }
+    .summary-row {
+      display: flex;
+      justify-content: space-between;
+      padding: 5px 0;
+      color: #374151;
+    }
+    .summary-row.total {
+      border-top: 1.5px solid #111827;
+      margin-top: 6px;
+      padding-top: 8px;
+      font-weight: 700;
+      font-size: 14px;
+      color: #111827;
+    }
+    .notes {
+      margin-top: 24px;
+      padding: 12px 14px;
+      background: #f9fafb;
+      border-left: 3px solid #111827;
+      border-radius: 0 6px 6px 0;
+      font-size: 12.5px;
+    }
+    .notes .note-title { font-size: 11px; font-weight: 700; text-transform: uppercase; color: #4b5563; margin-bottom: 3px; }
+    .terms {
+      margin-top: 24px;
+      font-size: 11px;
+      color: #6b7280;
+    }
+    .signatures {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 64px;
+      margin-top: 56px;
+    }
+    .sig {
+      border-top: 1px solid #9ca3af;
+      padding-top: 6px;
+      text-align: center;
+      font-size: 11.5px;
+      color: #4b5563;
+    }
+    @media print {
+      body { padding: 12px 0; }
+      .toolbar { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="toolbar">
+    <button onclick="window.print()">Print Invoice</button>
+  </div>
+
+  <div class="header">
+    <div class="brand">
       <h1>${esc(workspace.org.name)}</h1>
-      <div class="sub">${esc(workspace.branch.name)} · Warranty Claim Slip</div>
-      <div class="box">
-        <div class="row"><span class="lbl">Claim No</span><span class="val">${esc(row.claimNo)}</span></div>
-        <div class="row"><span class="lbl">Product</span><span class="val">${esc(row.productName)}</span></div>
-        <div class="row"><span class="lbl">Serial / IMEI</span><span class="val">${esc(row.serialNumber || "—")}</span></div>
-        <div class="row"><span class="lbl">Quantity</span><span class="val">${esc(row.quantity ?? 1)}</span></div>
-        <div class="row"><span class="lbl">Customer</span><span class="val">${esc(custName)}</span></div>
-        <div class="row"><span class="lbl">Supplier</span><span class="val">${esc(suppName)}</span></div>
-        <div class="row"><span class="lbl">Received / Sent</span><span class="val">${esc(formatShortDate(row.givenDate))}</span></div>
-        <div class="row"><span class="lbl">Expected Return</span><span class="val">${esc(formatShortDate(row.expectedReturnDate))}</span></div>
-        <div class="row"><span class="lbl">Status</span><span class="val">${esc(stLabel)}</span></div>
+      <div class="sub">${esc(workspace.branch.name)}</div>
+      ${branchContact ? `<div class="sub">${branchContact}</div>` : ""}
+    </div>
+    <div class="doc-meta">
+      <div class="title">Warranty Claim Invoice</div>
+      <div class="no">${esc(row.claimNo)}</div>
+      <div class="badge">${esc(stLabel)}</div>
+    </div>
+  </div>
+
+  <div class="meta-grid">
+    <div>
+      ${customer ? `
+        <div class="label">Customer</div>
+        <div class="meta-line"><strong>${esc(customer.name)}</strong></div>
+        ${customer.phone ? `<div class="meta-line mono">${esc(customer.phone)}</div>` : ""}
+      ` : ""}
+      ${supplier ? `
+        <div class="label" style="${customer ? "margin-top:14px;" : ""}">Supplier / Service Center</div>
+        <div class="meta-line"><strong>${esc(supplier.name)}</strong></div>
+        ${supplier.phone ? `<div class="meta-line mono">${esc(supplier.phone)}</div>` : ""}
+      ` : ""}
+      ${!customer && !supplier ? `
+        <div class="label">Party</div>
+        <div class="meta-line">Walk-in / Internal</div>
+      ` : ""}
+    </div>
+    <div class="meta-right">
+      <div class="label">Claim Details</div>
+      <div class="meta-line">Type: <strong>${esc(dirMeta?.label ?? row.direction)}</strong></div>
+      <div class="meta-line">Received / Sent: <strong>${esc(formatShortDate(row.givenDate))}</strong></div>
+      <div class="meta-line">Expected Return: <strong>${esc(formatShortDate(row.expectedReturnDate))}</strong></div>
+      ${row.returnedDate ? `<div class="meta-line">Completed Date: <strong>${esc(formatShortDate(row.returnedDate))}</strong></div>` : ""}
+      <div class="meta-line">Turnaround: <strong>${esc(Number(row.durationDays ?? 0))} days</strong></div>
+    </div>
+  </div>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Product / Description</th>
+        <th class="right" style="width:80px;">Qty</th>
+        <th class="right" style="width:140px;">Status</th>
+        <th class="right" style="width:130px;">Est. Return</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>
+          <strong>${esc(row.productName)}</strong>
+          ${row.serialNumber ? `<div class="muted mono">Serial / IMEI: ${esc(row.serialNumber)}</div>` : ""}
+          ${row.issueNote ? `<div class="muted">Issue: ${esc(row.issueNote)}</div>` : ""}
+        </td>
+        <td class="right mono">${esc(row.quantity ?? 1)}</td>
+        <td class="right">${esc(stLabel)}</td>
+        <td class="right">${esc(formatShortDate(row.expectedReturnDate))}</td>
+      </tr>
+    </tbody>
+  </table>
+
+  ${cost > 0 ? `
+    <div class="summary">
+      <div class="summary-row total">
+        <span>Service Cost</span>
+        <span class="mono">${esc(currency)} ${cost.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
       </div>
-      ${row.issueNote ? `<div class="note"><strong>Issue:</strong> ${esc(row.issueNote)}</div>` : ""}
-      <button onclick="window.print()" style="margin-top:16px;padding:8px 14px;width:100%;cursor:pointer;">Print Slip</button>
-    </body></html>`);
+    </div>
+  ` : ""}
+
+  ${row.resolutionNote ? `
+    <div class="notes">
+      <div class="note-title">Resolution Note</div>
+      <div>${esc(row.resolutionNote)}</div>
+    </div>
+  ` : ""}
+
+  <div class="terms">
+    Please present this warranty claim invoice when collecting your item. Warranty coverage is subject to inspection and brand/service terms.
+  </div>
+
+  <div class="signatures">
+    <div class="sig">Customer Signature</div>
+    <div class="sig">Authorized Signature</div>
+  </div>
+  ${autoPrint ? `<script>window.onload = function(){ window.print(); };</script>` : ""}
+</body>
+</html>`;
+  };
+
+  const handlePrintSlip = (row: any) => {
+    if (!workspace) return;
+    const win = window.open("", "_blank", "width=860,height=780");
+    if (!win) {
+      toast.add({ title: "Allow pop-ups to print claim invoice.", type: "error" });
+      return;
+    }
+    win.document.open();
+    win.document.write(buildClaimInvoiceHtml(row, true));
     win.document.close();
   };
 
-  const handleCreateTask = (row: any) => {
-    const suppName =
-      supplierMap.get(extractRelationId(row.supplier))?.name ?? "";
+  const handleDownloadInvoice = async (row: any) => {
+    if (!workspace) return;
+    const iframe = document.createElement("iframe");
+    iframe.style.position = "fixed";
+    iframe.style.left = "-9999px";
+    iframe.style.top = "0";
+    iframe.style.width = "794px";
+    iframe.style.height = "1123px";
+    iframe.style.border = "0";
+    iframe.style.background = "#ffffff";
+    document.body.appendChild(iframe);
+
+    try {
+      const html = buildClaimInvoiceHtml(row, false);
+      const docRef = iframe.contentDocument;
+      if (!docRef) throw new Error("Unable to initialize PDF renderer.");
+      docRef.open();
+      docRef.write(html);
+      docRef.close();
+
+      // Hide the print toolbar in the downloaded PDF
+      const toolbar = docRef.querySelector(".toolbar") as HTMLElement | null;
+      if (toolbar) toolbar.style.display = "none";
+
+      await docRef.fonts?.ready;
+      await new Promise((r) => setTimeout(r, 80));
+
+      const [{ toPng }, { jsPDF }] = await Promise.all([
+        import("html-to-image"),
+        import("jspdf"),
+      ]);
+
+      const dataUrl = await toPng(docRef.body, {
+        pixelRatio: 2,
+        backgroundColor: "#ffffff",
+        cacheBust: true,
+      });
+
+      const img = new Image();
+      img.src = dataUrl;
+      await new Promise<void>((resolve, reject) => {
+        img.onload = () => resolve();
+        img.onerror = () => reject(new Error("Failed to render invoice image."));
+      });
+
+      const pdf = new jsPDF({ unit: "pt", format: "a4" });
+      const pdfW = pdf.internal.pageSize.getWidth();
+      const pdfH = pdf.internal.pageSize.getHeight();
+      const imgH = (img.height * pdfW) / img.width;
+      const finalH = Math.min(imgH, pdfH);
+
+      pdf.addImage(dataUrl, "PNG", 0, 0, pdfW, finalH);
+      pdf.save(`${row.claimNo || "warranty-claim"}.pdf`);
+    } catch (err) {
+      toast.add({
+        title: err instanceof Error ? err.message : "Failed to generate PDF.",
+        type: "error",
+      });
+    } finally {
+      iframe.remove();
+    }
+  };
+
+  const handleOpenTask = (row: any) => {
+    const existingTask = taskByClaimId.get(Number(row.id));
+    if (existingTask) {
+      Drawer.open(
+        "tasks:task",
+        {
+          task: existingTask,
+          onChanged: reload,
+        },
+        {
+          title: String(existingTask.title || `Task · ${row.claimNo}`),
+          onSuccess: reload,
+        },
+      );
+      return;
+    }
     Drawer.open(
       "tasks:task",
       {
         sourceApp: "warranty",
         entityType: "warranty_claim",
         entityId: Number(row.id),
-        title: `Follow up warranty: ${row.claimNo} (${row.productName})`,
-        description: suppName
-          ? `Supplier: ${suppName}. Expected return: ${formatShortDate(row.expectedReturnDate)}.`
-          : `Expected return: ${formatShortDate(row.expectedReturnDate)}.`,
-        dueDate: String(row.expectedReturnDate ?? "") || undefined,
+        onChanged: reload,
       },
-      { title: "Create Follow-up Task" },
+      {
+        title: `Follow-up · ${row.claimNo}`,
+        onSuccess: reload,
+      },
     );
   };
 
-  const handleMarkReturned = async (row: any) => {
-    try {
-      await WarrantyClaimModel.update({
-        where: { id: row.id },
-        data: {
-          status: "delivered",
-          returnedDate: getTodayYmd(),
-        },
-      });
-      toast.add({
-        title: `${row.claimNo} marked as returned / delivered.`,
-        type: "success",
-      });
-      reload();
-    } catch (err) {
-      toast.add({
-        title: err instanceof Error ? err.message : "Failed to update status.",
-        type: "error",
-      });
-    }
+  const handleMarkCompleted = (row: any) => {
+    void Confirm.open({
+      title: `Mark ${row.claimNo} as completed?`,
+      description: `This will close the warranty claim for ${row.productName} and record today as the completion date.`,
+      confirmText: "Mark Complete",
+      cancelText: "Cancel",
+      onConfirm: async () => {
+        try {
+          await WarrantyClaimModel.update({
+            where: { id: row.id },
+            data: {
+              status: "completed",
+              returnedDate: getTodayYmd(),
+            },
+          });
+          toast.add({
+            title: `${row.claimNo} marked as completed.`,
+            type: "success",
+          });
+          reload();
+        } catch (err) {
+          toast.add({
+            title:
+              err instanceof Error ? err.message : "Failed to update status.",
+            type: "error",
+          });
+        }
+      },
+    });
   };
 
   const handleDelete = (row: any) => {
@@ -467,7 +808,7 @@ export function WarrantyListView({
               )}
               {closed && r.returnedDate && (
                 <div className="text-[11px] text-emerald-600 dark:text-emerald-400">
-                  Returned {formatShortDate(r.returnedDate)}
+                  Completed {formatShortDate(r.returnedDate)}
                 </div>
               )}
             </div>
@@ -514,11 +855,11 @@ export function WarrantyListView({
                   size="sm"
                   variant="outline"
                   className="h-7 px-2 text-xs"
-                  onClick={() => void handleMarkReturned(r)}
-                  title="Mark as Returned / Delivered"
+                  onClick={() => handleMarkCompleted(r)}
+                  title="Mark as Complete"
                 >
                   <CheckCircle2 className="mr-1 size-3.5 text-emerald-600" />
-                  Returned
+                  Complete
                 </Button>
               )}
               <Button
@@ -526,21 +867,36 @@ export function WarrantyListView({
                 size="icon-sm"
                 variant="ghost"
                 onClick={() => handlePrintSlip(r)}
-                title="Print Claim Slip"
+                title="Print Claim Invoice"
               >
                 <Printer className="size-3.5" />
               </Button>
-              {hasTasksApp && !closed && (
-                <Button
-                  type="button"
-                  size="icon-sm"
-                  variant="ghost"
-                  onClick={() => handleCreateTask(r)}
-                  title="Create Follow-up Task"
-                >
-                  <ListTodo className="size-3.5" />
-                </Button>
-              )}
+              <Button
+                type="button"
+                size="icon-sm"
+                variant="ghost"
+                onClick={() => void handleDownloadInvoice(r)}
+                title="Download PDF Invoice"
+              >
+                <Download className="size-3.5" />
+              </Button>
+              {hasTasksApp && !closed && (() => {
+                const hasTask = taskByClaimId.has(Number(r.id));
+                return (
+                  <Button
+                    type="button"
+                    size="icon-sm"
+                    variant="ghost"
+                    className={hasTask ? "text-primary hover:text-primary" : ""}
+                    onClick={() => handleOpenTask(r)}
+                    title={
+                      hasTask ? "View Follow-up Task" : "Create Follow-up Task"
+                    }
+                  >
+                    <ListTodo className="size-3.5" />
+                  </Button>
+                );
+              })()}
               {canManage && (
                 <Button
                   type="button"
@@ -569,7 +925,7 @@ export function WarrantyListView({
         },
       },
     ],
-    [customerMap, supplierMap, canManage, canDelete, hasTasksApp, workspace],
+    [customerMap, supplierMap, taskByClaimId, canManage, canDelete, hasTasksApp, workspace],
   );
 
   if (!workspace) return null;
@@ -622,7 +978,7 @@ export function WarrantyListView({
                     Active
                   </TabsTrigger>
                   <TabsTrigger value="closed" className="px-3">
-                    Returned
+                    Completed
                   </TabsTrigger>
                 </TabsList>
               </Tabs>

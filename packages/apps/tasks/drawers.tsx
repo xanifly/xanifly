@@ -747,11 +747,13 @@ function TaskDrawerContent({
         }
       }
       setDraftSubtasks([]);
-      setCreatedTask(created);
+      const createdRow = Array.isArray(created) ? created[0] : created;
+      setCreatedTask(createdRow);
       setEditingTitle(false);
       setEditingDesc(false);
       notifyParentChanged();
       toast.add({ title: "Task created.", type: "success" });
+      success(createdRow);
     } catch (err) {
       toast.add({
         title: err instanceof Error ? err.message : "Failed to create task.",

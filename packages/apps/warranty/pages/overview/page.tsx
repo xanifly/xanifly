@@ -585,7 +585,7 @@ export default function WarrantyOverviewPage() {
         >
           <CardHeader className="relative z-10 flex flex-row items-center justify-between gap-2 pb-1">
             <CardTitle className="text-xs font-medium text-muted-foreground">
-              Resolved
+              Completed
             </CardTitle>
             <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 sm:size-8">
               <CheckCircle2 className="size-3.5 sm:size-4" />
@@ -753,7 +753,7 @@ export default function WarrantyOverviewPage() {
               <TabsTrigger value="all">All</TabsTrigger>
               <TabsTrigger value="active">Active</TabsTrigger>
               <TabsTrigger value="overdue">Overdue</TabsTrigger>
-              <TabsTrigger value="closed">Resolved</TabsTrigger>
+              <TabsTrigger value="closed">Completed</TabsTrigger>
             </TabsList>
           </Tabs>
         </CardHeader>

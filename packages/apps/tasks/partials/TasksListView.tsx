@@ -134,6 +134,7 @@ export function TasksListView({ mode, title, description }: TasksListViewProps) 
   );
   const [priorityFilter, setPriorityFilter] = useState<string>("all");
   const [typeFilter, setTypeFilter] = useState<string>("all");
+  const [sourceFilter, setSourceFilter] = useState<string>("all");
   const [assigneeFilter, setAssigneeFilter] = useState<string>("all");
   const [labelFilter, setLabelFilter] = useState<string>("all");
 
@@ -189,6 +190,7 @@ export function TasksListView({ mode, title, description }: TasksListViewProps) 
         statusFilter,
         priorityFilter,
         typeFilter,
+        sourceFilter,
         labelFilter,
         assigneeFilter,
         searchQuery: debouncedSearch,
@@ -205,6 +207,7 @@ export function TasksListView({ mode, title, description }: TasksListViewProps) 
       statusFilter,
       priorityFilter,
       typeFilter,
+      sourceFilter,
       labelFilter,
       assigneeFilter,
       debouncedSearch,
@@ -233,6 +236,7 @@ export function TasksListView({ mode, title, description }: TasksListViewProps) 
     Boolean(search.trim()) ||
     priorityFilter !== "all" ||
     typeFilter !== "all" ||
+    sourceFilter !== "all" ||
     assigneeFilter !== "all" ||
     labelFilter !== "all" ||
     (mode === "all" && statusFilter !== "all");
@@ -409,6 +413,7 @@ export function TasksListView({ mode, title, description }: TasksListViewProps) 
     setSearch("");
     setPriorityFilter("all");
     setTypeFilter("all");
+    setSourceFilter("all");
     setAssigneeFilter("all");
     setLabelFilter("all");
     if (mode === "all") setStatusFilter("all");
@@ -443,6 +448,19 @@ export function TasksListView({ mode, title, description }: TasksListViewProps) 
                 {t.title}
               </div>
               <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+                {(() => {
+                  const src = String(t.sourceApp ?? "").trim();
+                  if (!src || src === "tasks") return null;
+                  const label = src.charAt(0).toUpperCase() + src.slice(1);
+                  return (
+                    <Badge
+                      variant="outline"
+                      className="h-4 px-1.5 text-[10px] font-medium leading-none"
+                    >
+                      {label}
+                    </Badge>
+                  );
+                })()}
                 <span>{typeMeta?.label ?? t.type}</span>
                 {labels.map((lbl) => (
                   <span
@@ -1011,6 +1029,37 @@ export function TasksListView({ mode, title, description }: TasksListViewProps) 
                   ))}
                 </SelectContent>
               </Select>
+
+              {meta.availableSources.length > 0 && (
+                <Select
+                  value={sourceFilter}
+                  onValueChange={(v) => {
+                    if (!v) return;
+                    setSourceFilter(String(v));
+                    setPage(1);
+                  }}
+                >
+                  <SelectTrigger size="sm" className="rounded-lg bg-card">
+                    <SelectValue>
+                      {sourceFilter === "all"
+                        ? "Source"
+                        : sourceFilter === "manual"
+                          ? "Manual"
+                          : sourceFilter.charAt(0).toUpperCase() +
+                            sourceFilter.slice(1)}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All sources</SelectItem>
+                    <SelectItem value="manual">Manual</SelectItem>
+                    {meta.availableSources.map((src) => (
+                      <SelectItem key={src} value={src}>
+                        {src.charAt(0).toUpperCase() + src.slice(1)}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
 
               <Select
                 value={typeFilter}

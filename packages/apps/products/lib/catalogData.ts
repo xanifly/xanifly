@@ -1,4 +1,3 @@
-import { extractRelationId } from "xanos";
 import { SupplierLinkModel } from "@xanos/suppliers/db";
 import { WarrantyModel } from "@xanos/warranty/db";
 import {
@@ -78,10 +77,7 @@ export async function fetchCatalogBundle(
 }
 
 export type ProductHealthIssue =
-  | "missing_thumbnail"
-  | "uncategorized"
-  | "zero_price"
-  | "missing_sku";
+  "missing_thumbnail" | "uncategorized" | "zero_price" | "missing_sku";
 
 export function getProductHealthIssues(
   product: ProductRow,
@@ -288,75 +284,69 @@ export async function buildProductWhereClause({
     andClauses.push({ brand: Number(brandFilter) });
   }
   if (supplierFilter !== "all") {
-    const links = (await SupplierLinkModel.find({
-      select: { id: true, entityId: true },
-      where: {
-        organization: orgId,
-        supplier: Number(supplierFilter),
-        entityType: "product",
-      },
-    }).catch(() => [])) as any[];
-    const supProductIds = Array.from(
-      new Set(
-        (links ?? [])
-          .map((l) => Number(l.entityId ?? 0))
-          .filter((id) => id > 0),
-      ),
-    );
     andClauses.push({
-      id: { in: supProductIds.length > 0 ? supProductIds : [-1] },
+      id: {
+        in: {
+          model: SupplierLinkModel,
+          select: "entityId",
+          where: {
+            organization: orgId,
+            supplier: Number(supplierFilter),
+            entityType: "product",
+          },
+        },
+      },
     });
   }
-  if (warrantyFilter === "with" || warrantyFilter === "without") {
-    const wRows = (await WarrantyModel.find({
-      select: { id: true, entityId: true },
-      where: {
-        organization: orgId,
-        entityType: "product",
+  if (warrantyFilter === "with") {
+    andClauses.push({
+      id: {
+        in: {
+          model: WarrantyModel,
+          select: "entityId",
+          where: {
+            organization: orgId,
+            entityType: "product",
+          },
+        },
       },
-    }).catch(() => [])) as any[];
-    const warrantyProductIds = Array.from(
-      new Set(
-        (wRows ?? [])
-          .map((w) => Number(w.entityId ?? 0))
-          .filter((id) => id > 0),
-      ),
-    );
-    if (warrantyFilter === "with") {
-      andClauses.push({
-        id: { in: warrantyProductIds.length > 0 ? warrantyProductIds : [-1] },
-      });
-    } else if (warrantyProductIds.length > 0) {
-      andClauses.push({
-        id: { notIn: warrantyProductIds },
-      });
-    }
+    });
+  } else if (warrantyFilter === "without") {
+    andClauses.push({
+      id: {
+        notIn: {
+          model: WarrantyModel,
+          select: "entityId",
+          where: {
+            organization: orgId,
+            entityType: "product",
+          },
+        },
+      },
+    });
   }
 
   const needle = searchQuery.trim();
   if (needle) {
-    const skuHits = await ProductVariantModel.find({
-      select: { id: true, product: { id: true } },
-      where: {
-        organization: orgId,
-        OR: [
-          { sku: { contains: needle } },
-          { barcode: { contains: needle } },
-        ],
-      },
-    });
-    const matchedProductIds = Array.from(
-      new Set(
-        skuHits.map((r) => extractRelationId(r.product)).filter((id) => id > 0),
-      ),
-    );
     andClauses.push({
       OR: [
         { name: { contains: needle } },
         { slug: { contains: needle } },
-        ...(matchedProductIds.length > 0
-          ? [{ id: { in: matchedProductIds } }]
-          : []),
+        {
+          id: {
+            in: {
+              model: ProductVariantModel,
+              select: "product",
+              where: {
+                organization: orgId,
+                OR: [
+                  { sku: { contains: needle } },
+                  { barcode: { contains: needle } },
+                ],
+              },
+            },
+          },
+        },
       ],
     });
   }

@@ -14,7 +14,7 @@ export type WarrantyStatus =
   | "repaired"
   | "replaced"
   | "rejected"
-  | "delivered"
+  | "completed"
   | "cancelled";
 
 class WarrantyClaimSchema extends Model {
@@ -88,7 +88,7 @@ class WarrantyClaimSchema extends Model {
       "repaired",
       "replaced",
       "rejected",
-      "delivered",
+      "completed",
       "cancelled",
     ] as const)
       .default("received")

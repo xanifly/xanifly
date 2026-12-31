@@ -18,10 +18,12 @@ import {
   Confirm,
   extractRelationId,
   type AppDrawerConfig,
-  type AppRatingLoaderContext,
-  type AppRatingTargetItem,
 } from "xanos";
 import { getRegisteredApps } from "xanos/apps";
+import type {
+  RatingsLoaderContext as AppRatingLoaderContext,
+  RatingsTargetItem as AppRatingTargetItem,
+} from "./types";
 import { useUserBranchWorkspace } from "xanos/hooks";
 import {
   Badge,
@@ -365,7 +367,7 @@ function RatingDrawerContent({
       }
       if (found.defaultCriteria.length > 0) {
         setCriteria(
-          found.defaultCriteria.map((label) => ({ label, score })),
+          found.defaultCriteria.map((label: string) => ({ label, score })),
         );
       }
     }

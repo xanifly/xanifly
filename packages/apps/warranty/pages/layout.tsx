@@ -1,5 +1,11 @@
 import type { ReactNode } from "react";
-import { AlertTriangle, LayoutDashboard, ShieldCheck, Truck } from "lucide-react";
+import {
+  AlertTriangle,
+  LayoutDashboard,
+  ListTodo,
+  ShieldCheck,
+  Truck,
+} from "lucide-react";
 import { orgBranchHref } from "xanos";
 import { useUserBranchWorkspace } from "xanos/hooks";
 import { SectionSidebarLayout, type SectionSidebarGroup } from "xanos/ui";
@@ -9,6 +15,7 @@ export default function WarrantyLayout({ children }: { children: ReactNode }) {
   if (!workspace) return null;
 
   const baseHref = `${orgBranchHref(workspace.org.oid, workspace.branch.bid)}/warranty`;
+  const hasTasksApp = workspace.org.installedApps.includes("tasks");
 
   const navGroups: SectionSidebarGroup[] = [
     {
@@ -46,6 +53,18 @@ export default function WarrantyLayout({ children }: { children: ReactNode }) {
           icon: AlertTriangle,
           exact: true,
         },
+        ...(hasTasksApp
+          ? [
+              {
+                label: "Tasks",
+                title: "Warranty Tasks",
+                description: "Follow-up tasks linked to warranty claims",
+                href: `${baseHref}/tasks`,
+                icon: ListTodo,
+                exact: true,
+              },
+            ]
+          : []),
       ],
     },
   ];

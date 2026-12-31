@@ -55,8 +55,19 @@ const config: AppConfig = {
     ratings: {
       entityType: "order",
       label: "Order",
+      sidebar: {
+        label: "Orders",
+        icon: ShoppingBag,
+        description: "Order delivery & packaging ratings",
+      },
       defaultCriteria: ["Delivery Speed", "Packaging", "Accuracy"],
-      async loadTargets({ orgId, search }) {
+      async loadTargets({
+        orgId,
+        search,
+      }: {
+        orgId: number;
+        search?: string;
+      }) {
         const q = search?.trim() ?? "";
         const rows = (await OrderModel.find({
           where: {
@@ -80,7 +91,13 @@ const config: AppConfig = {
           subtitle: r.customerName ? String(r.customerName) : null,
         }));
       },
-      async loadRaters({ orgId, search }) {
+      async loadRaters({
+        orgId,
+        search,
+      }: {
+        orgId: number;
+        search?: string;
+      }) {
         const q = search?.trim() ?? "";
         const rows = (await CustomerModel.find({
           where: {

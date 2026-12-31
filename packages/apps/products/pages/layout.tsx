@@ -6,6 +6,7 @@ import {
   Printer,
   Scale,
   Sliders,
+  Star,
   Tag,
 } from "lucide-react";
 import { pathname } from "xanix";
@@ -25,6 +26,7 @@ export default function ProductsLayout({
 
   const { org, branch } = workspace;
   const baseHref = `${orgBranchHref(org.oid, branch.bid)}/products`;
+  const hasRatingsApp = org.installedApps.includes("ratings");
   const isLabelsRoute = currentPath.is(`${baseHref}/labels`, { exact: true });
 
   const navGroups: SectionSidebarGroup[] = [
@@ -71,6 +73,18 @@ export default function ProductsLayout({
           icon: Tag,
           exact: false,
         },
+        ...(hasRatingsApp
+          ? [
+              {
+                label: "Ratings",
+                title: "Product Ratings",
+                description: "Quality & customer reviews for products",
+                href: `${baseHref}/ratings`,
+                icon: Star,
+                exact: true,
+              },
+            ]
+          : []),
       ],
     },
     {

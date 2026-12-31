@@ -46,8 +46,19 @@ const config: AppConfig = {
     ratings: {
       entityType: "customer",
       label: "Customer",
+      sidebar: {
+        label: "Customers",
+        icon: Users,
+        description: "Customer satisfaction ratings & reviews",
+      },
       defaultCriteria: ["Service", "Communication", "Satisfaction"],
-      async loadTargets({ orgId, search }) {
+      async loadTargets({
+        orgId,
+        search,
+      }: {
+        orgId: number;
+        search?: string;
+      }) {
         const q = search?.trim() ?? "";
         const rows = (await CustomerModel.find({
           where: {

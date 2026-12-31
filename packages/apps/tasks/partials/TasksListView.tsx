@@ -95,6 +95,9 @@ interface TasksListViewProps {
   mode: TasksViewMode;
   title: string;
   description: string;
+  lockedSourceApp?: string;
+  initialSourceFilter?: string;
+  allowedSourceApps?: string[];
 }
 
 const AVATAR_TONES = [
@@ -118,7 +121,14 @@ function getInitials(name: string): string {
   return `${parts[0]![0] ?? ""}${parts[1]![0] ?? ""}`.toUpperCase();
 }
 
-export function TasksListView({ mode, title, description }: TasksListViewProps) {
+export function TasksListView({
+  mode,
+  title,
+  description,
+  lockedSourceApp,
+  initialSourceFilter,
+  allowedSourceApps,
+}: TasksListViewProps) {
   const workspace = useUserBranchWorkspace();
   const currentUserId = Auth.data()?.id ?? 0;
   const orgId = workspace?.org.id ?? 0;
@@ -134,7 +144,10 @@ export function TasksListView({ mode, title, description }: TasksListViewProps) 
   );
   const [priorityFilter, setPriorityFilter] = useState<string>("all");
   const [typeFilter, setTypeFilter] = useState<string>("all");
-  const [sourceFilter, setSourceFilter] = useState<string>("all");
+  const [sourceFilter, setSourceFilter] = useState<string>(
+    lockedSourceApp ?? initialSourceFilter ?? "all",
+  );
+  const effectiveSourceFilter = lockedSourceApp ?? sourceFilter;
   const [assigneeFilter, setAssigneeFilter] = useState<string>("all");
   const [labelFilter, setLabelFilter] = useState<string>("all");
 
@@ -170,8 +183,23 @@ export function TasksListView({ mode, title, description }: TasksListViewProps) 
     isLoading: isMetaLoading,
     reload: reloadMeta,
   } = useSync(
-    () => fetchTasksMeta({ orgId, mode, currentUserId, scopeToMine }),
-    [orgId, mode, currentUserId, scopeToMine],
+    () =>
+      fetchTasksMeta({
+        orgId,
+        mode,
+        currentUserId,
+        scopeToMine,
+        sourceFilter: effectiveSourceFilter,
+        allowedSourceApps,
+      }),
+    [
+      orgId,
+      mode,
+      currentUserId,
+      scopeToMine,
+      effectiveSourceFilter,
+      allowedSourceApps?.join(","),
+    ],
   );
 
   const {
@@ -190,7 +218,8 @@ export function TasksListView({ mode, title, description }: TasksListViewProps) 
         statusFilter,
         priorityFilter,
         typeFilter,
-        sourceFilter,
+        sourceFilter: effectiveSourceFilter,
+        allowedSourceApps,
         labelFilter,
         assigneeFilter,
         searchQuery: debouncedSearch,
@@ -207,7 +236,8 @@ export function TasksListView({ mode, title, description }: TasksListViewProps) 
       statusFilter,
       priorityFilter,
       typeFilter,
-      sourceFilter,
+      effectiveSourceFilter,
+      allowedSourceApps?.join(","),
       labelFilter,
       assigneeFilter,
       debouncedSearch,
@@ -785,162 +815,6 @@ export function TasksListView({ mode, title, description }: TasksListViewProps) 
         }
       />
 
-      {/* KPIs */}
-      <div className="grid grid-cols-2 gap-3 sm:gap-3.5 lg:grid-cols-4">
-        <Card
-          role={mode === "all" || mode === "my" ? "button" : undefined}
-          tabIndex={mode === "all" || mode === "my" ? 0 : undefined}
-          onClick={() => {
-            if (mode === "all" || mode === "my") {
-              setStatusFilter("open");
-              setPage(1);
-            }
-          }}
-          onKeyDown={(e) => {
-            if (
-              (mode === "all" || mode === "my") &&
-              (e.key === "Enter" || e.key === " ")
-            ) {
-              e.preventDefault();
-              setStatusFilter("open");
-              setPage(1);
-            }
-          }}
-          className={[
-            "gap-1.5 [--card-spacing:--spacing(3.5)] sm:gap-2 sm:[--card-spacing:--spacing(5)]",
-            mode === "all" || mode === "my"
-              ? "cursor-pointer hover:ring-foreground/15"
-              : "",
-          ].join(" ")}
-        >
-          <CardHeader className="flex flex-row items-center justify-between gap-2 pb-1">
-            <CardTitle className="text-xs font-medium text-muted-foreground">
-              Open Tasks
-            </CardTitle>
-            <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-sky-500/12 text-sky-600 dark:text-sky-400 sm:size-8">
-              <ListTodo className="size-3.5 sm:size-4" />
-            </span>
-          </CardHeader>
-          <CardContent>
-            {isInitialMetaLoading ? (
-              <Skeleton className="h-6 w-12 sm:h-7 sm:w-14" />
-            ) : (
-              <div className="font-mono text-xl font-semibold tracking-tight sm:text-2xl">
-                {meta.stats.open}
-              </div>
-            )}
-            <p className="mt-1 text-[11px] leading-snug text-muted-foreground sm:text-xs">
-              {meta.stats.inProgress} in progress · {meta.stats.waiting} waiting
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card className="gap-1.5 [--card-spacing:--spacing(3.5)] sm:gap-2 sm:[--card-spacing:--spacing(5)]">
-          <CardHeader className="flex flex-row items-center justify-between gap-2 pb-1">
-            <CardTitle className="text-xs font-medium text-muted-foreground">
-              Due Today
-            </CardTitle>
-            <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-amber-500/12 text-amber-600 dark:text-amber-400 sm:size-8">
-              <CalendarClock className="size-3.5 sm:size-4" />
-            </span>
-          </CardHeader>
-          <CardContent>
-            {isInitialMetaLoading ? (
-              <Skeleton className="h-6 w-12 sm:h-7 sm:w-14" />
-            ) : (
-              <div className="font-mono text-xl font-semibold tracking-tight sm:text-2xl">
-                {meta.stats.today}
-              </div>
-            )}
-            <p className="mt-1 text-[11px] leading-snug text-muted-foreground sm:text-xs">
-              Scheduled for today
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card className="gap-1.5 [--card-spacing:--spacing(3.5)] sm:gap-2 sm:[--card-spacing:--spacing(5)]">
-          <CardHeader className="flex flex-row items-center justify-between gap-2 pb-1">
-            <CardTitle className="text-xs font-medium text-muted-foreground">
-              Overdue
-            </CardTitle>
-            <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-rose-500/12 text-rose-600 dark:text-rose-400 sm:size-8">
-              <AlertTriangle className="size-3.5 sm:size-4" />
-            </span>
-          </CardHeader>
-          <CardContent>
-            {isInitialMetaLoading ? (
-              <Skeleton className="h-6 w-12 sm:h-7 sm:w-14" />
-            ) : (
-              <div
-                className={[
-                  "font-mono text-xl font-semibold tracking-tight sm:text-2xl",
-                  meta.stats.overdue > 0
-                    ? "text-rose-600 dark:text-rose-400"
-                    : "",
-                ].join(" ")}
-              >
-                {meta.stats.overdue}
-              </div>
-            )}
-            <p className="mt-1 text-[11px] leading-snug text-muted-foreground sm:text-xs">
-              {meta.stats.overdue > 0
-                ? "Requires immediate follow-up"
-                : "No overdue tasks"}
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card
-          role={mode === "all" || mode === "my" ? "button" : undefined}
-          tabIndex={mode === "all" || mode === "my" ? 0 : undefined}
-          onClick={() => {
-            if (mode === "all" || mode === "my") {
-              setStatusFilter("closed");
-              setPage(1);
-            }
-          }}
-          onKeyDown={(e) => {
-            if (
-              (mode === "all" || mode === "my") &&
-              (e.key === "Enter" || e.key === " ")
-            ) {
-              e.preventDefault();
-              setStatusFilter("closed");
-              setPage(1);
-            }
-          }}
-          className={[
-            "gap-1.5 [--card-spacing:--spacing(3.5)] sm:gap-2 sm:[--card-spacing:--spacing(5)]",
-            mode === "all" || mode === "my"
-              ? "cursor-pointer hover:ring-foreground/15"
-              : "",
-          ].join(" ")}
-        >
-          <CardHeader className="flex flex-row items-center justify-between gap-2 pb-1">
-            <CardTitle className="text-xs font-medium text-muted-foreground">
-              Completed
-            </CardTitle>
-            <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 sm:size-8">
-              <CheckCircle2 className="size-3.5 sm:size-4" />
-            </span>
-          </CardHeader>
-          <CardContent>
-            {isInitialMetaLoading ? (
-              <Skeleton className="h-6 w-12 sm:h-7 sm:w-14" />
-            ) : (
-              <div className="font-mono text-xl font-semibold tracking-tight sm:text-2xl">
-                {meta.stats.completed}
-              </div>
-            )}
-            <p className="mt-1 text-[11px] leading-snug text-muted-foreground sm:text-xs">
-              {meta.stats.total > 0
-                ? `${Math.round((meta.stats.completed / meta.stats.total) * 100)}% of ${meta.stats.total} total`
-                : "No tasks recorded yet"}
-            </p>
-          </CardContent>
-        </Card>
-      </div>
-
       {/* Server-Paginated & Server-Filtered DataTable */}
       <DataTable
         columns={columns}
@@ -984,7 +858,7 @@ export function TasksListView({ mode, title, description }: TasksListViewProps) 
                     Open ({meta.stats.open})
                   </TabsTrigger>
                   <TabsTrigger value="closed" className="px-3">
-                    Done ({meta.stats.completed})
+                    Done ({Math.max(0, meta.stats.total - meta.stats.open)})
                   </TabsTrigger>
                 </TabsList>
               </Tabs>
@@ -1030,7 +904,7 @@ export function TasksListView({ mode, title, description }: TasksListViewProps) 
                 </SelectContent>
               </Select>
 
-              {meta.availableSources.length > 0 && (
+              {!lockedSourceApp && meta.availableSources.length > 0 && (
                 <Select
                   value={sourceFilter}
                   onValueChange={(v) => {

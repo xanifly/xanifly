@@ -114,11 +114,15 @@ export async function fetchTasksMeta({
   mode,
   currentUserId,
   scopeToMine = false,
+  sourceFilter = "all",
+  allowedSourceApps,
 }: {
   orgId: number;
   mode: TasksViewMode;
   currentUserId: number;
   scopeToMine?: boolean;
+  sourceFilter?: string;
+  allowedSourceApps?: string[];
 }): Promise<TasksMetaBundle> {
   if (!orgId) return EMPTY_TASKS_META;
 
@@ -146,12 +150,38 @@ export async function fetchTasksMeta({
   if (myOnly && (!myTeamMemberId || (myTaskIds && myTaskIds.length === 0))) {
     rows = [];
   } else {
+    const metaAnd: Record<string, any>[] = [
+      { organization: orgId },
+      ...(myTaskIds ? [{ id: { in: myTaskIds } }] : []),
+    ];
+    if (sourceFilter === "manual") {
+      metaAnd.push({
+        OR: [{ sourceApp: null }, { sourceApp: "" }, { sourceApp: "tasks" }],
+      });
+    } else if (sourceFilter !== "all") {
+      metaAnd.push({ sourceApp: sourceFilter });
+    } else if (
+      mode === "all" &&
+      Array.isArray(allowedSourceApps) &&
+      allowedSourceApps.length > 0
+    ) {
+      metaAnd.push({
+        OR: [
+          { sourceApp: null },
+          { sourceApp: "" },
+          { sourceApp: { in: allowedSourceApps } },
+        ],
+      });
+    }
     rows = (await TaskModel.find({
-      where: {
-        organization: orgId,
-        ...(myTaskIds ? { id: { in: myTaskIds } } : {}),
+      where: metaAnd.length === 1 ? metaAnd[0]! : { AND: metaAnd },
+      select: {
+        id: true,
+        status: true,
+        dueDate: true,
+        labels: true,
+        sourceApp: true,
       },
-      select: { id: true, status: true, dueDate: true, labels: true, sourceApp: true },
       limit: { take: 5000 },
     }).catch(() => [])) as any[];
   }
@@ -210,6 +240,7 @@ export async function fetchPaginatedTasks({
   priorityFilter,
   typeFilter,
   sourceFilter = "all",
+  allowedSourceApps,
   labelFilter,
   assigneeFilter,
   searchQuery,
@@ -226,6 +257,7 @@ export async function fetchPaginatedTasks({
   priorityFilter: string;
   typeFilter: string;
   sourceFilter?: string;
+  allowedSourceApps?: string[];
   labelFilter: string;
   assigneeFilter: string;
   searchQuery: string;
@@ -267,6 +299,20 @@ export async function fetchPaginatedTasks({
     });
   } else if (sourceFilter !== "all") {
     andClauses.push({ sourceApp: sourceFilter });
+  } else if (
+    mode === "all" &&
+    Array.isArray(allowedSourceApps) &&
+    allowedSourceApps.length > 0
+  ) {
+    // Only show manual tasks + apps that opted in via config.apps.tasks (`showInAll !== false`).
+    // My Tasks (`mode === "my"`) always shows ALL tasks including hidden ones.
+    andClauses.push({
+      OR: [
+        { sourceApp: null },
+        { sourceApp: "" },
+        { sourceApp: { in: allowedSourceApps } },
+      ],
+    });
   }
 
   const needle = searchQuery.trim();

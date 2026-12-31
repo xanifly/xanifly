@@ -59,12 +59,16 @@ interface RatingsListViewProps {
   mode: RatingsViewMode;
   title: string;
   description: string;
+  initialAppFilter?: string;
+  lockedSourceApp?: string;
 }
 
 export function RatingsListView({
   mode,
   title,
   description,
+  initialAppFilter,
+  lockedSourceApp,
 }: RatingsListViewProps) {
   const workspace = useUserBranchWorkspace();
   const currentUserId = Auth.data()?.id ?? 0;
@@ -78,7 +82,9 @@ export function RatingsListView({
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [starFilter, setStarFilter] = useState<string>("all");
-  const [appFilter, setAppFilter] = useState<string>("all");
+  const [appFilter, setAppFilter] = useState<string>(
+    lockedSourceApp ?? initialAppFilter ?? "all",
+  );
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(15);
   const [sorting, setSorting] = useState<SortingState>([]);
@@ -434,77 +440,6 @@ export function RatingsListView({
         }
       />
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Card className="gap-1.5 py-4">
-          <CardHeader className="flex flex-row items-center justify-between pb-0">
-            <CardTitle className="text-xs font-medium text-muted-foreground">
-              Average Rating
-            </CardTitle>
-            <Star className="size-4 fill-amber-400 text-amber-400" />
-          </CardHeader>
-          <CardContent>
-            {isInitialMetaLoading ? (
-              <Skeleton className="h-7 w-16" />
-            ) : (
-              <div className="text-2xl font-bold">
-                {meta.stats.average.toFixed(1)}
-                <span className="ml-1 text-xs font-normal text-muted-foreground">
-                  / 5.0
-                </span>
-              </div>
-            )}
-          </CardContent>
-        </Card>
-
-        <Card className="gap-1.5 py-4">
-          <CardHeader className="flex flex-row items-center justify-between pb-0">
-            <CardTitle className="text-xs font-medium text-muted-foreground">
-              Total Ratings
-            </CardTitle>
-            <ThumbsUp className="size-4 text-sky-500" />
-          </CardHeader>
-          <CardContent>
-            {isInitialMetaLoading ? (
-              <Skeleton className="h-7 w-16" />
-            ) : (
-              <div className="text-2xl font-bold">{meta.stats.total}</div>
-            )}
-          </CardContent>
-        </Card>
-
-        <Card className="gap-1.5 py-4">
-          <CardHeader className="flex flex-row items-center justify-between pb-0">
-            <CardTitle className="text-xs font-medium text-muted-foreground">
-              5-Star Share
-            </CardTitle>
-            <CheckCircle2 className="size-4 text-emerald-500" />
-          </CardHeader>
-          <CardContent>
-            {isInitialMetaLoading ? (
-              <Skeleton className="h-7 w-16" />
-            ) : (
-              <div className="text-2xl font-bold">{meta.stats.fiveStarPct}%</div>
-            )}
-          </CardContent>
-        </Card>
-
-        <Card className="gap-1.5 py-4">
-          <CardHeader className="flex flex-row items-center justify-between pb-0">
-            <CardTitle className="text-xs font-medium text-muted-foreground">
-              Flagged / Follow-up
-            </CardTitle>
-            <Flag className="size-4 text-rose-500" />
-          </CardHeader>
-          <CardContent>
-            {isInitialMetaLoading ? (
-              <Skeleton className="h-7 w-16" />
-            ) : (
-              <div className="text-2xl font-bold">{meta.stats.flagged}</div>
-            )}
-          </CardContent>
-        </Card>
-      </div>
-
       <DataTable
         columns={columns}
         data={paged.ratings}
@@ -606,7 +541,7 @@ export function RatingsListView({
               </Select>
             )}
 
-            {meta.availableApps.length > 0 && (
+            {!lockedSourceApp && meta.availableApps.length > 0 && (
               <Select
                 value={appFilter}
                 onValueChange={(v) => {

@@ -1,5 +1,11 @@
 import type { ReactNode } from "react";
-import { BarChart3, BookOpenCheck, LayoutDashboard, Users } from "lucide-react";
+import {
+  BarChart3,
+  BookOpenCheck,
+  LayoutDashboard,
+  Star,
+  Users,
+} from "lucide-react";
 import { orgBranchHref } from "xanos";
 import { useUserBranchWorkspace } from "xanos/hooks";
 import { SectionSidebarLayout, type SectionSidebarGroup } from "xanos/ui";
@@ -15,6 +21,7 @@ export default function CustomersLayout({
 
   const { org, branch } = workspace;
   const baseHref = `${orgBranchHref(org.oid, branch.bid)}/customers`;
+  const hasRatingsApp = org.installedApps.includes("ratings");
 
   const navGroups: SectionSidebarGroup[] = [
     {
@@ -52,6 +59,18 @@ export default function CustomersLayout({
           icon: BarChart3,
           exact: true,
         },
+        ...(hasRatingsApp
+          ? [
+              {
+                label: "Ratings",
+                title: "Customer Ratings",
+                description: "Customer satisfaction scores & reviews",
+                href: `${baseHref}/ratings`,
+                icon: Star,
+                exact: true,
+              },
+            ]
+          : []),
       ],
     },
   ];

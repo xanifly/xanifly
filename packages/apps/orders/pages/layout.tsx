@@ -7,6 +7,7 @@ import {
   PhoneOff,
   RotateCcw,
   ShoppingBag,
+  Star,
 } from "lucide-react";
 import { orgBranchHref } from "xanos";
 import { useUserBranchWorkspace } from "xanos/hooks";
@@ -19,6 +20,7 @@ export default function OrdersLayout({ children }: { children: ReactNode }) {
 
   const { org, branch } = workspace;
   const baseHref = `${orgBranchHref(org.oid, branch.bid)}/orders`;
+  const hasRatingsApp = org.installedApps.includes("ratings");
 
   const navGroups: SectionSidebarGroup[] = [
     {
@@ -48,6 +50,18 @@ export default function OrdersLayout({ children }: { children: ReactNode }) {
           icon: BarChart3,
           exact: true,
         },
+        ...(hasRatingsApp
+          ? [
+              {
+                label: "Ratings",
+                title: "Order Ratings",
+                description: "Delivery, packaging & accuracy reviews",
+                href: `${baseHref}/ratings`,
+                icon: Star,
+                exact: true,
+              },
+            ]
+          : []),
       ],
     },
     {

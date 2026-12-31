@@ -83,10 +83,26 @@ const config: AppConfig = {
     ratings: {
       entityType: "employee",
       label: "Employee",
+      sidebar: {
+        label: "Employees",
+        icon: Users,
+        description: "Employee performance ratings & reviews",
+      },
       defaultCriteria: ["Quality", "Communication", "Punctuality"],
-      loadTargets: ({ orgId, search }) =>
-        loadActiveEmployeeTargets(orgId, search),
-      async loadRaters({ orgId, search }) {
+      loadTargets: ({
+        orgId,
+        search,
+      }: {
+        orgId: number;
+        search?: string;
+      }) => loadActiveEmployeeTargets(orgId, search),
+      async loadRaters({
+        orgId,
+        search,
+      }: {
+        orgId: number;
+        search?: string;
+      }) {
         const q = search?.trim() ?? "";
         const rows = (await OrganizationTeamModel.find({
           where: {
@@ -131,6 +147,12 @@ const config: AppConfig = {
       entityType: "employee",
       label: "Employee",
       defaultType: "checklist",
+      sidebar: {
+        label: "Employee Tasks",
+        icon: Users,
+        description: "Tasks linked to employees and HR workflows",
+      },
+      showInAll: true,
       groups: [
         { key: "onboarding", label: "Onboarding", color: "emerald" },
         { key: "offboarding", label: "Offboarding", color: "rose" },

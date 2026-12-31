@@ -2,14 +2,16 @@ import type { ReactNode } from "react";
 import {
   AlertTriangle,
   CalendarClock,
-  Kanban,
+  LayoutDashboard,
   ListTodo,
   UserCheck,
 } from "lucide-react";
 import { orgBranchHref } from "xanos";
+import { getRegisteredApps } from "xanos/apps";
 import { useUserBranchWorkspace } from "xanos/hooks";
 import { SectionSidebarLayout, type SectionSidebarGroup } from "xanos/ui";
 import { tasksPermission } from "../permission";
+import type { TasksIntegrationConfig } from "../types";
 
 export default function TasksLayout({ children }: { children: ReactNode }) {
   const workspace = useUserBranchWorkspace();
@@ -19,10 +21,38 @@ export default function TasksLayout({ children }: { children: ReactNode }) {
   const canViewAll =
     tasksPermission.has("view_all") || tasksPermission.has("manage");
 
+  const appSidebarItems = getRegisteredApps()
+    .filter((app) => {
+      if (app.id === "tasks") return false;
+      if (!workspace.org.installedApps.includes(app.id)) return false;
+      const cfg = app.apps?.tasks as TasksIntegrationConfig | undefined;
+      return Boolean(cfg?.sidebar);
+    })
+    .map((app) => {
+      const cfg = app.apps!.tasks as TasksIntegrationConfig;
+      return {
+        label: cfg.sidebar?.label ?? cfg.label ?? app.name,
+        title: cfg.sidebar?.label ?? `${app.name} Tasks`,
+        description:
+          cfg.sidebar?.description ?? `Tasks linked to ${app.name}`,
+        href: `${baseHref}/app/${encodeURIComponent(app.id)}`,
+        icon: cfg.sidebar?.icon ?? app.icon,
+        exact: true,
+      };
+    });
+
   const navGroups: SectionSidebarGroup[] = [
     {
       label: "Tasks",
       items: [
+        {
+          label: "Overview",
+          title: "Tasks Overview",
+          description: "Priorities, overdue items & status breakdown",
+          href: `${baseHref}/overview`,
+          icon: LayoutDashboard,
+          exact: true,
+        },
         ...(canViewAll
           ? [
               {
@@ -52,14 +82,6 @@ export default function TasksLayout({ children }: { children: ReactNode }) {
           exact: true,
         },
         {
-          label: "Board",
-          title: "Task Board",
-          description: "Drag & drop workflow view",
-          href: `${baseHref}/board`,
-          icon: Kanban,
-          exact: true,
-        },
-        {
           label: "Overdue",
           title: "Overdue Tasks",
           description: "Items past their due date",
@@ -69,6 +91,9 @@ export default function TasksLayout({ children }: { children: ReactNode }) {
         },
       ],
     },
+    ...(canViewAll && appSidebarItems.length > 0
+      ? [{ label: "By App", items: appSidebarItems }]
+      : []),
   ];
 
   return (

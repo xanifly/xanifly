@@ -11,7 +11,9 @@
     "./drawers": "./drawers.tsx",
     "./lib": "./lib/tasks.ts",
     "./utils": "./lib/tasksUtils.ts",
-    "./ui": "./partials/EntityTasksPanel.tsx"
+    "./types": "./types.ts",
+    "./ui": "./partials/EntityTasksPanel.tsx",
+    "./list": "./partials/TasksListView.tsx"
   },
   "dependencies": {},
   "peerDependencies": {

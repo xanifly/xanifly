@@ -11,7 +11,9 @@
     "./drawers": "./drawers.tsx",
     "./lib": "./lib/ratings.ts",
     "./utils": "./lib/ratingsUtils.ts",
-    "./ui": "./partials/EntityRatingsPanel.tsx"
+    "./types": "./types.ts",
+    "./ui": "./partials/EntityRatingsPanel.tsx",
+    "./list": "./partials/RatingsListView.tsx"
   },
   "dependencies": {},
   "peerDependencies": {

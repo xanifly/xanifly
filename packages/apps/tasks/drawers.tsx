@@ -92,6 +92,7 @@ import {
   resolveUserTeamMemberId,
 } from "./lib/teamMembers";
 import { tasksPermission } from "./permission";
+import type { TasksIntegrationConfig } from "./types";
 
 const AVATAR_TONES = [
   "bg-sky-500/15 text-sky-700 dark:bg-sky-500/20 dark:text-sky-300",
@@ -282,7 +283,7 @@ function TaskDrawerContent({
     : groupKeyState;
   const activeTaskAppConfig = getRegisteredApps().find(
     (app) => app.id === resolvedSourceApp,
-  )?.apps?.tasks;
+  )?.apps?.tasks as TasksIntegrationConfig | undefined;
   const activeTaskGroups = activeTaskAppConfig?.groups ?? [];
   const activeTargetLoader = activeTaskAppConfig?.loadTargets;
 

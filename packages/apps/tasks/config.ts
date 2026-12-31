@@ -1,7 +1,7 @@
 import {
   AlertTriangle,
   CalendarClock,
-  Kanban,
+  LayoutDashboard,
   ListTodo,
   UserCheck,
 } from "lucide-react";
@@ -53,10 +53,10 @@ const config: AppConfig = {
   drawers: tasksDrawers,
   widgets: tasksWidgets,
   contextMenu: [
+    { label: "Overview", icon: LayoutDashboard, href: "/overview", permission: "view" },
     { label: "All Tasks", icon: ListTodo, href: "/", permission: "view" },
     { label: "My Tasks", icon: UserCheck, href: "/my", permission: "view" },
     { label: "Today", icon: CalendarClock, href: "/today", permission: "view" },
-    { label: "Board", icon: Kanban, href: "/board", permission: "view" },
     { label: "Overdue", icon: AlertTriangle, href: "/overdue", permission: "view" },
   ],
   ai: {
@@ -67,10 +67,10 @@ const config: AppConfig = {
       TaskAssigneeModel,
     },
     navigate: [
+      { name: "tasks_overview", url: "/tasks/overview", description: "Tasks overview & priority statistics" },
       { name: "tasks_all", url: "/tasks", description: "All tasks across all apps" },
       { name: "tasks_my", url: "/tasks/my", description: "Tasks assigned to the current user" },
       { name: "tasks_today", url: "/tasks/today", description: "Tasks due today and overdue" },
-      { name: "tasks_board", url: "/tasks/board", description: "Drag & drop Kanban task board" },
       { name: "tasks_overdue", url: "/tasks/overdue", description: "Overdue tasks" },
     ],
     actions: [

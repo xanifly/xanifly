@@ -24,6 +24,18 @@ const config: AppConfig = {
   permissions: warrantyPermission,
   drawers: warrantyDrawers,
   widgets: warrantyWidgets,
+  apps: {
+    tasks: {
+      entityType: "warranty_claim",
+      label: "Warranty",
+      sidebar: {
+        label: "Warranty Tasks",
+        icon: ShieldCheck,
+        description: "Follow-up tasks linked to warranty claims",
+      },
+      showInAll: true,
+    },
+  },
   contextMenu: [
     {
       label: "Overview",

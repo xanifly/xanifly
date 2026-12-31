@@ -59,8 +59,19 @@ const config: AppConfig = {
     ratings: {
       entityType: "product",
       label: "Product",
+      sidebar: {
+        label: "Products",
+        icon: Package,
+        description: "Product quality & customer reviews",
+      },
       defaultCriteria: ["Quality", "Value for Money"],
-      async loadTargets({ orgId, search }) {
+      async loadTargets({
+        orgId,
+        search,
+      }: {
+        orgId: number;
+        search?: string;
+      }) {
         const q = search?.trim() ?? "";
         const rows = (await ProductModel.find({
           where: {

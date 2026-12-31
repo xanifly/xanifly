@@ -7,8 +7,10 @@ import {
   FileText,
   GraduationCap,
   Layers,
+  ListTodo,
   Network,
   ReceiptText,
+  Star,
   UserPlus,
   Users,
 } from "lucide-react";
@@ -22,6 +24,8 @@ export default function EmployeesLayout({ children }: { children: ReactNode }) {
   if (!workspace) return null;
 
   const baseHref = `${orgBranchHref(workspace.org.oid, workspace.branch.bid)}/employees`;
+  const hasTasksApp = workspace.org.installedApps.includes("tasks");
+  const hasRatingsApp = workspace.org.installedApps.includes("ratings");
   const canDocuments = employeesPermission.has("documents");
   const canLeaves = employeesPermission.has("leaves");
   const canPayroll = employeesPermission.has("payroll");
@@ -159,6 +163,30 @@ export default function EmployeesLayout({ children }: { children: ReactNode }) {
           icon: ClipboardCheck,
           exact: true,
         },
+        ...(hasTasksApp
+          ? [
+              {
+                label: "Tasks",
+                title: "Employee Tasks",
+                description: "Tasks linked to employees",
+                href: `${baseHref}/tasks`,
+                icon: ListTodo,
+                exact: true,
+              },
+            ]
+          : []),
+        ...(hasRatingsApp
+          ? [
+              {
+                label: "Ratings",
+                title: "Employee Ratings",
+                description: "Performance ratings & reviews",
+                href: `${baseHref}/ratings`,
+                icon: Star,
+                exact: true,
+              },
+            ]
+          : []),
       ],
     },
     ...(timeItems.length > 0 ? [{ label: "Leaves", items: timeItems }] : []),

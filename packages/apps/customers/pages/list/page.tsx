@@ -72,8 +72,6 @@ import {
   type CustomerRow,
 } from "../../lib/customerUtils";
 import { useDebouncedValue } from "../../lib/useDebouncedValue";
-import { CustomerBalanceDrawer } from "../../partials/CustomerBalanceDrawer";
-import { CustomerDrawer } from "../../partials/CustomerDrawer";
 import { DeleteConfirmDialog } from "../../partials/DeleteConfirmDialog";
 import { RowActionsMenu } from "../../partials/RowActionsMenu";
 import { customersPermission } from "../../permission";

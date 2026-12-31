@@ -33,7 +33,6 @@ import {
   slugify,
   type ProductAttributeRow,
 } from "../../lib/productUtils";
-import { AttributeDrawer } from "../../partials/AttributeDrawer";
 import { DeleteConfirmDialog } from "../../partials/DeleteConfirmDialog";
 import { RowActionsMenu } from "../../partials/RowActionsMenu";
 import { useDebouncedValue } from "../../lib/useDebouncedValue";

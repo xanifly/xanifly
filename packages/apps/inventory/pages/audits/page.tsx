@@ -41,7 +41,6 @@ import {
   type StockAuditRow,
 } from "../../lib/inventoryUtils";
 import { useDebouncedValue } from "../../lib/useDebouncedValue";
-import { AuditDrawer } from "../../partials/AuditDrawer";
 import { RowActionsMenu } from "../../partials/RowActionsMenu";
 import { inventoryPermission } from "../../permission";
 

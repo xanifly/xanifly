@@ -20,8 +20,8 @@ import {
   CardContent,
   CardDescription,
   CardHeader,
-  CardSparkline,
   CardTitle,
+  KpiCard,
   CartesianGrid,
   ChartContainer,
   ChartTooltip,
@@ -38,7 +38,6 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-  Skeleton,
   XAxis,
   YAxis,
   toast,
@@ -58,7 +57,6 @@ import {
   formatMoney,
   type ShipmentRow,
 } from "../lib/shipmentUtils";
-import { ShipmentDrawer } from "../partials/ShipmentDrawer";
 import { shipmentsPermission } from "../permission";
 
 const COURIER_CHART_CONFIG = {
@@ -281,75 +279,46 @@ export default function ShipmentsOverviewPage() {
         }
       />
 
-      {loading ? (
-        <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-          {Array.from({ length: 4 }).map((_, i) => (
-            <Skeleton key={i} className="h-28 rounded-xl" />
-          ))}
-        </div>
-      ) : (
-        <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-          <Card className="relative overflow-hidden">
-            <CardContent className="p-4">
-              <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
-                <span>Total Parcels</span>
-                <PackageCheck className="size-4 text-sky-500" />
-              </div>
-              <div className="mt-2 text-2xl font-bold">{stats.total}</div>
-              <div className="mt-1 text-xs text-muted-foreground">
-                {stats.delivered} delivered
-              </div>
-            </CardContent>
-            <CardSparkline values={stats.countSpark} color="var(--chart-1)" />
-          </Card>
-
-          <Card className="relative overflow-hidden">
-            <CardContent className="p-4">
-              <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
-                <span>Ready to Dispatch</span>
-                <Clock className="size-4 text-amber-500" />
-              </div>
-              <div className="mt-2 text-2xl font-bold">
-                {stats.pendingPacked}
-              </div>
-              <div className="mt-1 text-xs text-muted-foreground">
-                Pending & packed parcels
-              </div>
-            </CardContent>
-            <CardSparkline values={stats.countSpark} color="var(--chart-4)" />
-          </Card>
-
-          <Card className="relative overflow-hidden">
-            <CardContent className="p-4">
-              <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
-                <span>In Transit</span>
-                <Truck className="size-4 text-purple-500" />
-              </div>
-              <div className="mt-2 text-2xl font-bold">{stats.inTransit}</div>
-              <div className="mt-1 text-xs text-muted-foreground">
-                With courier riders
-              </div>
-            </CardContent>
-            <CardSparkline values={stats.countSpark} color="var(--chart-3)" />
-          </Card>
-
-          <Card className="relative overflow-hidden">
-            <CardContent className="p-4">
-              <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
-                <span>COD Pending</span>
-                <Wallet className="size-4 text-emerald-500" />
-              </div>
-              <div className="mt-2 text-xl font-bold">
-                {formatMoney(stats.codPending, currency)}
-              </div>
-              <div className="mt-1 text-xs text-muted-foreground">
-                Awaiting courier settlement
-              </div>
-            </CardContent>
-            <CardSparkline values={stats.codSpark} color="var(--chart-2)" />
-          </Card>
-        </div>
-      )}
+      <div className="grid grid-cols-2 gap-3 sm:gap-3.5 lg:grid-cols-4">
+        <KpiCard
+          title="Total Parcels"
+          value={stats.total}
+          subtitle={`${stats.delivered} delivered`}
+          icon={PackageCheck}
+          tone="sky"
+          sparkline={stats.countSpark}
+          isLoading={loading}
+        />
+        <KpiCard
+          title="Ready to Dispatch"
+          value={stats.pendingPacked}
+          subtitle="Pending & packed parcels"
+          icon={Clock}
+          tone="amber"
+          sparkline={stats.countSpark}
+          sparklineColor="var(--chart-4)"
+          isLoading={loading}
+        />
+        <KpiCard
+          title="In Transit"
+          value={stats.inTransit}
+          subtitle="With courier riders"
+          icon={Truck}
+          tone="violet"
+          sparkline={stats.countSpark}
+          sparklineColor="var(--chart-3)"
+          isLoading={loading}
+        />
+        <KpiCard
+          title="COD Pending"
+          value={formatMoney(stats.codPending, currency)}
+          subtitle="Awaiting courier settlement"
+          icon={Wallet}
+          tone="emerald"
+          sparkline={stats.codSpark}
+          isLoading={loading}
+        />
+      </div>
 
       <div className="grid gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-2">

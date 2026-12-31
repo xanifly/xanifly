@@ -37,7 +37,6 @@ import {
 } from "../../lib/inventoryUtils";
 import { useDebouncedValue } from "../../lib/useDebouncedValue";
 import { RowActionsMenu } from "../../partials/RowActionsMenu";
-import { TransferDrawer } from "../../partials/TransferDrawer";
 import { inventoryPermission } from "../../permission";
 
 export default function InventoryTransfersPage() {

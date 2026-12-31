@@ -11,7 +11,6 @@ import { cn } from "cn";
 import {
   Alert,
   AlertDescription,
-  Badge,
   Button,
   Input,
   Label,
@@ -31,7 +30,6 @@ import {
   saveStockAuditCounts,
 } from "../lib/inventoryData";
 import {
-  AUDIT_STATUS_META,
   formatDateTime,
   formatMoney,
   formatQty,

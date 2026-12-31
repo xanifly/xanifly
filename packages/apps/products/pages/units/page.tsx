@@ -32,7 +32,6 @@ import { mapUnitRow, type ProductUnitRow } from "../../lib/productUtils";
 import { useDebouncedValue } from "../../lib/useDebouncedValue";
 import { DeleteConfirmDialog } from "../../partials/DeleteConfirmDialog";
 import { RowActionsMenu } from "../../partials/RowActionsMenu";
-import { UnitDrawer } from "../../partials/UnitDrawer";
 import { productsPermission } from "../../permission";
 
 const COMMON_UNITS = [

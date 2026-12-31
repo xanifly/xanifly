@@ -1,7 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
 import {
-  AlertTriangle,
-  CalendarClock,
   CheckCircle2,
   CheckSquare,
   ListTodo,
@@ -11,7 +9,6 @@ import {
   Plus,
   Repeat,
   RotateCcw,
-  Search,
   Trash2,
 } from "lucide-react";
 import { useSync } from "xansync";
@@ -25,10 +22,6 @@ import {
   AvatarImage,
   Badge,
   Button,
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
   DataTable,
   DataTableColumnHeader,
   DropdownMenu,
@@ -42,17 +35,7 @@ import {
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
-  Input,
   SectionPageHeader,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-  Skeleton,
-  Tabs,
-  TabsList,
-  TabsTrigger,
   toast,
   type ColumnDef,
   type SortingState,
@@ -840,198 +823,137 @@ export function TasksListView({
             setPage(1);
           },
         }}
-        toolbar={
-          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-            {(mode === "all" || mode === "my") && (
-              <Tabs
-                value={statusFilter}
-                onValueChange={(v) => {
+        tabs={
+          mode === "all" || mode === "my"
+            ? {
+                value: statusFilter,
+                onChange: (v) => {
                   setStatusFilter(v as "all" | "open" | "closed");
                   setPage(1);
-                }}
-              >
-                <TabsList variant="line">
-                  <TabsTrigger value="all" className="px-3">
-                    All ({meta.stats.total})
-                  </TabsTrigger>
-                  <TabsTrigger value="open" className="px-3">
-                    Open ({meta.stats.open})
-                  </TabsTrigger>
-                  <TabsTrigger value="closed" className="px-3">
-                    Done ({Math.max(0, meta.stats.total - meta.stats.open)})
-                  </TabsTrigger>
-                </TabsList>
-              </Tabs>
-            )}
-
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="relative w-full sm:w-56">
-                <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  value={search}
-                  onChange={(e) => {
-                    setSearch(e.target.value);
-                    setPage(1);
-                  }}
-                  placeholder="Search tasks..."
-                  className="h-8 bg-card pl-8 text-xs"
-                />
-              </div>
-
-              <Select
-                value={priorityFilter}
-                onValueChange={(v) => {
-                  if (!v) return;
-                  setPriorityFilter(String(v));
-                  setPage(1);
-                }}
-              >
-                <SelectTrigger size="sm" className="rounded-lg bg-card">
-                  <SelectValue>
-                    {priorityFilter === "all"
-                      ? "Priority"
-                      : (TASK_PRIORITY_META[priorityFilter as TaskPriority]
-                          ?.label ?? priorityFilter)}
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All priorities</SelectItem>
-                  {TASK_PRIORITIES.map((p) => (
-                    <SelectItem key={p} value={p}>
-                      {TASK_PRIORITY_META[p].label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-
-              {!lockedSourceApp && meta.availableSources.length > 0 && (
-                <Select
-                  value={sourceFilter}
-                  onValueChange={(v) => {
-                    if (!v) return;
-                    setSourceFilter(String(v));
-                    setPage(1);
-                  }}
-                >
-                  <SelectTrigger size="sm" className="rounded-lg bg-card">
-                    <SelectValue>
-                      {sourceFilter === "all"
-                        ? "Source"
-                        : sourceFilter === "manual"
-                          ? "Manual"
-                          : sourceFilter.charAt(0).toUpperCase() +
-                            sourceFilter.slice(1)}
-                    </SelectValue>
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">All sources</SelectItem>
-                    <SelectItem value="manual">Manual</SelectItem>
-                    {meta.availableSources.map((src) => (
-                      <SelectItem key={src} value={src}>
-                        {src.charAt(0).toUpperCase() + src.slice(1)}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              )}
-
-              <Select
-                value={typeFilter}
-                onValueChange={(v) => {
-                  if (!v) return;
-                  setTypeFilter(String(v));
-                  setPage(1);
-                }}
-              >
-                <SelectTrigger size="sm" className="rounded-lg bg-card">
-                  <SelectValue>
-                    {typeFilter === "all"
-                      ? "Type"
-                      : (TASK_TYPE_META[typeFilter as TaskType]?.label ??
-                        typeFilter)}
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All types</SelectItem>
-                  {TASK_TYPES.map((t) => (
-                    <SelectItem key={t} value={t}>
-                      {TASK_TYPE_META[t].label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-
-              <Select
-                value={labelFilter}
-                onValueChange={(v) => {
-                  if (!v) return;
-                  setLabelFilter(String(v));
-                  setPage(1);
-                }}
-              >
-                <SelectTrigger size="sm" className="rounded-lg bg-card">
-                  <SelectValue>
-                    {labelFilter === "all"
-                      ? "Label"
-                      : (meta.availableLabels.find((l) => l.id === labelFilter)
-                          ?.name ?? "Label")}
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All labels</SelectItem>
-                  {meta.availableLabels.map((lbl) => (
-                    <SelectItem key={lbl.id} value={lbl.id}>
-                      {lbl.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-
-              {mode !== "my" && (
-                <Select
-                  value={assigneeFilter}
-                  onValueChange={(v) => {
-                    if (!v) return;
-                    setAssigneeFilter(String(v));
-                    setPage(1);
-                  }}
-                >
-                  <SelectTrigger size="sm" className="rounded-lg bg-card">
-                    <SelectValue>
-                      {assigneeFilter === "all"
-                        ? "Assignee"
-                        : assigneeFilter === "unassigned"
-                          ? "Unassigned"
-                          : (meta.empMap.get(Number(assigneeFilter)) ??
-                            "Assignee")}
-                    </SelectValue>
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">Everyone</SelectItem>
-                    <SelectItem value="unassigned">Unassigned</SelectItem>
-                    {meta.members.map((m) => (
-                      <SelectItem key={m.id} value={String(m.id)}>
-                        {m.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              )}
-
-              {hasActiveFilter && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="h-8 px-2 text-xs text-muted-foreground"
-                  onClick={resetFilters}
-                >
-                  Reset
-                </Button>
-              )}
-            </div>
-          </div>
+                },
+                items: [
+                  { value: "all", label: "All", count: meta.stats.total },
+                  { value: "open", label: "Open", count: meta.stats.open },
+                  {
+                    value: "closed",
+                    label: "Done",
+                    count: Math.max(0, meta.stats.total - meta.stats.open),
+                  },
+                ],
+              }
+            : undefined
         }
+        search={{
+          value: search,
+          onChange: (v) => {
+            setSearch(v);
+            setPage(1);
+          },
+          placeholder: "Search tasks...",
+        }}
+        filters={[
+          {
+            key: "priority",
+            value: priorityFilter,
+            onChange: (v) => {
+              setPriorityFilter(v);
+              setPage(1);
+            },
+            placeholder: "Priority",
+            className: "w-32",
+            options: [
+              { value: "all", label: "All priorities" },
+              ...TASK_PRIORITIES.map((p) => ({
+                value: p,
+                label: TASK_PRIORITY_META[p].label,
+              })),
+            ],
+          },
+          ...(!lockedSourceApp && meta.availableSources.length > 0
+            ? [
+                {
+                  key: "source",
+                  value: sourceFilter,
+                  onChange: (v: string) => {
+                    setSourceFilter(v);
+                    setPage(1);
+                  },
+                  placeholder: "Source",
+                  className: "w-32",
+                  options: [
+                    { value: "all", label: "All sources" },
+                    { value: "manual", label: "Manual" },
+                    ...meta.availableSources.map((src) => ({
+                      value: src,
+                      label: src.charAt(0).toUpperCase() + src.slice(1),
+                    })),
+                  ],
+                },
+              ]
+            : []),
+          {
+            key: "type",
+            value: typeFilter,
+            onChange: (v) => {
+              setTypeFilter(v);
+              setPage(1);
+            },
+            placeholder: "Type",
+            className: "w-32",
+            options: [
+              { value: "all", label: "All types" },
+              ...TASK_TYPES.map((t) => ({
+                value: t,
+                label: TASK_TYPE_META[t].label,
+              })),
+            ],
+          },
+          ...(meta.availableLabels.length > 0
+            ? [
+                {
+                  key: "label",
+                  value: labelFilter,
+                  onChange: (v: string) => {
+                    setLabelFilter(v);
+                    setPage(1);
+                  },
+                  placeholder: "Label",
+                  className: "w-32",
+                  options: [
+                    { value: "all", label: "All labels" },
+                    ...meta.availableLabels.map((lbl) => ({
+                      value: lbl.id,
+                      label: lbl.name,
+                    })),
+                  ],
+                },
+              ]
+            : []),
+          ...(mode !== "my"
+            ? [
+                {
+                  key: "assignee",
+                  value: assigneeFilter,
+                  onChange: (v: string) => {
+                    setAssigneeFilter(v);
+                    setPage(1);
+                  },
+                  placeholder: "Assignee",
+                  className: "w-36",
+                  options: [
+                    { value: "all", label: "Everyone" },
+                    { value: "unassigned", label: "Unassigned" },
+                    ...meta.members.map((m) => ({
+                      value: String(m.id),
+                      label: m.name,
+                    })),
+                  ],
+                },
+              ]
+            : []),
+        ]}
+        hasActiveFilters={hasActiveFilter}
+        onResetFilters={resetFilters}
         renderBulkActions={(selectedRows, clearSelection) => (
           <>
             {canManage && (

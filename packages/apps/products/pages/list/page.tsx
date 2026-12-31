@@ -78,7 +78,6 @@ import {
   type ProductVariantRow,
 } from "../../lib/productUtils";
 import { DeleteConfirmDialog } from "../../partials/DeleteConfirmDialog";
-import { ProductDrawer } from "../../partials/ProductDrawer";
 import { RowActionsMenu } from "../../partials/RowActionsMenu";
 import { useDebouncedValue } from "../../lib/useDebouncedValue";
 import { productsPermission } from "../../permission";

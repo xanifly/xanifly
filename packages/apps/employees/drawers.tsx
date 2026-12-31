@@ -4,7 +4,6 @@ import {
   Loader2,
   Trash2,
   Upload,
-  X,
 } from "lucide-react";
 import { useSync } from "xansync";
 import {

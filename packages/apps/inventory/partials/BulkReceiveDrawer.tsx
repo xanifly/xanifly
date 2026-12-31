@@ -8,7 +8,6 @@ import {
   ScanBarcode,
   Trash2,
 } from "lucide-react";
-import { cn } from "cn";
 import {
   Alert,
   AlertDescription,

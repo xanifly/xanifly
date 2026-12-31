@@ -31,8 +31,8 @@ import {
   CardContent,
   CardDescription,
   CardHeader,
-  CardSparkline,
   CardTitle,
+  KpiCard,
   CartesianGrid,
   ChartContainer,
   ChartLegend,
@@ -63,8 +63,6 @@ import {
   getOrderSourceMeta,
   type OrderRow,
 } from "../lib/orderUtils";
-import { OrderDetailDrawer } from "../partials/OrderDetailDrawer";
-import { OrderDrawer } from "../partials/OrderDrawer";
 import { ordersPermission } from "../permission";
 
 const TREND_CHART_CONFIG = {
@@ -520,122 +518,45 @@ export default function OrdersOverviewPage() {
 
       {/* Row 1: 4 Money KPI Cards */}
       <div className="grid grid-cols-2 gap-3 sm:gap-3.5 lg:grid-cols-4">
-        <Card className="relative gap-1.5 pb-6 [--card-spacing:--spacing(3.5)] sm:gap-2 sm:pb-7 sm:[--card-spacing:--spacing(5)]">
-          <CardHeader className="relative z-10 flex flex-row items-center justify-between gap-2 pb-1">
-            <CardTitle className="text-xs font-medium text-muted-foreground">
-              Gross Revenue
-            </CardTitle>
-            <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-sky-500/12 text-sky-600 dark:text-sky-400 sm:size-8">
-              <Wallet className="size-3.5 sm:size-4" />
-            </span>
-          </CardHeader>
-          <CardContent className="relative z-10">
-            {loading ? (
-              <Skeleton className="h-6 w-24 sm:h-7 sm:w-28" />
-            ) : (
-              <div className="font-mono text-base font-semibold tracking-tight sm:text-xl">
-                {formatMoney(stats.totalRevenue, currency)}
-              </div>
-            )}
-            <p className="mt-1 text-[11px] leading-snug text-muted-foreground sm:text-xs">
-              Excl. cancelled & returned
-            </p>
-          </CardContent>
-          {!loading && (
-            <CardSparkline values={stats.revenueSpark} color="var(--chart-1)" />
-          )}
-        </Card>
-
-        <Card className="relative gap-1.5 pb-6 [--card-spacing:--spacing(3.5)] sm:gap-2 sm:pb-7 sm:[--card-spacing:--spacing(5)]">
-          <CardHeader className="relative z-10 flex flex-row items-center justify-between gap-2 pb-1">
-            <CardTitle className="text-xs font-medium text-muted-foreground">
-              Collected / Paid
-            </CardTitle>
-            <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 sm:size-8">
-              <CheckCircle2 className="size-3.5 sm:size-4" />
-            </span>
-          </CardHeader>
-          <CardContent className="relative z-10">
-            {loading ? (
-              <Skeleton className="h-6 w-24 sm:h-7 sm:w-28" />
-            ) : (
-              <div className="font-mono text-base font-semibold tracking-tight sm:text-xl">
-                {formatMoney(stats.totalPaid, currency)}
-              </div>
-            )}
-            <p className="mt-1 text-[11px] leading-snug text-muted-foreground sm:text-xs">
-              Received in {rangeLabel}
-            </p>
-          </CardContent>
-          {!loading && (
-            <CardSparkline values={stats.paidSpark} color="var(--chart-2)" />
-          )}
-        </Card>
-
-        <Card className="relative gap-1.5 pb-6 [--card-spacing:--spacing(3.5)] sm:gap-2 sm:pb-7 sm:[--card-spacing:--spacing(5)]">
-          <CardHeader className="relative z-10 flex flex-row items-center justify-between gap-2 pb-1">
-            <CardTitle className="text-xs font-medium text-muted-foreground">
-              Due / COD Pending
-            </CardTitle>
-            <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-amber-500/12 text-amber-600 dark:text-amber-400 sm:size-8">
-              <Clock className="size-3.5 sm:size-4" />
-            </span>
-          </CardHeader>
-          <CardContent className="relative z-10">
-            {loading ? (
-              <Skeleton className="h-6 w-24 sm:h-7 sm:w-28" />
-            ) : (
-              <div
-                className={
-                  stats.totalDue > 0
-                    ? "font-mono text-base font-semibold tracking-tight text-amber-600 dark:text-amber-400 sm:text-xl"
-                    : "font-mono text-base font-semibold tracking-tight sm:text-xl"
-                }
-              >
-                {formatMoney(stats.totalDue, currency)}
-              </div>
-            )}
-            <p className="mt-1 text-[11px] leading-snug text-muted-foreground sm:text-xs">
-              Unpaid & COD receivable
-            </p>
-          </CardContent>
-          {!loading && (
-            <CardSparkline values={stats.dueSpark} color="var(--chart-4)" />
-          )}
-        </Card>
-
-        <Card className="relative gap-1.5 pb-6 [--card-spacing:--spacing(3.5)] sm:gap-2 sm:pb-7 sm:[--card-spacing:--spacing(5)]">
-          <CardHeader className="relative z-10 flex flex-row items-center justify-between gap-2 pb-1">
-            <CardTitle className="text-xs font-medium text-muted-foreground">
-              Cancel / Return Value
-            </CardTitle>
-            <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-rose-500/12 text-rose-600 dark:text-rose-400 sm:size-8">
-              <RotateCcw className="size-3.5 sm:size-4" />
-            </span>
-          </CardHeader>
-          <CardContent className="relative z-10">
-            {loading ? (
-              <Skeleton className="h-6 w-20 sm:h-7 sm:w-24" />
-            ) : (
-              <div
-                className={
-                  stats.cancelReturnCount > 0
-                    ? "font-mono text-base font-semibold tracking-tight text-destructive sm:text-xl"
-                    : "font-mono text-base font-semibold tracking-tight sm:text-xl"
-                }
-              >
-                {formatMoney(stats.cancelReturnValue, currency)}
-              </div>
-            )}
-            <p className="mt-1 text-[11px] leading-snug text-muted-foreground sm:text-xs">
-              {stats.cancelReturnCount} order
-              {stats.cancelReturnCount === 1 ? "" : "s"} in range
-            </p>
-          </CardContent>
-          {!loading && (
-            <CardSparkline values={stats.cancelSpark} color="var(--chart-5)" />
-          )}
-        </Card>
+        <KpiCard
+          title="Gross Revenue"
+          value={formatMoney(stats.totalRevenue, currency)}
+          subtitle="Excl. cancelled & returned"
+          icon={Wallet}
+          tone="sky"
+          sparkline={stats.revenueSpark}
+          isLoading={loading}
+        />
+        <KpiCard
+          title="Collected / Paid"
+          value={formatMoney(stats.totalPaid, currency)}
+          subtitle={`Received in ${rangeLabel}`}
+          icon={CheckCircle2}
+          tone="emerald"
+          sparkline={stats.paidSpark}
+          isLoading={loading}
+        />
+        <KpiCard
+          title="Due / COD Pending"
+          value={formatMoney(stats.totalDue, currency)}
+          subtitle="Unpaid & COD receivable"
+          icon={Clock}
+          tone="amber"
+          tintValue={stats.totalDue > 0}
+          sparkline={stats.dueSpark}
+          sparklineColor="var(--chart-4)"
+          isLoading={loading}
+        />
+        <KpiCard
+          title="Cancel / Return Value"
+          value={formatMoney(stats.cancelReturnValue, currency)}
+          subtitle={`${stats.cancelReturnCount} order${stats.cancelReturnCount === 1 ? "" : "s"} in range`}
+          icon={RotateCcw}
+          tone="rose"
+          tintValue={stats.cancelReturnCount > 0}
+          sparkline={stats.cancelSpark}
+          isLoading={loading}
+        />
       </div>
 
       {/* Row 2: 6 Order Status Cards (single line on desktop) */}

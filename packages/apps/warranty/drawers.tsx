@@ -4,7 +4,6 @@ import {
   Loader2,
   Package,
   Search,
-  User,
   X,
 } from "lucide-react";
 import { useSync } from "xansync";

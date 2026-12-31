@@ -6,7 +6,6 @@ import {
   Pencil,
   Plus,
   Printer,
-  Search,
   ShieldCheck,
   Trash2,
 } from "lucide-react";
@@ -17,22 +16,8 @@ import {
   Badge,
   Button,
   DataTable,
-  Empty,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-  Input,
   SectionPageHeader,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
   Skeleton,
-  Tabs,
-  TabsList,
-  TabsTrigger,
   toast,
   type ColumnDef,
 } from "xanos/ui";
@@ -960,96 +945,67 @@ export function WarrantyListView({
             setPage(1);
           },
         }}
-        toolbar={
-          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-            {mode === "all" ? (
-              <Tabs
-                value={statusFilter}
-                onValueChange={(v) => {
+        tabs={
+          mode === "all"
+            ? {
+                value: statusFilter,
+                onChange: (v) => {
                   setStatusFilter((v as "all" | "active" | "closed") || "all");
                   setPage(1);
-                }}
-              >
-                <TabsList variant="line">
-                  <TabsTrigger value="all" className="px-3">
-                    All
-                  </TabsTrigger>
-                  <TabsTrigger value="active" className="px-3">
-                    Active
-                  </TabsTrigger>
-                  <TabsTrigger value="closed" className="px-3">
-                    Completed
-                  </TabsTrigger>
-                </TabsList>
-              </Tabs>
-            ) : (
-              <div />
-            )}
-
-            <div className="flex flex-wrap items-center gap-2">
-              {mode === "all" && (
-                <Select
-                  value={directionFilter}
-                  onValueChange={(v) => {
+                },
+                items: [
+                  { value: "all", label: "All" },
+                  { value: "active", label: "Active" },
+                  { value: "closed", label: "Completed" },
+                ],
+              }
+            : undefined
+        }
+        filters={
+          mode === "all"
+            ? [
+                {
+                  key: "direction",
+                  value: directionFilter,
+                  onChange: (v) => {
                     setDirectionFilter(
                       (v as "all" | WarrantyDirection) || "all",
                     );
                     setPage(1);
-                  }}
-                >
-                  <SelectTrigger size="sm" className="w-36 bg-card">
-                    <SelectValue>
-                      {directionFilter === "all"
-                        ? "Both Sides"
-                        : directionFilter === "supplier_send"
-                          ? "Supplier"
-                          : "Customer"}
-                    </SelectValue>
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">Both Sides</SelectItem>
-                    <SelectItem value="supplier_send">Supplier</SelectItem>
-                    <SelectItem value="customer_claim">Customer</SelectItem>
-                  </SelectContent>
-                </Select>
-              )}
-
-              <div className="relative w-full sm:w-64">
-                <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  value={search}
-                  onChange={(e) => {
-                    setSearch(e.target.value);
-                    setPage(1);
-                  }}
-                  placeholder="Search claim, product, serial..."
-                  className="h-8 bg-card pl-8 text-sm"
-                />
-              </div>
-            </div>
-          </div>
+                  },
+                  placeholder: "Both Sides",
+                  options: [
+                    { value: "all", label: "Both Sides" },
+                    { value: "supplier_send", label: "Supplier" },
+                    { value: "customer_claim", label: "Customer" },
+                  ],
+                },
+              ]
+            : undefined
         }
-        emptyState={
-          <Empty className="border bg-card py-12">
-            <EmptyHeader>
-              <EmptyMedia variant="icon">
-                <ShieldCheck />
-              </EmptyMedia>
-              <EmptyTitle>No warranty records found</EmptyTitle>
-              <EmptyDescription>
-                {mode === "overdue"
-                  ? "Great! No warranty items are past their expected return date."
-                  : "Record products sent to suppliers or received from customers for warranty."}
-              </EmptyDescription>
-            </EmptyHeader>
-            {canManage && mode !== "overdue" && (
+        search={{
+          value: search,
+          onChange: (v) => {
+            setSearch(v);
+            setPage(1);
+          },
+          placeholder: "Search claim, product, serial...",
+        }}
+        empty={{
+          icon: ShieldCheck,
+          title: "No warranty records found",
+          description:
+            mode === "overdue"
+              ? "Great! No warranty items are past their expected return date."
+              : "Record products sent to suppliers or received from customers for warranty.",
+          action:
+            canManage && mode !== "overdue" ? (
               <Button type="button" size="sm" onClick={openCreate}>
                 <Plus className="mr-1.5 size-4" />
                 Add Warranty
               </Button>
-            )}
-          </Empty>
-        }
+            ) : undefined,
+        }}
       />
     </div>
   );

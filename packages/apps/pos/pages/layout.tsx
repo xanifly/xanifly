@@ -4,19 +4,15 @@ import {
   CheckCircle2,
   Clock,
   Keyboard,
-  LayoutGrid,
   Printer,
   Receipt,
   ScanBarcode,
-  Search,
-  Tag,
 } from "lucide-react";
 import { pathname } from "xanix";
 import { cn } from "cn";
 import { orgBranchHref } from "xanos";
 import { useUserBranchWorkspace } from "xanos/hooks";
 import {
-  Input,
   SectionSidebarLayout,
   type SectionSidebarGroup,
 } from "xanos/ui";

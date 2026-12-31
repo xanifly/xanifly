@@ -13,8 +13,7 @@ import {
   User,
   Wallet,
 } from "lucide-react";
-import { navigate } from "xanix";
-import { Confirm, Drawer, orgBranchHref } from "xanos";
+import { Confirm, Drawer } from "xanos";
 import { useUserBranchWorkspace } from "xanos/hooks";
 import {
   Badge,

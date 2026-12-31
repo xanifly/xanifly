@@ -37,7 +37,6 @@ import {
   type CustomerLedgerRow,
 } from "../../lib/customerUtils";
 import { useDebouncedValue } from "../../lib/useDebouncedValue";
-import { CustomerBalanceDrawer } from "../../partials/CustomerBalanceDrawer";
 import { customersPermission } from "../../permission";
 
 export default function CustomerLedgerPage() {

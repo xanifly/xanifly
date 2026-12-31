@@ -6,7 +6,6 @@ import {
   FolderKanban,
   Landmark,
   Layers,
-  UserCheck,
 } from "lucide-react";
 import type { RegisteredAppEntry } from "@/lib/appRegistry";
 import type {

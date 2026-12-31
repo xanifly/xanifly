@@ -23,8 +23,8 @@ import {
   CardContent,
   CardDescription,
   CardHeader,
-  CardSparkline,
   CardTitle,
+  KpiCard,
   CartesianGrid,
   ChartContainer,
   ChartLegend,
@@ -43,7 +43,6 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-  Skeleton,
   Table,
   TableBody,
   TableCell,
@@ -67,8 +66,6 @@ import {
   SUPPLIER_STATUS_META,
   type SupplierRow,
 } from "../lib/supplierUtils";
-import { SupplierDrawer } from "../partials/SupplierDrawer";
-import { SupplierPayableDrawer } from "../partials/SupplierPayableDrawer";
 import { suppliersPermission } from "../permission";
 
 const VENDOR_VOLUME_CONFIG = {
@@ -343,141 +340,45 @@ export default function SuppliersOverviewPage() {
         <>
           {/* Band 1: 4 Inventory-style KPI Cards with Sparklines */}
           <div className="grid grid-cols-2 gap-3 sm:gap-3.5 lg:grid-cols-4">
-            <Card className="relative gap-1.5 pb-6 [--card-spacing:--spacing(3.5)] sm:gap-2 sm:pb-7 sm:[--card-spacing:--spacing(5)]">
-              <CardHeader className="relative z-10 flex flex-row items-center justify-between gap-2 pb-1">
-                <CardTitle className="text-xs font-medium text-muted-foreground">
-                  Active Vendors
-                </CardTitle>
-                <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-teal-500/12 text-teal-600 dark:text-teal-400 sm:size-8">
-                  <Truck className="size-3.5 sm:size-4" />
-                </span>
-              </CardHeader>
-              <CardContent className="relative z-10">
-                {isLoading ? (
-                  <Skeleton className="h-6 w-14 sm:h-7 sm:w-16" />
-                ) : (
-                  <div className="font-mono text-base font-semibold tracking-tight sm:text-xl">
-                    {stats.activeCount}
-                  </div>
-                )}
-                <p className="mt-1 text-[11px] leading-snug text-muted-foreground sm:text-xs">
-                  of {stats.totalVendors} total · Avg lead {stats.avgLeadDays}d
-                </p>
-              </CardContent>
-              {!isLoading && (
-                <CardSparkline values={sparklines.active} color="var(--chart-1)" />
-              )}
-            </Card>
-
-            <Card
-              role="button"
-              tabIndex={0}
+            <KpiCard
+              title="Active Vendors"
+              value={stats.activeCount}
+              subtitle={`of ${stats.totalVendors} total · Avg lead ${stats.avgLeadDays}d`}
+              icon={Truck}
+              tone="teal"
+              sparkline={sparklines.active}
+              isLoading={isLoading}
+            />
+            <KpiCard
+              title="Payable Due"
+              value={formatMoney(stats.totalPayable, currency)}
+              subtitle={`${stats.withPayable.length} vendor${stats.withPayable.length === 1 ? "" : "s"} awaiting payout`}
+              icon={Wallet}
+              tone="amber"
+              sparkline={sparklines.payable}
+              isLoading={isLoading}
               onClick={() => setVendorTab("payable")}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
-                  setVendorTab("payable");
-                }
-              }}
-              className="relative cursor-pointer gap-1.5 pb-6 [--card-spacing:--spacing(3.5)] transition-colors hover:ring-foreground/15 sm:gap-2 sm:pb-7 sm:[--card-spacing:--spacing(5)]"
-            >
-              <CardHeader className="relative z-10 flex flex-row items-center justify-between gap-2 pb-1">
-                <CardTitle className="text-xs font-medium text-muted-foreground">
-                  Payable Due
-                </CardTitle>
-                <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-amber-500/12 text-amber-600 dark:text-amber-400 sm:size-8">
-                  <Wallet className="size-3.5 sm:size-4" />
-                </span>
-              </CardHeader>
-              <CardContent className="relative z-10">
-                {isLoading ? (
-                  <Skeleton className="h-6 w-20 sm:h-7 sm:w-24" />
-                ) : (
-                  <div className="font-mono text-base font-semibold tracking-tight sm:text-xl">
-                    {formatMoney(stats.totalPayable, currency)}
-                  </div>
-                )}
-                <p className="mt-1 text-[11px] leading-snug text-muted-foreground sm:text-xs">
-                  {stats.withPayable.length} vendor
-                  {stats.withPayable.length === 1 ? "" : "s"} awaiting payout
-                </p>
-              </CardContent>
-              {!isLoading && (
-                <CardSparkline
-                  values={sparklines.payable}
-                  color="var(--chart-3)"
-                />
-              )}
-            </Card>
-
-            <Card className="relative gap-1.5 pb-6 [--card-spacing:--spacing(3.5)] sm:gap-2 sm:pb-7 sm:[--card-spacing:--spacing(5)]">
-              <CardHeader className="relative z-10 flex flex-row items-center justify-between gap-2 pb-1">
-                <CardTitle className="text-xs font-medium text-muted-foreground">
-                  Total Purchased
-                </CardTitle>
-                <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-sky-500/12 text-sky-600 dark:text-sky-400 sm:size-8">
-                  <ShoppingBag className="size-3.5 sm:size-4" />
-                </span>
-              </CardHeader>
-              <CardContent className="relative z-10">
-                {isLoading ? (
-                  <Skeleton className="h-6 w-20 sm:h-7 sm:w-24" />
-                ) : (
-                  <div className="font-mono text-base font-semibold tracking-tight sm:text-xl">
-                    {formatMoney(stats.totalPurchased, currency)}
-                  </div>
-                )}
-                <p className="mt-1 text-[11px] leading-snug text-muted-foreground sm:text-xs">
-                  {stats.settlementPct.toFixed(0)}% settled
-                  {stats.totalAdvance > 0
-                    ? ` · ${formatMoney(stats.totalAdvance, currency)} adv`
-                    : ""}
-                </p>
-              </CardContent>
-              {!isLoading && (
-                <CardSparkline
-                  values={sparklines.purchased}
-                  color="var(--chart-4)"
-                />
-              )}
-            </Card>
-
-            <Card
-              role="button"
-              tabIndex={0}
+            />
+            <KpiCard
+              title="Total Purchased"
+              value={formatMoney(stats.totalPurchased, currency)}
+              subtitle={`${stats.settlementPct.toFixed(0)}% settled${stats.totalAdvance > 0 ? ` · ${formatMoney(stats.totalAdvance, currency)} adv` : ""}`}
+              icon={ShoppingBag}
+              tone="sky"
+              sparkline={sparklines.purchased}
+              sparklineColor="var(--chart-4)"
+              isLoading={isLoading}
+            />
+            <KpiCard
+              title="Settled Paid"
+              value={formatMoney(stats.totalPaid, currency)}
+              subtitle="View payout ledger →"
+              icon={ReceiptText}
+              tone="emerald"
+              sparkline={sparklines.paid}
+              isLoading={isLoading}
               onClick={() => navigate(ledgerHref)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
-                  navigate(ledgerHref);
-                }
-              }}
-              className="relative cursor-pointer gap-1.5 pb-6 [--card-spacing:--spacing(3.5)] transition-colors hover:ring-foreground/15 sm:gap-2 sm:pb-7 sm:[--card-spacing:--spacing(5)]"
-            >
-              <CardHeader className="relative z-10 flex flex-row items-center justify-between gap-2 pb-1">
-                <CardTitle className="text-xs font-medium text-muted-foreground">
-                  Settled Paid
-                </CardTitle>
-                <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 sm:size-8">
-                  <ReceiptText className="size-3.5 sm:size-4" />
-                </span>
-              </CardHeader>
-              <CardContent className="relative z-10">
-                {isLoading ? (
-                  <Skeleton className="h-6 w-20 sm:h-7 sm:w-24" />
-                ) : (
-                  <div className="font-mono text-base font-semibold tracking-tight sm:text-xl">
-                    {formatMoney(stats.totalPaid, currency)}
-                  </div>
-                )}
-                <p className="mt-1 text-[11px] leading-snug text-muted-foreground sm:text-xs">
-                  View payout ledger →
-                </p>
-              </CardContent>
-              {!isLoading && (
-                <CardSparkline values={sparklines.paid} color="var(--chart-2)" />
-              )}
-            </Card>
+            />
           </div>
 
           {/* Band 2: Purchased vs Paid Chart (7) + Payment Terms Breakdown (5) */}

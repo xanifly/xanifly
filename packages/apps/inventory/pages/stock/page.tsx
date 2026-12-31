@@ -53,9 +53,7 @@ import {
   type StockViewRow,
 } from "../../lib/inventoryUtils";
 import { useDebouncedValue } from "../../lib/useDebouncedValue";
-import { BulkReceiveDrawer } from "../../partials/BulkReceiveDrawer";
 import { RowActionsMenu } from "../../partials/RowActionsMenu";
-import { StockAdjustDrawer } from "../../partials/StockAdjustDrawer";
 import { inventoryPermission } from "../../permission";
 
 const HEALTH_BADGE_MAP: Record<

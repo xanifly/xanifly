@@ -20,6 +20,7 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronsUpDown,
+  Search,
   SlidersHorizontal,
   X,
 } from "lucide-react";
@@ -34,6 +35,14 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "./dropdown-menu";
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "./empty";
+import { Input } from "./input";
 import {
   Select,
   SelectContent,
@@ -50,6 +59,7 @@ import {
   TableHeader,
   TableRow,
 } from "./table";
+import { Tabs, TabsList, TabsTrigger } from "./tabs";
 
 export type {
   ColumnDef,
@@ -72,6 +82,49 @@ export type DataTablePaginationConfig = {
   onPageChange: (page: number) => void;
   onPageSizeChange: (pageSize: number) => void;
   pageSizeOptions?: readonly number[];
+};
+
+export type DataTableTabItem = {
+  value: string;
+  label: string;
+  count?: number;
+};
+
+export type DataTableTabsConfig = {
+  value: string;
+  onChange: (value: string) => void;
+  items: readonly DataTableTabItem[];
+  /** Tabs beyond this count fold cleanly into a Select dropdown. Default: 5 */
+  maxVisible?: number;
+  moreLabel?: string;
+};
+
+export type DataTableSearchConfig = {
+  value: string;
+  onChange: (value: string) => void;
+  placeholder?: string;
+  className?: string;
+};
+
+export type DataTableFilterOption = {
+  value: string;
+  label: string;
+};
+
+export type DataTableFilterConfig = {
+  key?: string;
+  value: string;
+  onChange: (value: string) => void;
+  placeholder?: string;
+  options: readonly DataTableFilterOption[];
+  className?: string;
+};
+
+export type DataTableEmptyConfig = {
+  icon?: React.ComponentType<{ className?: string }>;
+  title: string;
+  description?: string;
+  action?: React.ReactNode;
 };
 
 function getColumnLabel<TData, TValue>(col: Column<TData, TValue>): string {
@@ -243,6 +296,7 @@ export function DataTable<TData, TValue = unknown>({
   isLoading = false,
   skeletonRows,
   emptyState,
+  empty,
   onRowClick,
   pagination,
   sorting: controlledSorting,
@@ -251,6 +305,11 @@ export function DataTable<TData, TValue = unknown>({
   enableRowSelection = false,
   enableColumnVisibility = false,
   initialColumnVisibility,
+  tabs,
+  search,
+  filters,
+  hasActiveFilters,
+  onResetFilters,
   toolbar,
   renderBulkActions,
   className,
@@ -261,6 +320,7 @@ export function DataTable<TData, TValue = unknown>({
   isLoading?: boolean;
   skeletonRows?: number;
   emptyState?: React.ReactNode;
+  empty?: DataTableEmptyConfig;
   onRowClick?: (row: TData) => void;
   pagination?: DataTablePaginationConfig;
   sorting?: SortingState;
@@ -269,6 +329,11 @@ export function DataTable<TData, TValue = unknown>({
   enableRowSelection?: boolean;
   enableColumnVisibility?: boolean;
   initialColumnVisibility?: VisibilityState;
+  tabs?: DataTableTabsConfig;
+  search?: DataTableSearchConfig;
+  filters?: readonly DataTableFilterConfig[];
+  hasActiveFilters?: boolean;
+  onResetFilters?: () => void;
   toolbar?: React.ReactNode;
   renderBulkActions?: (
     selectedRows: TData[],
@@ -380,11 +445,171 @@ export function DataTable<TData, TValue = unknown>({
     .getAllColumns()
     .filter((col) => col.getCanHide());
 
+  const hasDeclarativeToolbar = Boolean(
+    tabs || search || (filters && filters.length > 0),
+  );
+  const resolvedEmptyState =
+    emptyState ??
+    (empty ? (
+      <Empty className="border bg-card py-12">
+        <EmptyHeader>
+          {empty.icon && (
+            <EmptyMedia variant="icon">
+              <empty.icon />
+            </EmptyMedia>
+          )}
+          <EmptyTitle>{empty.title}</EmptyTitle>
+          {empty.description && (
+            <EmptyDescription>{empty.description}</EmptyDescription>
+          )}
+        </EmptyHeader>
+        {empty.action}
+      </Empty>
+    ) : undefined);
+
+  const renderDeclarativeToolbar = () => {
+    if (!hasDeclarativeToolbar) return null;
+    const maxVisible = tabs?.maxVisible ?? 5;
+    const primaryTabs = tabs ? tabs.items.slice(0, maxVisible) : [];
+    const overflowTabs = tabs ? tabs.items.slice(maxVisible) : [];
+    const activeOverflow = overflowTabs.find((t) => t.value === tabs?.value);
+    const activeTabValue =
+      tabs && primaryTabs.some((t) => t.value === tabs.value)
+        ? tabs.value
+        : "";
+
+    return (
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        {tabs && (
+          <div className="flex flex-wrap items-center gap-2">
+            <Tabs
+              value={activeTabValue}
+              onValueChange={(v) => {
+                if (v) tabs.onChange(String(v));
+              }}
+            >
+              <TabsList variant="line">
+                {primaryTabs.map((item) => (
+                  <TabsTrigger
+                    key={item.value}
+                    value={item.value}
+                    className="px-3"
+                  >
+                    {item.count !== undefined
+                      ? `${item.label} (${item.count})`
+                      : item.label}
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+            </Tabs>
+            {overflowTabs.length > 0 && (
+              <Select
+                value={activeOverflow ? activeOverflow.value : ""}
+                onValueChange={(v) => {
+                  if (v) tabs.onChange(String(v));
+                }}
+              >
+                <SelectTrigger size="sm" className="w-32 bg-card">
+                  <SelectValue>
+                    {activeOverflow
+                      ? activeOverflow.label
+                      : (tabs.moreLabel ?? "More")}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  {overflowTabs.map((item) => (
+                    <SelectItem key={item.value} value={item.value}>
+                      {item.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+          </div>
+        )}
+
+        <div className="flex flex-wrap items-center gap-2 lg:ml-auto">
+          {filters?.map((filter, idx) => {
+            const currentOpt = filter.options.find(
+              (o) => o.value === filter.value,
+            );
+            return (
+              <Select
+                key={filter.key ?? idx}
+                value={filter.value}
+                onValueChange={(v) => {
+                  if (v !== null && v !== undefined) {
+                    filter.onChange(String(v));
+                  }
+                }}
+              >
+                <SelectTrigger
+                  size="sm"
+                  className={cn("w-36 bg-card", filter.className)}
+                >
+                  <SelectValue>
+                    {currentOpt?.label ?? filter.placeholder ?? "Filter"}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  {filter.options.map((opt) => (
+                    <SelectItem key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            );
+          })}
+
+          {search && (
+            <div className={cn("relative w-full sm:w-60", search.className)}>
+              <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={search.value}
+                onChange={(e) => search.onChange(e.target.value)}
+                placeholder={search.placeholder ?? "Search..."}
+                className="h-8 bg-card pl-8 pr-7 text-sm"
+              />
+              {search.value && (
+                <button
+                  type="button"
+                  aria-label="Clear search"
+                  onClick={() => search.onChange("")}
+                  className="absolute top-1/2 right-2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                >
+                  <X className="size-3.5" />
+                </button>
+              )}
+            </div>
+          )}
+
+          {onResetFilters && hasActiveFilters && (
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className="h-8 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground"
+              onClick={onResetFilters}
+            >
+              <X className="size-3.5" />
+              Reset
+            </Button>
+          )}
+        </div>
+      </div>
+    );
+  };
+
   return (
     <div className={cn("flex min-w-0 flex-col gap-3", className)}>
-      {(toolbar || (enableColumnVisibility && hideableColumns.length > 0)) && (
+      {(toolbar ||
+        hasDeclarativeToolbar ||
+        (enableColumnVisibility && hideableColumns.length > 0)) && (
         <div className="flex flex-wrap items-end justify-between gap-2.5">
-          <div className="min-w-0 flex-1">{toolbar}</div>
+          <div className="min-w-0 flex-1">
+            {toolbar ?? renderDeclarativeToolbar()}
+          </div>
 
           {enableColumnVisibility && hideableColumns.length > 0 && (
             <DropdownMenu>
@@ -460,7 +685,7 @@ export function DataTable<TData, TValue = unknown>({
       )}
 
       {!isLoading && data.length === 0 ? (
-        (emptyState ?? (
+        (resolvedEmptyState ?? (
           <div className="rounded-xl border bg-card p-8 text-center text-sm text-muted-foreground">
             No records found.
           </div>

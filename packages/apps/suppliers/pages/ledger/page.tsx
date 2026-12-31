@@ -37,7 +37,6 @@ import {
   type SupplierLedgerRow,
 } from "../../lib/supplierUtils";
 import { useDebouncedValue } from "../../lib/useDebouncedValue";
-import { SupplierPayableDrawer } from "../../partials/SupplierPayableDrawer";
 import { suppliersPermission } from "../../permission";
 
 export default function SupplierLedgerPage() {

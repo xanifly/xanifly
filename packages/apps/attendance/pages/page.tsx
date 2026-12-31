@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
 import {
-  Calendar as CalendarIcon,
   CalendarCheck,
   CalendarOff,
   ChevronLeft,
@@ -47,9 +46,6 @@ import {
   EmptyTitle,
   Input,
   Label,
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
   SectionPageHeader,
   Select,
   SelectContent,

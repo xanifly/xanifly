@@ -7,7 +7,6 @@ import {
   FileJson,
   FileSpreadsheet,
   Plus,
-  Search,
   ShoppingBag,
   Trash2,
 } from "lucide-react";
@@ -32,23 +31,8 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-  Empty,
-  EmptyContent,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-  Input,
   SectionPageHeader,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
   Skeleton,
-  Tabs,
-  TabsList,
-  TabsTrigger,
   toast,
   type ColumnDef,
   type SortingState,
@@ -72,8 +56,6 @@ import {
   type OrderRow,
 } from "../../lib/orderUtils";
 import { useDebouncedValue } from "../../lib/useDebouncedValue";
-import { OrderDetailDrawer } from "../../partials/OrderDetailDrawer";
-import { OrderDrawer } from "../../partials/OrderDrawer";
 import { ordersPermission } from "../../permission";
 
 const PRIMARY_TABS = [
@@ -686,151 +668,84 @@ export default function OrdersListPage({
               )
             : undefined
         }
-        emptyState={
-          <Empty className="py-16">
-            <EmptyHeader>
-              <EmptyMedia variant="icon">
-                <ShoppingBag className="size-5" />
-              </EmptyMedia>
-              <EmptyTitle>No orders found</EmptyTitle>
-              <EmptyDescription>
-                Try changing filters or create a new order. Completed POS sales
-                appear here automatically.
-              </EmptyDescription>
-            </EmptyHeader>
-            {canCreate && (
-              <EmptyContent>
-                <Button size="sm" onClick={openCreateOrder}>
-                  <Plus className="mr-1.5 size-4" />
-                  New Order
-                </Button>
-              </EmptyContent>
-            )}
-          </Empty>
-        }
-        toolbar={
-          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-            <div className="min-w-0 overflow-x-auto pb-0.5">
-              <Tabs
-                value={statusTab}
-                onValueChange={(next) => {
-                  setStatusTab(next);
-                  setPage(1);
-                }}
-              >
-                <TabsList variant="line">
-                  {PRIMARY_TABS.map((t) => (
-                    <TabsTrigger key={t.value} value={t.value} className="px-2.5">
-                      {t.label}
-                      {t.value === "all" ? ` (${data.total})` : ""}
-                    </TabsTrigger>
-                  ))}
-                </TabsList>
-              </Tabs>
-            </div>
-
-            <div className="flex shrink-0 flex-wrap items-center gap-2">
-              <Select
-                value={
-                  MORE_STATUS_OPTIONS.some((o) => o.value === statusTab)
-                    ? statusTab
-                    : "more"
-                }
-                onValueChange={(v) => {
-                  if (!v || v === "more") {
-                    setStatusTab("all");
-                  } else {
-                    setStatusTab(v);
-                  }
-                  setPage(1);
-                }}
-              >
-                <SelectTrigger size="sm" className="w-32 bg-card">
-                  <SelectValue>
-                    {MORE_STATUS_OPTIONS.find((o) => o.value === statusTab)
-                      ?.label ?? "More Status"}
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="more">More Status</SelectItem>
-                  {MORE_STATUS_OPTIONS.map((o) => (
-                    <SelectItem key={o.value} value={o.value}>
-                      {o.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <div className="relative w-full sm:w-52">
-                <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  placeholder="Search order #, name, phone..."
-                  value={searchInput}
-                  onChange={(e) => {
-                    setSearchInput(e.target.value);
+        empty={{
+          icon: ShoppingBag,
+          title: "No orders found",
+          description:
+            "Try changing filters or create a new order. Completed POS sales appear here automatically.",
+          action: canCreate ? (
+            <Button size="sm" onClick={openCreateOrder}>
+              <Plus className="mr-1.5 size-4" />
+              New Order
+            </Button>
+          ) : undefined,
+        }}
+        tabs={{
+          value: statusTab,
+          onChange: (next) => {
+            setStatusTab(next);
+            setPage(1);
+          },
+          maxVisible: 5,
+          moreLabel: "More Status",
+          items: STATUS_TABS.map((t) => ({
+            value: t.value,
+            label: t.label,
+            ...(t.value === "all" ? { count: data.total } : {}),
+          })),
+        }}
+        search={{
+          value: searchInput,
+          onChange: (v) => {
+            setSearchInput(v);
+            setPage(1);
+          },
+          placeholder: "Search order #, name, phone...",
+          className: "sm:w-52",
+        }}
+        filters={[
+          {
+            key: "source",
+            value: sourceFilter,
+            onChange: (v) => {
+              setSourceFilter(v || "all");
+              setPage(1);
+            },
+            placeholder: "All Sources",
+            className: "w-32",
+            options: [
+              { value: "all", label: "All Sources" },
+              ...(Object.keys(ORDER_SOURCE_META) as OrderSource[]).map((s) => ({
+                value: s,
+                label: getOrderSourceMeta(s).label,
+              })),
+            ],
+          },
+          ...(canSwitchBranch
+            ? [
+                {
+                  key: "branch",
+                  value: effectiveBranchFilter,
+                  onChange: (v: string) => {
+                    setBranchFilter(v || "all");
                     setPage(1);
-                  }}
-                  className="h-8 bg-card pl-8 text-sm"
-                />
-              </div>
-
-              <Select
-                value={sourceFilter}
-                onValueChange={(v) => {
-                  setSourceFilter(v ?? "all");
-                  setPage(1);
-                }}
-              >
-                <SelectTrigger size="sm" className="w-32 bg-card">
-                  <SelectValue>
-                    {sourceFilter === "all"
-                      ? "All Sources"
-                      : getOrderSourceMeta(sourceFilter).label}
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All Sources</SelectItem>
-                  {(Object.keys(ORDER_SOURCE_META) as OrderSource[]).map(
-                    (s) => (
-                      <SelectItem key={s} value={s}>
-                        {getOrderSourceMeta(s).label}
-                      </SelectItem>
-                    ),
-                  )}
-                </SelectContent>
-              </Select>
-
-              {canSwitchBranch && (
-                <Select
-                  value={effectiveBranchFilter}
-                  onValueChange={(v) => {
-                    setBranchFilter(v ?? "all");
-                    setPage(1);
-                  }}
-                >
-                  <SelectTrigger size="sm" className="w-36 bg-card">
-                    <SelectValue>
-                      {effectiveBranchFilter === "all"
-                        ? "All Branches"
-                        : (branchNameMap.get(Number(effectiveBranchFilter)) ??
-                          "All Branches")}
-                    </SelectValue>
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">All Branches</SelectItem>
-                    {(isOwner
+                  },
+                  placeholder: "All Branches",
+                  className: "w-36",
+                  options: [
+                    { value: "all", label: "All Branches" },
+                    ...(isOwner
                       ? (metaState.data?.branches ?? [])
                       : allowedBranches
-                    ).map((b) => (
-                      <SelectItem key={b.id} value={String(b.id)}>
-                        {b.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              )}
-            </div>
-          </div>
-        }
+                    ).map((b) => ({
+                      value: String(b.id),
+                      label: b.name,
+                    })),
+                  ],
+                },
+              ]
+            : []),
+        ]}
       />
 
       <Dialog

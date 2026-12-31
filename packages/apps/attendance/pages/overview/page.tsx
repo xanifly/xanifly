@@ -29,8 +29,8 @@ import {
   CardContent,
   CardDescription,
   CardHeader,
-  CardSparkline,
   CardTitle,
+  KpiCard,
   CartesianGrid,
   ChartContainer,
   ChartLegend,
@@ -437,183 +437,68 @@ export default function AttendanceOverviewPage() {
 
       {/* Band 1: 5 KPI Cards with Sparklines */}
       <div className="grid grid-cols-2 gap-3 sm:gap-3.5 lg:grid-cols-5">
-        <Card className="relative gap-1.5 pb-6 [--card-spacing:--spacing(3.5)] sm:gap-2 sm:pb-7 sm:[--card-spacing:--spacing(5)]">
-          <CardHeader className="relative z-10 flex flex-row items-center justify-between gap-2 pb-1">
-            <CardTitle className="text-xs font-medium text-muted-foreground">
-              Total Staff
-            </CardTitle>
-            <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-sky-500/12 text-sky-600 dark:text-sky-400 sm:size-8">
-              <Users className="size-3.5 sm:size-4" />
-            </span>
-          </CardHeader>
-          <CardContent className="relative z-10">
-            {isLoading ? (
-              <Skeleton className="h-6 w-14 sm:h-7 sm:w-16" />
-            ) : (
-              <div className="font-mono text-base font-semibold tracking-tight sm:text-xl">
-                {stats.totalStaff}
-              </div>
-            )}
-            <p className="mt-1 text-[11px] leading-snug text-muted-foreground sm:text-xs">
-              {stats.attendanceRate}% attendance rate
-            </p>
-          </CardContent>
-          {!isLoading && (
-            <CardSparkline values={sparklines.staff} color="var(--chart-1)" />
-          )}
-        </Card>
-
-        <Card
-          role="button"
-          tabIndex={0}
+        <KpiCard
+          title="Total Staff"
+          value={stats.totalStaff}
+          subtitle={`${stats.attendanceRate}% attendance rate`}
+          icon={Users}
+          tone="sky"
+          sparkline={sparklines.staff}
+          isLoading={isLoading}
+        />
+        <KpiCard
+          title="Present"
+          value={stats.present}
+          subtitle={
+            stats.totalRecords > 0
+              ? `${Math.round((stats.present / stats.totalRecords) * 100)}% of records`
+              : "No records"
+          }
+          icon={CheckCircle2}
+          tone="emerald"
+          tintValue
+          sparkline={sparklines.present}
+          isLoading={isLoading}
           onClick={() => setActivityTab("present")}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" || e.key === " ") {
-              e.preventDefault();
-              setActivityTab("present");
-            }
-          }}
-          className="relative cursor-pointer gap-1.5 pb-6 [--card-spacing:--spacing(3.5)] transition-colors hover:ring-foreground/15 sm:gap-2 sm:pb-7 sm:[--card-spacing:--spacing(5)]"
-        >
-          <CardHeader className="relative z-10 flex flex-row items-center justify-between gap-2 pb-1">
-            <CardTitle className="text-xs font-medium text-muted-foreground">
-              Present
-            </CardTitle>
-            <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 sm:size-8">
-              <CheckCircle2 className="size-3.5 sm:size-4" />
-            </span>
-          </CardHeader>
-          <CardContent className="relative z-10">
-            {isLoading ? (
-              <Skeleton className="h-6 w-14 sm:h-7 sm:w-16" />
-            ) : (
-              <div className="font-mono text-base font-semibold tracking-tight text-emerald-600 dark:text-emerald-400 sm:text-xl">
-                {stats.present}
-              </div>
-            )}
-            <p className="mt-1 text-[11px] leading-snug text-muted-foreground sm:text-xs">
-              {stats.totalRecords > 0
-                ? `${Math.round((stats.present / stats.totalRecords) * 100)}% of records`
-                : "No records"}
-            </p>
-          </CardContent>
-          {!isLoading && (
-            <CardSparkline values={sparklines.present} color="var(--chart-2)" />
-          )}
-        </Card>
-
-        <Card
-          role="button"
-          tabIndex={0}
+        />
+        <KpiCard
+          title="Late"
+          value={stats.late}
+          subtitle={`${formatMinutesToHours(stats.lateMinutes)} total late`}
+          icon={Clock}
+          tone="amber"
+          tintValue
+          sparkline={sparklines.late}
+          isLoading={isLoading}
           onClick={() => setActivityTab("late")}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" || e.key === " ") {
-              e.preventDefault();
-              setActivityTab("late");
-            }
-          }}
-          className="relative cursor-pointer gap-1.5 pb-6 [--card-spacing:--spacing(3.5)] transition-colors hover:ring-foreground/15 sm:gap-2 sm:pb-7 sm:[--card-spacing:--spacing(5)]"
-        >
-          <CardHeader className="relative z-10 flex flex-row items-center justify-between gap-2 pb-1">
-            <CardTitle className="text-xs font-medium text-muted-foreground">
-              Late
-            </CardTitle>
-            <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-amber-500/12 text-amber-600 dark:text-amber-400 sm:size-8">
-              <Clock className="size-3.5 sm:size-4" />
-            </span>
-          </CardHeader>
-          <CardContent className="relative z-10">
-            {isLoading ? (
-              <Skeleton className="h-6 w-14 sm:h-7 sm:w-16" />
-            ) : (
-              <div className="font-mono text-base font-semibold tracking-tight text-amber-600 dark:text-amber-400 sm:text-xl">
-                {stats.late}
-              </div>
-            )}
-            <p className="mt-1 text-[11px] leading-snug text-muted-foreground sm:text-xs">
-              {formatMinutesToHours(stats.lateMinutes)} total late
-            </p>
-          </CardContent>
-          {!isLoading && (
-            <CardSparkline values={sparklines.late} color="var(--chart-3)" />
-          )}
-        </Card>
-
-        <Card
-          role="button"
-          tabIndex={0}
+        />
+        <KpiCard
+          title="Absent"
+          value={stats.absent}
+          subtitle={
+            stats.totalRecords > 0
+              ? `${Math.round((stats.absent / stats.totalRecords) * 100)}% of records`
+              : "No records"
+          }
+          icon={XCircle}
+          tone="rose"
+          tintValue
+          sparkline={sparklines.absent}
+          isLoading={isLoading}
           onClick={() => setActivityTab("absent")}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" || e.key === " ") {
-              e.preventDefault();
-              setActivityTab("absent");
-            }
-          }}
-          className="relative cursor-pointer gap-1.5 pb-6 [--card-spacing:--spacing(3.5)] transition-colors hover:ring-foreground/15 sm:gap-2 sm:pb-7 sm:[--card-spacing:--spacing(5)]"
-        >
-          <CardHeader className="relative z-10 flex flex-row items-center justify-between gap-2 pb-1">
-            <CardTitle className="text-xs font-medium text-muted-foreground">
-              Absent
-            </CardTitle>
-            <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-rose-500/12 text-rose-600 dark:text-rose-400 sm:size-8">
-              <XCircle className="size-3.5 sm:size-4" />
-            </span>
-          </CardHeader>
-          <CardContent className="relative z-10">
-            {isLoading ? (
-              <Skeleton className="h-6 w-14 sm:h-7 sm:w-16" />
-            ) : (
-              <div className="font-mono text-base font-semibold tracking-tight text-rose-600 dark:text-rose-400 sm:text-xl">
-                {stats.absent}
-              </div>
-            )}
-            <p className="mt-1 text-[11px] leading-snug text-muted-foreground sm:text-xs">
-              {stats.totalRecords > 0
-                ? `${Math.round((stats.absent / stats.totalRecords) * 100)}% of records`
-                : "No records"}
-            </p>
-          </CardContent>
-          {!isLoading && (
-            <CardSparkline values={sparklines.absent} color="var(--chart-5)" />
-          )}
-        </Card>
-
-        <Card
-          role="button"
-          tabIndex={0}
+        />
+        <KpiCard
+          title="On Leave"
+          value={stats.leave}
+          subtitle={`${formatMinutesToHours(stats.workMinutes)} logged`}
+          icon={CalendarOff}
+          tone="violet"
+          tintValue
+          sparkline={sparklines.leave}
+          isLoading={isLoading}
           onClick={() => setActivityTab("leave")}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" || e.key === " ") {
-              e.preventDefault();
-              setActivityTab("leave");
-            }
-          }}
-          className="relative col-span-2 cursor-pointer gap-1.5 pb-6 [--card-spacing:--spacing(3.5)] transition-colors hover:ring-foreground/15 sm:gap-2 sm:pb-7 sm:[--card-spacing:--spacing(5)] lg:col-span-1"
-        >
-          <CardHeader className="relative z-10 flex flex-row items-center justify-between gap-2 pb-1">
-            <CardTitle className="text-xs font-medium text-muted-foreground">
-              On Leave
-            </CardTitle>
-            <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-violet-500/12 text-violet-600 dark:text-violet-400 sm:size-8">
-              <CalendarOff className="size-3.5 sm:size-4" />
-            </span>
-          </CardHeader>
-          <CardContent className="relative z-10">
-            {isLoading ? (
-              <Skeleton className="h-6 w-14 sm:h-7 sm:w-16" />
-            ) : (
-              <div className="font-mono text-base font-semibold tracking-tight text-violet-600 dark:text-violet-400 sm:text-xl">
-                {stats.leave}
-              </div>
-            )}
-            <p className="mt-1 text-[11px] leading-snug text-muted-foreground sm:text-xs">
-              {formatMinutesToHours(stats.workMinutes)} logged
-            </p>
-          </CardContent>
-          {!isLoading && (
-            <CardSparkline values={sparklines.leave} color="var(--chart-4)" />
-          )}
-        </Card>
+          className="col-span-2 lg:col-span-1"
+        />
       </div>
 
       {/* Band 2: Daily Trend Chart (7) + Status Breakdown (5) */}

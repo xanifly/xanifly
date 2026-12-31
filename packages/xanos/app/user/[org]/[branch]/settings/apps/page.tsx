@@ -38,7 +38,6 @@ import {
 } from "@/partials/user/settings/AppActionDialogs";
 import {
   buildOrgAppCatalog,
-  getRequiredAppSet,
 } from "@/partials/user/settings/appsCatalog";
 import {
   getRequiredAppsForSolutions,

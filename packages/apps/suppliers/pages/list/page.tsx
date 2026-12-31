@@ -72,8 +72,6 @@ import {
 import { useDebouncedValue } from "../../lib/useDebouncedValue";
 import { DeleteConfirmDialog } from "../../partials/DeleteConfirmDialog";
 import { RowActionsMenu } from "../../partials/RowActionsMenu";
-import { SupplierDrawer } from "../../partials/SupplierDrawer";
-import { SupplierPayableDrawer } from "../../partials/SupplierPayableDrawer";
 import { suppliersPermission } from "../../permission";
 
 const EXPORT_FORMATS: ReadonlyArray<{

@@ -36,7 +36,6 @@ import {
   formatDateTime,
   formatQty,
   matchesVariantSearch,
-  TRANSFER_STATUS_META,
   type BranchOption,
   type InventoryStockRow,
   type StockTransferItemRow,

@@ -20,6 +20,7 @@ export * from "./components/ui/calendar";
 export * from "./components/ui/calendar-input";
 export * from "./components/ui/card";
 export * from "./components/ui/card-sparkline";
+export * from "./components/ui/kpi-card";
 export * from "./components/ui/carousel";
 export * from "./components/ui/chart";
 export * from "./components/ui/checkbox";

@@ -34,8 +34,8 @@ import {
   CardContent,
   CardDescription,
   CardHeader,
-  CardSparkline,
   CardTitle,
+  KpiCard,
   CartesianGrid,
   Cell,
   ChartContainer,
@@ -99,9 +99,6 @@ import {
   makeDateRangePreset,
   type DateRangeValue,
 } from "../partials/DateRangeFilter";
-import { BulkReceiveDrawer } from "../partials/BulkReceiveDrawer";
-import { StockAdjustDrawer } from "../partials/StockAdjustDrawer";
-import { TransferDrawer } from "../partials/TransferDrawer";
 import { inventoryPermission } from "../permission";
 
 const FLOW_CHART_CONFIG = {
@@ -645,194 +642,62 @@ export default function InventoryDashboardPage() {
 
       {/* Section 1A: 6 Financial Flow Cards (Opening + In - Out +- Adj - Loss = Closing) */}
       <div className="grid grid-cols-2 gap-3 sm:gap-3.5 lg:grid-cols-3 2xl:grid-cols-6">
-        <Card className="relative gap-1.5 pb-6 [--card-spacing:--spacing(3.5)] sm:gap-2 sm:pb-7 sm:[--card-spacing:--spacing(5)]">
-          <CardHeader className="relative z-10 flex flex-row items-center justify-between gap-2 pb-1">
-            <CardTitle className="text-xs font-medium text-muted-foreground">
-              Opening Stock Value
-            </CardTitle>
-            <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-slate-500/10 text-slate-600 dark:text-slate-300 sm:size-8">
-              <Package className="size-3.5 sm:size-4" />
-            </span>
-          </CardHeader>
-          <CardContent className="relative z-10">
-            {isLoading ? (
-              <Skeleton className="h-6 w-20 sm:h-7 sm:w-24" />
-            ) : (
-              <div className="font-mono text-base font-semibold tracking-tight sm:text-xl">
-                {formatMoney(openingStockValue, currency)}
-              </div>
-            )}
-            <p className="mt-1 text-[11px] leading-snug text-muted-foreground sm:text-xs">
-              At start of selected range
-            </p>
-          </CardContent>
-          {!isLoading && (
-            <CardSparkline
-              values={sparklines.inventoryValue}
-              color="var(--chart-1)"
-            />
-          )}
-        </Card>
-
-        <Card className="relative gap-1.5 pb-6 [--card-spacing:--spacing(3.5)] sm:gap-2 sm:pb-7 sm:[--card-spacing:--spacing(5)]">
-          <CardHeader className="relative z-10 flex flex-row items-center justify-between gap-2 pb-1">
-            <CardTitle className="text-xs font-medium text-muted-foreground">
-              Stock In Value
-            </CardTitle>
-            <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 sm:size-8">
-              <ArrowDown className="size-3.5 sm:size-4" />
-            </span>
-          </CardHeader>
-          <CardContent className="relative z-10">
-            {isLoading ? (
-              <Skeleton className="h-6 w-20 sm:h-7 sm:w-24" />
-            ) : (
-              <div className="font-mono text-base font-semibold tracking-tight sm:text-xl">
-                {formatMoney(movementStats.stockInValue, currency)}
-              </div>
-            )}
-            <p className="mt-1 text-[11px] leading-snug text-muted-foreground sm:text-xs">
-              {movementStats.stockInCount} in-movement
-              {movementStats.stockInCount === 1 ? "" : "s"} (+
-              {formatQty(movementStats.stockInQty, true)})
-            </p>
-          </CardContent>
-          {!isLoading && (
-            <CardSparkline
-              values={sparklines.stockIn}
-              color="var(--chart-2)"
-            />
-          )}
-        </Card>
-
-        <Card className="relative gap-1.5 pb-6 [--card-spacing:--spacing(3.5)] sm:gap-2 sm:pb-7 sm:[--card-spacing:--spacing(5)]">
-          <CardHeader className="relative z-10 flex flex-row items-center justify-between gap-2 pb-1">
-            <CardTitle className="text-xs font-medium text-muted-foreground">
-              Stock Out Value
-            </CardTitle>
-            <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-rose-500/12 text-rose-600 dark:text-rose-400 sm:size-8">
-              <ArrowUp className="size-3.5 sm:size-4" />
-            </span>
-          </CardHeader>
-          <CardContent className="relative z-10">
-            {isLoading ? (
-              <Skeleton className="h-6 w-20 sm:h-7 sm:w-24" />
-            ) : (
-              <div className="font-mono text-base font-semibold tracking-tight sm:text-xl">
-                {formatMoney(movementStats.stockOutValue, currency)}
-              </div>
-            )}
-            <p className="mt-1 text-[11px] leading-snug text-muted-foreground sm:text-xs">
-              {movementStats.stockOutCount} out-movement
-              {movementStats.stockOutCount === 1 ? "" : "s"} (−
-              {formatQty(movementStats.stockOutQty, true)})
-            </p>
-          </CardContent>
-          {!isLoading && (
-            <CardSparkline
-              values={sparklines.stockOut}
-              color="var(--chart-5)"
-            />
-          )}
-        </Card>
-
-        <Card className="relative gap-1.5 pb-6 [--card-spacing:--spacing(3.5)] sm:gap-2 sm:pb-7 sm:[--card-spacing:--spacing(5)]">
-          <CardHeader className="relative z-10 flex flex-row items-center justify-between gap-2 pb-1">
-            <CardTitle className="text-xs font-medium text-muted-foreground">
-              Closing Stock Value
-            </CardTitle>
-            <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-violet-500/12 text-violet-600 dark:text-violet-400 sm:size-8">
-              <Warehouse className="size-3.5 sm:size-4" />
-            </span>
-          </CardHeader>
-          <CardContent className="relative z-10">
-            {isLoading ? (
-              <Skeleton className="h-6 w-20 sm:h-7 sm:w-24" />
-            ) : (
-              <div className="font-mono text-base font-semibold tracking-tight sm:text-xl">
-                {formatMoney(closingStockValue, currency)}
-              </div>
-            )}
-            <p className="mt-1 text-[11px] leading-snug text-muted-foreground sm:text-xs">
-              Retail {formatMoney(stockStats.totalRetailValue, currency)} ·{" "}
-              {stockStats.marginPct}% margin
-            </p>
-          </CardContent>
-          {!isLoading && (
-            <CardSparkline
-              values={sparklines.inventoryValue}
-              color="var(--chart-4)"
-            />
-          )}
-        </Card>
-
-        <Card className="relative gap-1.5 pb-6 [--card-spacing:--spacing(3.5)] sm:gap-2 sm:pb-7 sm:[--card-spacing:--spacing(5)]">
-          <CardHeader className="relative z-10 flex flex-row items-center justify-between gap-2 pb-1">
-            <CardTitle className="text-xs font-medium text-muted-foreground">
-              Adjustment Value
-            </CardTitle>
-            <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-amber-500/12 text-amber-600 dark:text-amber-400 sm:size-8">
-              <SlidersHorizontal className="size-3.5 sm:size-4" />
-            </span>
-          </CardHeader>
-          <CardContent className="relative z-10">
-            {isLoading ? (
-              <Skeleton className="h-6 w-20 sm:h-7 sm:w-24" />
-            ) : (
-              <div className="font-mono text-base font-semibold tracking-tight sm:text-xl">
-                {movementStats.adjustmentValue < 0 ? "−" : ""}
-                {formatMoney(Math.abs(movementStats.adjustmentValue), currency)}
-              </div>
-            )}
-            <p className="mt-1 text-[11px] leading-snug text-muted-foreground sm:text-xs">
-              {movementStats.adjustmentCount} manual adjustment
-              {movementStats.adjustmentCount === 1 ? "" : "s"}
-            </p>
-          </CardContent>
-          {!isLoading && (
-            <CardSparkline
-              values={sparklines.adjustment}
-              color="var(--chart-3)"
-            />
-          )}
-        </Card>
-
-        <Card className="relative gap-1.5 pb-6 [--card-spacing:--spacing(3.5)] sm:gap-2 sm:pb-7 sm:[--card-spacing:--spacing(5)]">
-          <CardHeader className="relative z-10 flex flex-row items-center justify-between gap-2 pb-1">
-            <CardTitle className="text-xs font-medium text-muted-foreground">
-              Damage / Lost Value
-            </CardTitle>
-            <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-orange-500/12 text-orange-600 dark:text-orange-400 sm:size-8">
-              <Flame className="size-3.5 sm:size-4" />
-            </span>
-          </CardHeader>
-          <CardContent className="relative z-10">
-            {isLoading ? (
-              <Skeleton className="h-6 w-20 sm:h-7 sm:w-24" />
-            ) : (
-              <div
-                className={
-                  movementStats.damageLoss > 0
-                    ? "font-mono text-base font-semibold tracking-tight text-destructive sm:text-xl"
-                    : "font-mono text-base font-semibold tracking-tight sm:text-xl"
-                }
-              >
-                {formatMoney(movementStats.damageLoss, currency)}
-              </div>
-            )}
-            <p className="mt-1 text-[11px] leading-snug text-muted-foreground sm:text-xs">
-              {movementStats.damageCount} write-off entr
-              {movementStats.damageCount === 1 ? "y" : "ies"} (−
-              {formatQty(movementStats.damagedQty, true)})
-            </p>
-          </CardContent>
-          {!isLoading && (
-            <CardSparkline
-              values={sparklines.loss}
-              color="var(--chart-5)"
-            />
-          )}
-        </Card>
+        <KpiCard
+          title="Opening Stock Value"
+          value={formatMoney(openingStockValue, currency)}
+          subtitle="At start of selected range"
+          icon={Package}
+          tone="slate"
+          sparkline={sparklines.inventoryValue}
+          isLoading={isLoading}
+        />
+        <KpiCard
+          title="Stock In Value"
+          value={formatMoney(movementStats.stockInValue, currency)}
+          subtitle={`${movementStats.stockInCount} in-movement${movementStats.stockInCount === 1 ? "" : "s"} (+${formatQty(movementStats.stockInQty, true)})`}
+          icon={ArrowDown}
+          tone="emerald"
+          sparkline={sparklines.stockIn}
+          isLoading={isLoading}
+        />
+        <KpiCard
+          title="Stock Out Value"
+          value={formatMoney(movementStats.stockOutValue, currency)}
+          subtitle={`${movementStats.stockOutCount} out-movement${movementStats.stockOutCount === 1 ? "" : "s"} (−${formatQty(movementStats.stockOutQty, true)})`}
+          icon={ArrowUp}
+          tone="rose"
+          sparkline={sparklines.stockOut}
+          isLoading={isLoading}
+        />
+        <KpiCard
+          title="Closing Stock Value"
+          value={formatMoney(closingStockValue, currency)}
+          subtitle={`Retail ${formatMoney(stockStats.totalRetailValue, currency)} · ${stockStats.marginPct}% margin`}
+          icon={Warehouse}
+          tone="violet"
+          sparkline={sparklines.inventoryValue}
+          isLoading={isLoading}
+        />
+        <KpiCard
+          title="Adjustment Value"
+          value={`${movementStats.adjustmentValue < 0 ? "−" : ""}${formatMoney(Math.abs(movementStats.adjustmentValue), currency)}`}
+          subtitle={`${movementStats.adjustmentCount} manual adjustment${movementStats.adjustmentCount === 1 ? "" : "s"}`}
+          icon={SlidersHorizontal}
+          tone="amber"
+          sparkline={sparklines.adjustment}
+          isLoading={isLoading}
+        />
+        <KpiCard
+          title="Damage / Lost Value"
+          value={formatMoney(movementStats.damageLoss, currency)}
+          subtitle={`${movementStats.damageCount} write-off entr${movementStats.damageCount === 1 ? "y" : "ies"} (−${formatQty(movementStats.damagedQty, true)})`}
+          icon={Flame}
+          tone="orange"
+          tintValue={movementStats.damageLoss > 0}
+          sparkline={sparklines.loss}
+          sparklineColor="var(--chart-5)"
+          isLoading={isLoading}
+        />
       </div>
 
       {/* Section 1B: 4 Operational & Risk Alert Cards (Click to Inspect) */}

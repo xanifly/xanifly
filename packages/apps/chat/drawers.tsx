@@ -1,11 +1,9 @@
 import { useState } from "react";
-import { Loader2, Pencil, Plus, Search, Trash2, Zap } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { navigate } from "xanix";
 import { useSync } from "xansync";
 import {
   Auth,
-  Confirm,
-  Drawer,
   fetchOrgIntegrations,
   orgBranchHref,
   type AppDrawerComponentProps,
@@ -13,7 +11,6 @@ import {
 } from "xanos";
 import { useUserBranchWorkspace } from "xanos/hooks";
 import {
-  Badge,
   Button,
   Input,
   Label,
@@ -23,7 +20,6 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-  Switch,
   Textarea,
   toast,
 } from "xanos/ui";
@@ -35,7 +31,6 @@ import {
 } from "./db";
 import { CHANNEL_META, type CallMeta } from "./lib/chatMeta";
 import { normalizePhone } from "./lib/phone";
-import { chatPermission } from "./permission";
 
 const OUTBOUND_CHANNELS: ConversationChannel[] = ["whatsapp", "sms"];
 

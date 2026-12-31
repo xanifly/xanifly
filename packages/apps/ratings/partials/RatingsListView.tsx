@@ -5,9 +5,7 @@ import {
   MoreHorizontal,
   Pencil,
   Plus,
-  Search,
   Star,
-  ThumbsUp,
   Trash2,
 } from "lucide-react";
 import { useSync } from "xansync";
@@ -16,10 +14,6 @@ import { useUserBranchWorkspace } from "xanos/hooks";
 import {
   Badge,
   Button,
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
   DataTable,
   DataTableColumnHeader,
   DropdownMenu,
@@ -27,14 +21,7 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-  Input,
   SectionPageHeader,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-  Skeleton,
   toast,
 } from "xanos/ui";
 import { type ColumnDef, type SortingState } from "@tanstack/react-table";
@@ -476,117 +463,80 @@ export function RatingsListView({
             </Button>
           ) : null
         }
-        toolbar={
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="relative min-w-48 flex-1 sm:max-w-xs">
-              <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                value={search}
-                onChange={(e) => {
-                  setSearch(e.target.value);
-                  setPage(1);
-                }}
-                placeholder="Search target, title, feedback..."
-                className="h-8 pl-8 text-xs"
-              />
-            </div>
-
-            <Select
-              value={starFilter}
-              onValueChange={(v) => {
-                if (v) {
-                  setStarFilter(String(v));
-                  setPage(1);
-                }
-              }}
-            >
-              <SelectTrigger size="sm" className="w-32 bg-card">
-                <SelectValue>
-                  {starFilter === "all" ? "All Stars" : `${starFilter} Stars`}
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Stars</SelectItem>
-                {[5, 4, 3, 2, 1].map((s) => (
-                  <SelectItem key={s} value={String(s)}>
-                    {s} Star{s > 1 ? "s" : ""}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-
-            {mode === "all" && (
-              <Select
-                value={statusFilter}
-                onValueChange={(v) => {
-                  if (v) {
-                    setStatusFilter(String(v));
+        search={{
+          value: search,
+          onChange: (v) => {
+            setSearch(v);
+            setPage(1);
+          },
+          placeholder: "Search target, title, feedback...",
+        }}
+        filters={[
+          {
+            key: "stars",
+            value: starFilter,
+            onChange: (v) => {
+              setStarFilter(v);
+              setPage(1);
+            },
+            placeholder: "All Stars",
+            className: "w-32",
+            options: [
+              { value: "all", label: "All Stars" },
+              ...[5, 4, 3, 2, 1].map((s) => ({
+                value: String(s),
+                label: `${s} Star${s > 1 ? "s" : ""}`,
+              })),
+            ],
+          },
+          ...(mode === "all"
+            ? [
+                {
+                  key: "status",
+                  value: statusFilter,
+                  onChange: (v: string) => {
+                    setStatusFilter(v);
                     setPage(1);
-                  }
-                }}
-              >
-                <SelectTrigger size="sm" className="w-36 bg-card">
-                  <SelectValue>
-                    {statusFilter === "all"
-                      ? "All Statuses"
-                      : RATING_STATUS_META[statusFilter as RatingStatus]?.label}
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All Statuses</SelectItem>
-                  <SelectItem value="published">Published</SelectItem>
-                  <SelectItem value="flagged">Flagged</SelectItem>
-                  <SelectItem value="resolved">Resolved</SelectItem>
-                </SelectContent>
-              </Select>
-            )}
-
-            {!lockedSourceApp && meta.availableApps.length > 0 && (
-              <Select
-                value={appFilter}
-                onValueChange={(v) => {
-                  if (v) {
-                    setAppFilter(String(v));
+                  },
+                  placeholder: "All Statuses",
+                  options: [
+                    { value: "all", label: "All Statuses" },
+                    { value: "published", label: "Published" },
+                    { value: "flagged", label: "Flagged" },
+                    { value: "resolved", label: "Resolved" },
+                  ],
+                },
+              ]
+            : []),
+          ...(!lockedSourceApp && meta.availableApps.length > 0
+            ? [
+                {
+                  key: "app",
+                  value: appFilter,
+                  onChange: (v: string) => {
+                    setAppFilter(v);
                     setPage(1);
-                  }
-                }}
-              >
-                <SelectTrigger size="sm" className="w-36 bg-card">
-                  <SelectValue>
-                    {appFilter === "all"
-                      ? "All Apps"
-                      : formatRatingAppName(appFilter)}
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All Apps</SelectItem>
-                  {meta.availableApps.map((app) => (
-                    <SelectItem key={app} value={app}>
-                      {formatRatingAppName(app)}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            )}
-
-            {hasFilters && (
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                onClick={() => {
-                  setSearch("");
-                  setStatusFilter("all");
-                  setStarFilter("all");
-                  setAppFilter("all");
-                  setPage(1);
-                }}
-              >
-                Reset
-              </Button>
-            )}
-          </div>
-        }
+                  },
+                  placeholder: "All Apps",
+                  options: [
+                    { value: "all", label: "All Apps" },
+                    ...meta.availableApps.map((app) => ({
+                      value: app,
+                      label: formatRatingAppName(app),
+                    })),
+                  ],
+                },
+              ]
+            : []),
+        ]}
+        hasActiveFilters={hasFilters}
+        onResetFilters={() => {
+          setSearch("");
+          setStatusFilter("all");
+          setStarFilter("all");
+          setAppFilter("all");
+          setPage(1);
+        }}
       />
     </div>
   );

@@ -67,7 +67,6 @@ import {
   type ShipmentRow,
 } from "../../lib/shipmentUtils";
 import { useDebouncedValue } from "../../lib/useDebouncedValue";
-import { ShipmentDrawer } from "../../partials/ShipmentDrawer";
 import { shipmentsPermission } from "../../permission";
 
 const STATUS_TABS = [

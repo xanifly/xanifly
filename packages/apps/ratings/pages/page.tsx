@@ -9,6 +9,7 @@ import {
   CardContent,
   CardHeader,
   CardTitle,
+  KpiCard,
   SectionPageHeader,
   Skeleton,
 } from "xanos/ui";
@@ -80,79 +81,48 @@ export default function RatingsOverviewPage() {
         }
       />
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Card className="gap-1.5 py-4">
-          <CardHeader className="flex flex-row items-center justify-between pb-0">
-            <CardTitle className="text-xs font-medium text-muted-foreground">
-              Average Rating
-            </CardTitle>
-            <Star className="size-4 fill-amber-400 text-amber-400" />
-          </CardHeader>
-          <CardContent>
-            {isLoading ? (
-              <Skeleton className="h-7 w-16" />
-            ) : (
-              <div className="text-2xl font-bold">
-                {(meta?.stats.average ?? 0).toFixed(1)}
-                <span className="ml-1 text-xs font-normal text-muted-foreground">
-                  / 5.0
-                </span>
-              </div>
-            )}
-          </CardContent>
-        </Card>
-
-        <Card className="gap-1.5 py-4">
-          <CardHeader className="flex flex-row items-center justify-between pb-0">
-            <CardTitle className="text-xs font-medium text-muted-foreground">
-              Total Ratings
-            </CardTitle>
-            <ThumbsUp className="size-4 text-sky-500" />
-          </CardHeader>
-          <CardContent>
-            {isLoading ? (
-              <Skeleton className="h-7 w-16" />
-            ) : (
-              <div className="text-2xl font-bold">{meta?.stats.total ?? 0}</div>
-            )}
-          </CardContent>
-        </Card>
-
-        <Card className="gap-1.5 py-4">
-          <CardHeader className="flex flex-row items-center justify-between pb-0">
-            <CardTitle className="text-xs font-medium text-muted-foreground">
-              5-Star Share
-            </CardTitle>
-            <CheckCircle2 className="size-4 text-emerald-500" />
-          </CardHeader>
-          <CardContent>
-            {isLoading ? (
-              <Skeleton className="h-7 w-16" />
-            ) : (
-              <div className="text-2xl font-bold">
-                {meta?.stats.fiveStarPct ?? 0}%
-              </div>
-            )}
-          </CardContent>
-        </Card>
-
-        <Card className="gap-1.5 py-4">
-          <CardHeader className="flex flex-row items-center justify-between pb-0">
-            <CardTitle className="text-xs font-medium text-muted-foreground">
-              Flagged / Follow-up
-            </CardTitle>
-            <Flag className="size-4 text-rose-500" />
-          </CardHeader>
-          <CardContent>
-            {isLoading ? (
-              <Skeleton className="h-7 w-16" />
-            ) : (
-              <div className="text-2xl font-bold">
-                {meta?.stats.flagged ?? 0}
-              </div>
-            )}
-          </CardContent>
-        </Card>
+      <div className="grid grid-cols-2 gap-3 sm:gap-3.5 lg:grid-cols-4">
+        <KpiCard
+          title="Average Rating"
+          value={
+            <>
+              {(meta?.stats.average ?? 0).toFixed(1)}
+              <span className="ml-1 text-xs font-normal text-muted-foreground">
+                / 5.0
+              </span>
+            </>
+          }
+          subtitle="Across all reviews"
+          icon={Star}
+          tone="amber"
+          isLoading={isLoading}
+        />
+        <KpiCard
+          title="Total Ratings"
+          value={meta?.stats.total ?? 0}
+          subtitle="Submitted ratings"
+          icon={ThumbsUp}
+          tone="sky"
+          isLoading={isLoading}
+        />
+        <KpiCard
+          title="5-Star Share"
+          value={`${meta?.stats.fiveStarPct ?? 0}%`}
+          subtitle="Top-rated feedback"
+          icon={CheckCircle2}
+          tone="emerald"
+          tintValue
+          isLoading={isLoading}
+        />
+        <KpiCard
+          title="Flagged / Follow-up"
+          value={meta?.stats.flagged ?? 0}
+          subtitle="Needs attention"
+          icon={Flag}
+          tone="rose"
+          tintValue
+          isLoading={isLoading}
+        />
       </div>
 
       <div className="grid gap-4 lg:grid-cols-5">

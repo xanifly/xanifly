@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Banknote, Eye, Loader2, Plus, Printer, Receipt, RotateCcw, Search } from "lucide-react";
+import { Banknote, Eye, Loader2, Plus, Printer, Receipt, RotateCcw } from "lucide-react";
 import { useSync } from "xansync";
 import { Auth, Drawer } from "xanos";
 import { useUserBranchWorkspace } from "xanos/hooks";
@@ -8,27 +8,14 @@ import {
   Badge,
   Button,
   DataTable,
-  Empty,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
   Input,
   Label,
   SectionPageHeader,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
   Sheet,
   SheetContent,
   SheetHeader,
   SheetTitle,
   Skeleton,
-  Tabs,
-  TabsList,
-  TabsTrigger,
   Textarea,
   toast,
   type ColumnDef,
@@ -389,84 +376,52 @@ export default function PosSalesPage() {
             setPage(1);
           },
         }}
-        toolbar={
-          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-            <Tabs
-              value={statusTab}
-              onValueChange={(v) => {
-                setStatusTab(v);
-                setPage(1);
-              }}
-            >
-              <TabsList variant="line">
-                <TabsTrigger value="all" className="px-3">
-                  All
-                </TabsTrigger>
-                <TabsTrigger value="completed" className="px-3">
-                  Completed
-                </TabsTrigger>
-                <TabsTrigger value="refunded" className="px-3">
-                  Refunded
-                </TabsTrigger>
-              </TabsList>
-            </Tabs>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <Select
-                value={methodFilter}
-                onValueChange={(v) => {
-                  setMethodFilter(v ?? "all");
-                  setPage(1);
-                }}
-              >
-                <SelectTrigger size="sm" className="w-40 bg-card">
-                  <SelectValue>
-                    {methodFilter === "all"
-                      ? "All Methods"
-                      : (POS_PAYMENT_LABELS[
-                          methodFilter as keyof typeof POS_PAYMENT_LABELS
-                        ] ?? "All Methods")}
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All Methods</SelectItem>
-                  <SelectItem value="cash">Cash</SelectItem>
-                  <SelectItem value="card">Card</SelectItem>
-                  <SelectItem value="mobile_banking">Mobile Banking</SelectItem>
-                  <SelectItem value="split">Split Payment</SelectItem>
-                  <SelectItem value="due">Due / Credit</SelectItem>
-                </SelectContent>
-              </Select>
-
-              <div className="relative w-full sm:w-60">
-                <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  placeholder="Search receipt #, customer..."
-                  value={query}
-                  onChange={(e) => {
-                    setQuery(e.target.value);
-                    setPage(1);
-                  }}
-                  className="h-8 bg-card pl-8 text-sm"
-                />
-              </div>
-            </div>
-          </div>
-        }
-        emptyState={
-          <Empty className="border bg-card py-12">
-            <EmptyHeader>
-              <EmptyMedia variant="icon">
-                <Receipt />
-              </EmptyMedia>
-              <EmptyTitle>No POS receipts yet</EmptyTitle>
-              <EmptyDescription>
-                Completed counter sales will appear here for reprinting and
-                refunds.
-              </EmptyDescription>
-            </EmptyHeader>
-          </Empty>
-        }
+        tabs={{
+          value: statusTab,
+          onChange: (v) => {
+            setStatusTab(v);
+            setPage(1);
+          },
+          items: [
+            { value: "all", label: "All" },
+            { value: "completed", label: "Completed" },
+            { value: "refunded", label: "Refunded" },
+          ],
+        }}
+        filters={[
+          {
+            key: "method",
+            value: methodFilter,
+            onChange: (v) => {
+              setMethodFilter(v || "all");
+              setPage(1);
+            },
+            placeholder: "All Methods",
+            className: "w-40",
+            options: [
+              { value: "all", label: "All Methods" },
+              { value: "cash", label: "Cash" },
+              { value: "card", label: "Card" },
+              { value: "mobile_banking", label: "Mobile Banking" },
+              { value: "split", label: "Split Payment" },
+              { value: "due", label: "Due / Credit" },
+            ],
+          },
+        ]}
+        search={{
+          value: query,
+          onChange: (v) => {
+            setQuery(v);
+            setPage(1);
+          },
+          placeholder: "Search receipt #, customer...",
+        }}
+        empty={{
+          icon: Receipt,
+          title: "No POS receipts yet",
+          description:
+            "Completed counter sales will appear here for reprinting and refunds.",
+        }}
       />
 
       <ReceiptDialog

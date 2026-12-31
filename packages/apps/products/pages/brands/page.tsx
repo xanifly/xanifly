@@ -22,7 +22,6 @@ import {
 } from "xanos/ui";
 import { ProductBrandModel } from "../../db";
 import { mapBrandRow, type ProductBrandRow } from "../../lib/productUtils";
-import { BrandDrawer } from "../../partials/BrandDrawer";
 import { DeleteConfirmDialog } from "../../partials/DeleteConfirmDialog";
 import { RowActionsMenu } from "../../partials/RowActionsMenu";
 import { useDebouncedValue } from "../../lib/useDebouncedValue";

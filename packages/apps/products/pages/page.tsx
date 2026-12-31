@@ -29,8 +29,8 @@ import {
   CardContent,
   CardDescription,
   CardHeader,
-  CardSparkline,
   CardTitle,
+  KpiCard,
   CartesianGrid,
   Cell,
   ChartContainer,
@@ -83,7 +83,6 @@ import {
   type ProductRow,
   type ProductVariantRow,
 } from "../lib/productUtils";
-import { ProductDrawer } from "../partials/ProductDrawer";
 import { productsPermission } from "../permission";
 
 const ISSUE_LABELS: Record<ProductHealthIssue, string> = {
@@ -712,187 +711,71 @@ export default function ProductsOverviewPage() {
                 : "grid grid-cols-2 gap-3 sm:gap-3.5 lg:grid-cols-4"
             }
           >
-            <Card className="relative gap-1.5 pb-6 [--card-spacing:--spacing(3.5)] sm:gap-2 sm:pb-7 sm:[--card-spacing:--spacing(5)]">
-              <CardHeader className="relative z-10 flex flex-row items-center justify-between gap-2 pb-1">
-                <CardTitle className="text-xs font-medium text-muted-foreground">
-                  Total Products
-                </CardTitle>
-                <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-slate-500/10 text-slate-600 dark:text-slate-300 sm:size-8">
-                  <Package className="size-3.5 sm:size-4" />
-                </span>
-              </CardHeader>
-              <CardContent className="relative z-10">
-                {isLoading ? (
-                  <Skeleton className="h-6 w-16 sm:h-7 sm:w-20" />
-                ) : (
-                  <div className="font-mono text-base font-semibold tracking-tight sm:text-xl">
-                    {scopedBundle.products.length}
-                  </div>
-                )}
-                <p className="mt-1 text-[11px] leading-snug text-muted-foreground sm:text-xs">
-                  {stats.activeCount} active · {stats.draftCount} draft
-                </p>
-              </CardContent>
-              {!isLoading && (
-                <CardSparkline
-                  values={sparklines.products}
-                  color="var(--chart-1)"
-                />
-              )}
-            </Card>
-
-            <Card className="relative gap-1.5 pb-6 [--card-spacing:--spacing(3.5)] sm:gap-2 sm:pb-7 sm:[--card-spacing:--spacing(5)]">
-              <CardHeader className="relative z-10 flex flex-row items-center justify-between gap-2 pb-1">
-                <CardTitle className="text-xs font-medium text-muted-foreground">
-                  Variants &amp; SKUs
-                </CardTitle>
-                <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-sky-500/12 text-sky-600 dark:text-sky-400 sm:size-8">
-                  <Layers className="size-3.5 sm:size-4" />
-                </span>
-              </CardHeader>
-              <CardContent className="relative z-10">
-                {isLoading ? (
-                  <Skeleton className="h-6 w-16 sm:h-7 sm:w-20" />
-                ) : (
-                  <div className="font-mono text-base font-semibold tracking-tight sm:text-xl">
-                    {scopedBundle.variants.length}
-                  </div>
-                )}
-                <p className="mt-1 text-[11px] leading-snug text-muted-foreground sm:text-xs">
-                  {stats.multiVariantProducts} multi-variant ·{" "}
-                  {stats.singleVariantProducts} single
-                </p>
-              </CardContent>
-              {!isLoading && (
-                <CardSparkline
-                  values={sparklines.variants}
-                  color="var(--chart-4)"
-                />
-              )}
-            </Card>
-
+            <KpiCard
+              title="Total Products"
+              value={scopedBundle.products.length}
+              subtitle={`${stats.activeCount} active · ${stats.draftCount} draft`}
+              icon={Package}
+              tone="slate"
+              sparkline={sparklines.products}
+              isLoading={isLoading}
+            />
+            <KpiCard
+              title="Variants & SKUs"
+              value={scopedBundle.variants.length}
+              subtitle={`${stats.multiVariantProducts} multi-variant · ${stats.singleVariantProducts} single`}
+              icon={Layers}
+              tone="sky"
+              sparkline={sparklines.variants}
+              isLoading={isLoading}
+            />
             {canViewCost && (
-              <Card className="relative gap-1.5 pb-6 [--card-spacing:--spacing(3.5)] sm:gap-2 sm:pb-7 sm:[--card-spacing:--spacing(5)]">
-                <CardHeader className="relative z-10 flex flex-row items-center justify-between gap-2 pb-1">
-                  <CardTitle className="text-xs font-medium text-muted-foreground">
-                    Catalog Cost Value
-                  </CardTitle>
-                  <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-amber-500/12 text-amber-600 dark:text-amber-400 sm:size-8">
-                    <Warehouse className="size-3.5 sm:size-4" />
-                  </span>
-                </CardHeader>
-                <CardContent className="relative z-10">
-                  {isLoading ? (
-                    <Skeleton className="h-6 w-20 sm:h-7 sm:w-24" />
-                  ) : (
-                    <div className="font-mono text-base font-semibold tracking-tight sm:text-xl">
-                      {formatMoney(stockSummary.totalCostValue, currency)}
-                    </div>
-                  )}
-                  <p className="mt-1 text-[11px] leading-snug text-muted-foreground sm:text-xs">
-                    {stockSummary.totalUnits} units in {branch.name}
-                  </p>
-                </CardContent>
-                {!isLoading && (
-                  <CardSparkline
-                    values={sparklines.costValue}
-                    color="var(--chart-3)"
-                  />
-                )}
-              </Card>
+              <KpiCard
+                title="Catalog Cost Value"
+                value={formatMoney(stockSummary.totalCostValue, currency)}
+                subtitle={`${stockSummary.totalUnits} units in ${branch.name}`}
+                icon={Warehouse}
+                tone="amber"
+                sparkline={sparklines.costValue}
+                isLoading={isLoading}
+              />
             )}
-
-            <Card className="relative gap-1.5 pb-6 [--card-spacing:--spacing(3.5)] sm:gap-2 sm:pb-7 sm:[--card-spacing:--spacing(5)]">
-              <CardHeader className="relative z-10 flex flex-row items-center justify-between gap-2 pb-1">
-                <CardTitle className="text-xs font-medium text-muted-foreground">
-                  Catalog Retail Value
-                </CardTitle>
-                <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 sm:size-8">
-                  <Sparkles className="size-3.5 sm:size-4" />
-                </span>
-              </CardHeader>
-              <CardContent className="relative z-10">
-                {isLoading ? (
-                  <Skeleton className="h-6 w-20 sm:h-7 sm:w-24" />
-                ) : (
-                  <div className="font-mono text-base font-semibold tracking-tight sm:text-xl">
-                    {formatMoney(stockSummary.totalRetailValue, currency)}
-                  </div>
-                )}
-                <p className="mt-1 text-[11px] leading-snug text-muted-foreground sm:text-xs">
-                  {canViewCost
-                    ? `Est. profit ${formatMoney(stockSummary.totalRetailValue - stockSummary.totalCostValue, currency)}`
-                    : `${stockSummary.totalUnits} units in ${branch.name}`}
-                </p>
-              </CardContent>
-              {!isLoading && (
-                <CardSparkline
-                  values={sparklines.retailValue}
-                  color="var(--chart-2)"
-                />
-              )}
-            </Card>
-
-            <Card className="relative gap-1.5 pb-6 [--card-spacing:--spacing(3.5)] sm:gap-2 sm:pb-7 sm:[--card-spacing:--spacing(5)]">
-              <CardHeader className="relative z-10 flex flex-row items-center justify-between gap-2 pb-1">
-                <CardTitle className="text-xs font-medium text-muted-foreground">
-                  Avg Selling Price
-                </CardTitle>
-                <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-violet-500/12 text-violet-600 dark:text-violet-400 sm:size-8">
-                  <Tag className="size-3.5 sm:size-4" />
-                </span>
-              </CardHeader>
-              <CardContent className="relative z-10">
-                {isLoading ? (
-                  <Skeleton className="h-6 w-20 sm:h-7 sm:w-24" />
-                ) : (
-                  <div className="font-mono text-base font-semibold tracking-tight sm:text-xl">
-                    {formatMoney(stats.avgSellingPrice, currency)}
-                  </div>
-                )}
-                <p className="mt-1 text-[11px] leading-snug text-muted-foreground sm:text-xs">
-                  {canViewCost
-                    ? `Avg cost ${formatMoney(stats.avgCostPrice, currency)}`
-                    : "Catalog selling average"}
-                </p>
-              </CardContent>
-              {!isLoading && (
-                <CardSparkline
-                  values={sparklines.sellingPrice}
-                  color="var(--chart-4)"
-                />
-              )}
-            </Card>
-
+            <KpiCard
+              title="Catalog Retail Value"
+              value={formatMoney(stockSummary.totalRetailValue, currency)}
+              subtitle={
+                canViewCost
+                  ? `Est. profit ${formatMoney(stockSummary.totalRetailValue - stockSummary.totalCostValue, currency)}`
+                  : `${stockSummary.totalUnits} units in ${branch.name}`
+              }
+              icon={Sparkles}
+              tone="emerald"
+              sparkline={sparklines.retailValue}
+              isLoading={isLoading}
+            />
+            <KpiCard
+              title="Avg Selling Price"
+              value={formatMoney(stats.avgSellingPrice, currency)}
+              subtitle={
+                canViewCost
+                  ? `Avg cost ${formatMoney(stats.avgCostPrice, currency)}`
+                  : "Catalog selling average"
+              }
+              icon={Tag}
+              tone="violet"
+              sparkline={sparklines.sellingPrice}
+              isLoading={isLoading}
+            />
             {canViewCost && (
-              <Card className="relative gap-1.5 pb-6 [--card-spacing:--spacing(3.5)] sm:gap-2 sm:pb-7 sm:[--card-spacing:--spacing(5)]">
-                <CardHeader className="relative z-10 flex flex-row items-center justify-between gap-2 pb-1">
-                  <CardTitle className="text-xs font-medium text-muted-foreground">
-                    Avg Gross Margin
-                  </CardTitle>
-                  <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 sm:size-8">
-                    <TrendingUp className="size-3.5 sm:size-4" />
-                  </span>
-                </CardHeader>
-                <CardContent className="relative z-10">
-                  {isLoading ? (
-                    <Skeleton className="h-6 w-16 sm:h-7 sm:w-20" />
-                  ) : (
-                    <div className="font-mono text-base font-semibold tracking-tight sm:text-xl">
-                      {stats.avgMarginPct.toFixed(1)}%
-                    </div>
-                  )}
-                  <p className="mt-1 text-[11px] leading-snug text-muted-foreground sm:text-xs">
-                    +{formatMoney(stats.avgProfit, currency)} avg / unit
-                  </p>
-                </CardContent>
-                {!isLoading && (
-                  <CardSparkline
-                    values={sparklines.margin}
-                    color="var(--chart-2)"
-                  />
-                )}
-              </Card>
+              <KpiCard
+                title="Avg Gross Margin"
+                value={`${stats.avgMarginPct.toFixed(1)}%`}
+                subtitle={`+${formatMoney(stats.avgProfit, currency)} avg / unit`}
+                icon={TrendingUp}
+                tone="emerald"
+                sparkline={sparklines.margin}
+                isLoading={isLoading}
+              />
             )}
           </div>
 

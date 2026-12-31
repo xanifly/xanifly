@@ -21,6 +21,7 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
+  KpiCard,
   CartesianGrid,
   ChartContainer,
   ChartTooltip,
@@ -199,122 +200,54 @@ export default function TasksOverviewPage() {
 
       {/* Priority-First KPI Cards */}
       <div className="grid grid-cols-2 gap-3 sm:gap-3.5 lg:grid-cols-5">
-        <Card className="gap-1.5 [--card-spacing:--spacing(3.5)] sm:gap-2 sm:[--card-spacing:--spacing(5)]">
-          <CardHeader className="flex flex-row items-center justify-between gap-2 pb-1">
-            <CardTitle className="text-xs font-medium text-muted-foreground">
-              Urgent &amp; High
-            </CardTitle>
-            <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-rose-500/12 text-rose-600 dark:text-rose-400 sm:size-8">
-              <Flame className="size-3.5 sm:size-4" />
-            </span>
-          </CardHeader>
-          <CardContent>
-            {isLoading ? (
-              <Skeleton className="h-6 w-12 sm:h-7 sm:w-14" />
-            ) : (
-              <div className="font-mono text-xl font-semibold tracking-tight text-rose-600 dark:text-rose-400 sm:text-2xl">
-                {stats.urgentHigh}
-              </div>
-            )}
-            <p className="mt-1 text-[11px] leading-snug text-muted-foreground sm:text-xs">
-              {stats.urgent} urgent · {stats.high} high
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card className="gap-1.5 [--card-spacing:--spacing(3.5)] sm:gap-2 sm:[--card-spacing:--spacing(5)]">
-          <CardHeader className="flex flex-row items-center justify-between gap-2 pb-1">
-            <CardTitle className="text-xs font-medium text-muted-foreground">
-              Overdue
-            </CardTitle>
-            <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-orange-500/12 text-orange-600 dark:text-orange-400 sm:size-8">
-              <AlertTriangle className="size-3.5 sm:size-4" />
-            </span>
-          </CardHeader>
-          <CardContent>
-            {isLoading ? (
-              <Skeleton className="h-6 w-12 sm:h-7 sm:w-14" />
-            ) : (
-              <div className="font-mono text-xl font-semibold tracking-tight sm:text-2xl">
-                {stats.overdue}
-              </div>
-            )}
-            <p className="mt-1 text-[11px] leading-snug text-muted-foreground sm:text-xs">
-              Past due date
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card className="gap-1.5 [--card-spacing:--spacing(3.5)] sm:gap-2 sm:[--card-spacing:--spacing(5)]">
-          <CardHeader className="flex flex-row items-center justify-between gap-2 pb-1">
-            <CardTitle className="text-xs font-medium text-muted-foreground">
-              Due Today
-            </CardTitle>
-            <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-amber-500/12 text-amber-600 dark:text-amber-400 sm:size-8">
-              <CalendarClock className="size-3.5 sm:size-4" />
-            </span>
-          </CardHeader>
-          <CardContent>
-            {isLoading ? (
-              <Skeleton className="h-6 w-12 sm:h-7 sm:w-14" />
-            ) : (
-              <div className="font-mono text-xl font-semibold tracking-tight sm:text-2xl">
-                {stats.today}
-              </div>
-            )}
-            <p className="mt-1 text-[11px] leading-snug text-muted-foreground sm:text-xs">
-              Scheduled today
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card className="gap-1.5 [--card-spacing:--spacing(3.5)] sm:gap-2 sm:[--card-spacing:--spacing(5)]">
-          <CardHeader className="flex flex-row items-center justify-between gap-2 pb-1">
-            <CardTitle className="text-xs font-medium text-muted-foreground">
-              Open Tasks
-            </CardTitle>
-            <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-sky-500/12 text-sky-600 dark:text-sky-400 sm:size-8">
-              <ListTodo className="size-3.5 sm:size-4" />
-            </span>
-          </CardHeader>
-          <CardContent>
-            {isLoading ? (
-              <Skeleton className="h-6 w-12 sm:h-7 sm:w-14" />
-            ) : (
-              <div className="font-mono text-xl font-semibold tracking-tight sm:text-2xl">
-                {stats.open}
-              </div>
-            )}
-            <p className="mt-1 text-[11px] leading-snug text-muted-foreground sm:text-xs">
-              Of {stats.total} total tasks
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card className="col-span-2 gap-1.5 [--card-spacing:--spacing(3.5)] sm:gap-2 sm:[--card-spacing:--spacing(5)] lg:col-span-1">
-          <CardHeader className="flex flex-row items-center justify-between gap-2 pb-1">
-            <CardTitle className="text-xs font-medium text-muted-foreground">
-              Completed
-            </CardTitle>
-            <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 sm:size-8">
-              <CheckCircle2 className="size-3.5 sm:size-4" />
-            </span>
-          </CardHeader>
-          <CardContent>
-            {isLoading ? (
-              <Skeleton className="h-6 w-12 sm:h-7 sm:w-14" />
-            ) : (
-              <div className="font-mono text-xl font-semibold tracking-tight text-emerald-600 dark:text-emerald-400 sm:text-2xl">
-                {stats.completed}
-              </div>
-            )}
-            <p className="mt-1 text-[11px] leading-snug text-muted-foreground sm:text-xs">
-              {stats.total > 0
-                ? `${Math.round((stats.completed / stats.total) * 100)}% done`
-                : "No tasks yet"}
-            </p>
-          </CardContent>
-        </Card>
+        <KpiCard
+          title="Urgent & High"
+          value={stats.urgentHigh}
+          subtitle={`${stats.urgent} urgent · ${stats.high} high`}
+          icon={Flame}
+          tone="rose"
+          tintValue
+          isLoading={isLoading}
+        />
+        <KpiCard
+          title="Overdue"
+          value={stats.overdue}
+          subtitle="Past due date"
+          icon={AlertTriangle}
+          tone="orange"
+          tintValue
+          isLoading={isLoading}
+        />
+        <KpiCard
+          title="Due Today"
+          value={stats.today}
+          subtitle="Scheduled today"
+          icon={CalendarClock}
+          tone="amber"
+          isLoading={isLoading}
+        />
+        <KpiCard
+          title="Open Tasks"
+          value={stats.open}
+          subtitle={`Of ${stats.total} total tasks`}
+          icon={ListTodo}
+          tone="sky"
+          isLoading={isLoading}
+        />
+        <KpiCard
+          title="Completed"
+          value={stats.completed}
+          subtitle={
+            stats.total > 0
+              ? `${Math.round((stats.completed / stats.total) * 100)}% done`
+              : "No tasks yet"
+          }
+          icon={CheckCircle2}
+          tone="emerald"
+          tintValue
+          isLoading={isLoading}
+          className="col-span-2 lg:col-span-1"
+        />
       </div>
 
       {/* Charts */}

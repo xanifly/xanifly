@@ -82,9 +82,7 @@ import {
   type ProductVariantRow,
 } from "../lib/productUtils";
 import { productsPermission } from "../permission";
-import { BrandDrawer } from "./BrandDrawer";
 import { ImageUploadField } from "./ImageUploadField";
-import { UnitDrawer } from "./UnitDrawer";
 
 type DraftVariant = {
   localKey: string;

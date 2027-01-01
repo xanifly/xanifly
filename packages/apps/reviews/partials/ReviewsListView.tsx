@@ -9,7 +9,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { useSync } from "xansync";
-import { Auth, Confirm, Drawer } from "xanos";
+import { Auth, Confirm, Drawer, getRegisteredApps } from "xanos";
 import { useDataTable, useUserBranchWorkspace } from "xanos/hooks";
 import {
   Badge,
@@ -155,6 +155,45 @@ export function ReviewsListView({
   const paged = pagedRaw ?? EMPTY_PAGINATED_REVIEWS;
   const isTableLoading = isPageLoading && !pagedRaw;
 
+  const lockedAppConfig = useMemo(() => {
+    if (!lockedSourceApp) return null;
+    return (
+      getRegisteredApps().find((a) => a.id === lockedSourceApp)?.apps
+        ?.reviews ?? null
+    );
+  }, [lockedSourceApp]);
+
+  const targetSourcesKey = useMemo(() => {
+    const sources = new Set<string>();
+    for (const r of paged.reviews) {
+      if (r.entityId && r.sourceApp) sources.add(String(r.sourceApp));
+    }
+    return Array.from(sources).sort().join(",");
+  }, [paged.reviews]);
+
+  const targetBranchId = workspace?.branch.id ?? 0;
+  const { data: targetNamesRaw } = useSync(async () => {
+    if (!orgId || !targetSourcesKey) return {} as Record<string, string>;
+    const sources = targetSourcesKey.split(",").filter(Boolean);
+    const apps = getRegisteredApps();
+    const map: Record<string, string> = {};
+    await Promise.all(
+      sources.map(async (src) => {
+        const loader = apps.find((a) => a.id === src)?.apps?.reviews
+          ?.loadTargets;
+        if (!loader) return;
+        const items = await loader({ orgId, branchId: targetBranchId }).catch(
+          () => [],
+        );
+        for (const item of items ?? []) {
+          map[`${src}:${item.id}`] = item.name;
+        }
+      }),
+    );
+    return map;
+  }, [orgId, targetBranchId, targetSourcesKey]);
+  const targetNameMap = targetNamesRaw ?? {};
+
   const reloadAll = () => {
     void reloadMeta();
     void reloadReviews();
@@ -251,6 +290,29 @@ export function ReviewsListView({
                 {score}.0
               </span>
             </div>
+          );
+        },
+      },
+      {
+        id: "target",
+        header: lockedAppConfig?.label || "Target",
+        cell: ({ row }) => {
+          const r = row.original;
+          const label =
+            r.entityId && r.sourceApp
+              ? targetNameMap[`${r.sourceApp}:${r.entityId}`]
+              : undefined;
+          if (!label) {
+            return (
+              <span className="text-xs text-muted-foreground">
+                {r.entityId ? `#${r.entityId}` : "—"}
+              </span>
+            );
+          }
+          return (
+            <span className="block max-w-44 truncate text-xs font-medium">
+              {label}
+            </span>
           );
         },
       },
@@ -394,7 +456,7 @@ export function ReviewsListView({
         },
       },
     ],
-    [canManage, canDelete],
+    [canManage, canDelete, lockedSourceApp, lockedAppConfig, targetNameMap],
   );
 
   if (!workspace) return null;

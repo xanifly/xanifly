@@ -73,11 +73,11 @@ export default function ProductSettingsPage() {
         title="Product Settings"
         description="Configure SKU generation prefix and default tax rate for new products."
         actions={
-          <Button type="submit" disabled={saving}>
+          <Button size="sm" type="submit" disabled={saving}>
             {saving ? (
-              <Loader2 data-icon="inline-start" className="animate-spin" />
+              <Loader2 className="mr-1.5 size-4 animate-spin" />
             ) : (
-              <Save data-icon="inline-start" />
+              <Save className="mr-1.5 size-4" />
             )}
             Save Settings
           </Button>
@@ -86,16 +86,20 @@ export default function ProductSettingsPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle>SKU &amp; Tax Defaults</CardTitle>
+          <CardTitle className="text-sm font-semibold">
+            SKU &amp; Tax Defaults
+          </CardTitle>
           <CardDescription>
             Applied automatically when creating new catalog items.
           </CardDescription>
         </CardHeader>
-        <CardContent className="grid gap-4 sm:grid-cols-2">
+        <CardContent className="grid gap-4 border-t pt-5 sm:grid-cols-2">
           <div className="flex items-center justify-between gap-4 rounded-lg border p-4 sm:col-span-2">
             <div className="space-y-0.5">
-              <Label htmlFor="auto-sku">Auto-generate SKU</Label>
-              <p className="text-sm text-muted-foreground">
+              <Label htmlFor="auto-sku" className="text-sm font-medium">
+                Auto-generate SKU
+              </Label>
+              <p className="text-xs text-muted-foreground">
                 Automatically assign a SKU code on save if the SKU field is left
                 blank.
               </p>

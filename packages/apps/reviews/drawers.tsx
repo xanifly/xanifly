@@ -63,6 +63,7 @@ export interface ReviewDrawerProps {
   review?: any;
   item?: any;
   sourceApp?: string;
+  lockSourceApp?: boolean;
   entityType?: string;
   entityId?: number;
   defaultCriteria?: string[];
@@ -319,8 +320,15 @@ function ReviewDrawerContent({
           };
         })
     : [];
+  const isSourceLocked = Boolean(props?.lockSourceApp);
   const [sourceApp, setSourceApp] = useState<string>(initialSourceApp);
-  const [entityType, setEntityType] = useState<string>(lockedEntityType);
+  const [entityType, setEntityType] = useState<string>(
+    lockedEntityType ||
+      (isSourceLocked
+        ? (reviewTargets.find((t) => t.sourceApp === initialSourceApp)
+            ?.entityType ?? initialSourceApp)
+        : ""),
+  );
   const [entityId, setEntityId] = useState<number | null>(
     Number(existing?.entityId ?? props?.entityId ?? 0) || null,
   );
@@ -513,7 +521,10 @@ function ReviewDrawerContent({
           </div>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            {!lockedEntityType && !isEdit && reviewTargets.length > 0 && (
+            {!isSourceLocked &&
+              !lockedEntityType &&
+              !isEdit &&
+              reviewTargets.length > 0 && (
               <div className="flex flex-col gap-1.5 sm:col-span-2">
                 <Label className="text-xs">App / Target Type</Label>
                 <Select

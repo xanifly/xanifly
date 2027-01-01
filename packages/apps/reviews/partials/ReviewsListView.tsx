@@ -167,6 +167,7 @@ export function ReviewsListView({
       {
         review: null,
         sourceApp: resolvedSource,
+        lockSourceApp: Boolean(lockedSourceApp),
         onChanged: reloadAll,
       },
       { title: "Submit Review", onSuccess: reloadAll },

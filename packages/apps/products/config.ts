@@ -327,6 +327,99 @@ const config: AppConfig = {
           };
         },
       },
+      {
+        name: "products.catalog_summary",
+        description:
+          "Get organization-wide product catalog summary in one call: total, active, draft, archived, byType (physical, digital, service), missingPhoto, and uncategorized counts.",
+        scope: "workspace",
+        parameters: { type: "object", properties: {} },
+        async execute(_args, ctx) {
+          const rows = (await ProductModel.find({
+            where: { organization: ctx.orgId },
+            select: {
+              id: true,
+              status: true,
+              productType: true,
+              thumbnail: true,
+              category: true,
+            },
+            limit: { take: 5000, skip: 0 },
+          }).catch(() => [])) as Array<{
+            id: number;
+            status?: string;
+            productType?: string;
+            thumbnail?: string | null;
+            category?: unknown;
+          }>;
+
+          let active = 0;
+          let draft = 0;
+          let archived = 0;
+          let physical = 0;
+          let digital = 0;
+          let service = 0;
+          let missingPhoto = 0;
+          let uncategorized = 0;
+
+          for (const r of rows ?? []) {
+            if (r.status === "active") active++;
+            else if (r.status === "draft") draft++;
+            else if (r.status === "archived") archived++;
+
+            if (r.productType === "digital") digital++;
+            else if (r.productType === "service") service++;
+            else physical++;
+
+            if (!r.thumbnail) missingPhoto++;
+            if (!r.category) uncategorized++;
+          }
+
+          const data = {
+            total: rows?.length ?? 0,
+            active,
+            draft,
+            archived,
+            byType: { physical, digital, service },
+            health: { missingPhoto, uncategorized },
+          };
+          return {
+            ok: true,
+            message: `Catalog: ${data.total} products (${active} active, ${draft} draft, ${archived} archived). Missing photo: ${missingPhoto}, Uncategorized: ${uncategorized}.`,
+            data,
+          };
+        },
+      },
+      {
+        name: "products.list_categories",
+        description:
+          "List active product categories so the customer AI can answer 'what categories/types of products do you have?' quickly.",
+        scope: "customer",
+        parameters: { type: "object", properties: {} },
+        async execute(_args, ctx) {
+          const rows = (await ProductCategoryModel.find({
+            where: { organization: ctx.orgId, status: "active" },
+            select: { id: true, name: true },
+            order: { name: "asc" },
+            limit: { take: 50, skip: 0 },
+          }).catch(() => [])) as Array<{ id: number; name?: string }>;
+          const list = (rows ?? []).map((r) => ({
+            id: Number(r.id),
+            name: String(r.name ?? ""),
+          }));
+          if (list.length === 0) {
+            return {
+              ok: true,
+              message: "No active categories found.",
+              data: [],
+            };
+          }
+          return {
+            ok: true,
+            message: `Active categories: ${list.map((c) => c.name).join(", ")}.`,
+            data: list,
+          };
+        },
+      },
     ],
   },
 };

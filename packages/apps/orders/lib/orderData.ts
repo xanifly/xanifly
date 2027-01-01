@@ -853,6 +853,7 @@ export async function updateOrderStatus({
   order,
   nextStatus,
   paidAmount,
+  financeAccountId,
   note,
   userId,
 }: {
@@ -860,6 +861,7 @@ export async function updateOrderStatus({
   order: OrderRow;
   nextStatus: OrderStatus;
   paidAmount?: number;
+  financeAccountId?: number | null;
   note?: string | null;
   userId: number;
 }): Promise<OrderRow> {
@@ -1054,6 +1056,7 @@ export async function updateOrderStatus({
     sourceId: mappedOrder.id,
     sourceRef: mappedOrder.orderNumber,
     targetAmount: financeTarget,
+    accountId: financeAccountId ?? null,
     paymentMethod: mappedOrder.paymentMethod,
     note:
       nextStatus === "cancelled" || nextStatus === "returned"

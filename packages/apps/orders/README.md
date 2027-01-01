@@ -15,8 +15,13 @@ Unified sales orders (online, phone, Facebook, Instagram, manual, and POS counte
 ## Dependencies
 
 - `@xanos/customers`
+- `@xanos/finance`
 - `@xanos/inventory`
 - `@xanos/products`
+- `@xanos/ratings`
+- `@xanos/warranty`
+
+*(Optional runtime integration with `@xanos/shipments` for auto-creating shipments on order confirmation.)*
 
 ## Routes (`pages/`)
 
@@ -29,11 +34,22 @@ Unified sales orders (online, phone, Facebook, Instagram, manual, and POS counte
 | `/:org/:branch/orders/confirmed` | `pages/confirmed/page.tsx` | Quick view: confirmed orders ready for shipment |
 | `/:org/:branch/orders/returns` | `pages/returns/page.tsx` | Quick view: returned/cancelled orders |
 | `/:org/:branch/orders/reports` | `pages/reports/page.tsx` | Sales summary (Tax, Cost, Profit, Margin %), by source, product & branch |
+| `/:org/:branch/orders/ratings` | `pages/ratings/page.tsx` | Order delivery, packaging & accuracy reviews (shown when `ratings` is installed) |
+| `/:org/:branch/orders/settings` | `pages/settings/page.tsx` | Duplicate detection, rate limiting & order rules (`manage` permission) |
 
 ## Database Models & Schemas
 
 - `OrderModel` (`schemas/OrderSchema.ts`) — `source` stored as string (`pos`, `online`, `phone`, `facebook`, `instagram`, `manual`); shipping fields live in `@xanos/shipments`
 - `OrderItemModel` (`schemas/OrderItemSchema.ts`)
+- `OrderItemSerialModel` (`schemas/OrderItemSerialSchema.ts`) — serial/IMEI tracking per order item
+
+## Cross-App & AI Integrations
+
+- **Finance (`@xanos/finance/ledger`)**: `createOrder`, `updateOrderStatus`, and `deleteOrder` call `await Finance.syncPaid({ sourceApp: "orders", ... })`.
+- **Customers (`@xanos/customers/db`)**: Syncs `dueBalance`, `totalSpent`, `ordersCount`, and `CustomerLedgerModel` (`sale_due` / `payment_received`).
+- **Warranty (`@xanos/warranty/db`)**: Automatically creates `order_item` warranties when ordered products carry warranty definitions.
+- **Ratings (`apps.ratings`)**: Exposes `entityType: "order"` target/rater loaders in `config.ts`.
+- **AI Tools (`config.ts`)**: `orders.sales_summary` (workspace), `orders.check_status`, `orders.my_orders`, and `orders.create_order` (customer).
 
 ### Order Statuses
 `pending`, `no_response`, `on_hold`, `confirmed`, `processing`, `shipped`, `partial_delivered`, `delivered`, `cancelled`, `returned`

@@ -411,7 +411,7 @@ export function ProductDrawer({
   const [supplierLinkId, setSupplierLinkId] = useState<number | null>(null);
   const [unitId, setUnitId] = useState<string>("none");
   const [activeTab, setActiveTab] = useState<
-    "general" | "pricing" | "variants" | "settings"
+    "general" | "variants" | "settings"
   >("general");
   const hasSuppliersApp = Boolean(
     workspace?.org.installedApps.includes("suppliers"),
@@ -1325,7 +1325,7 @@ export function ProductDrawer({
             <Tabs
               value={view === "variants" ? "variants" : activeTab}
               onValueChange={(v) => {
-                const next = v as "general" | "pricing" | "variants" | "settings";
+                const next = v as "general" | "variants" | "settings";
                 if (next === "variants") {
                   setActiveTab("variants");
                   openVariantsView();
@@ -1337,7 +1337,6 @@ export function ProductDrawer({
             >
               <TabsList variant="line">
                 <TabsTrigger value="general">General</TabsTrigger>
-                <TabsTrigger value="pricing">Pricing &amp; Codes</TabsTrigger>
                 {hasVariants && (
                   <TabsTrigger value="variants">
                     Variants
@@ -1689,17 +1688,17 @@ export function ProductDrawer({
                     </div>
                   </div>
 
-                  {/* Single Product Pricing & Codes (Pricing Tab) */}
+                  {/* Single Product Pricing (General Tab) */}
                   {!hasVariants && (
                     <div
                       className={
-                        activeTab === "pricing"
-                          ? "flex flex-col gap-4"
+                        activeTab === "general"
+                          ? "flex flex-col gap-4 border-t pt-5"
                           : "hidden"
                       }
                     >
                       <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                        Pricing & Codes
+                        Pricing
                       </span>
 
                       <div
@@ -1772,127 +1771,15 @@ export function ProductDrawer({
                           currency={currency}
                         />
                       )}
-
-                      <div className="grid gap-3 sm:grid-cols-2">
-                        <div className="flex flex-col gap-1.5">
-                          <Label>SKU</Label>
-                          <div className="flex gap-1.5">
-                            <Input
-                              value={singleVariant.sku}
-                              onChange={(e) =>
-                                setSingleVariant((v) => ({
-                                  ...v,
-                                  sku: e.target.value,
-                                }))
-                              }
-                              placeholder="SKU-001"
-                            />
-                            <Button
-                              type="button"
-                              size="icon-lg"
-                              variant="outline"
-                              title="Generate SKU"
-                              onClick={() =>
-                                setSingleVariant((v) => ({
-                                  ...v,
-                                  sku: generateSku(name, undefined, skuPrefix),
-                                }))
-                              }
-                            >
-                              <Wand2 className="size-4" />
-                            </Button>
-                          </div>
-                        </div>
-
-                        <ProductTypeSelectField
-                          value={productType}
-                          onChange={setProductType}
-                        />
-                      </div>
-
-                      {productType === "physical" && (
-                        <div className="grid gap-3 sm:grid-cols-2">
-                          {hasInventoryApp && (
-                            <div className="flex flex-col gap-1.5">
-                              <Label>Barcode</Label>
-                              <div className="flex gap-1.5">
-                                <Input
-                                  value={singleVariant.barcode}
-                                  onChange={(e) =>
-                                    setSingleVariant((v) => ({
-                                      ...v,
-                                      barcode: e.target.value,
-                                    }))
-                                  }
-                                  onKeyDown={(e) => {
-                                    if (e.key === "Enter") e.preventDefault();
-                                  }}
-                                  placeholder="Optional"
-                                />
-                                <Button
-                                  type="button"
-                                  size="icon-lg"
-                                  variant="outline"
-                                  title="Generate Barcode"
-                                  onClick={() =>
-                                    setSingleVariant((v) => ({
-                                      ...v,
-                                      barcode: generateBarcode(),
-                                    }))
-                                  }
-                                >
-                                  <Sparkles className="size-4" />
-                                </Button>
-                                {workspace && (
-                                  <Button
-                                    type="button"
-                                    size="icon-lg"
-                                    variant="outline"
-                                    title="Print Barcode Label"
-                                    onClick={() => {
-                                      onOpenChange(false);
-                                      const query = product?.id
-                                        ? `?product=${product.id}`
-                                        : "";
-                                      navigate(
-                                        `${orgBranchHref(workspace.org.oid, workspace.branch.bid)}/inventory/labels${query}`,
-                                      );
-                                    }}
-                                  >
-                                    <Printer className="size-4" />
-                                  </Button>
-                                )}
-                              </div>
-                            </div>
-                          )}
-
-                          <div className="flex flex-col gap-1.5">
-                            <Label>Weight (kg)</Label>
-                            <Input
-                              type="number"
-                              step="0.001"
-                              min="0"
-                              placeholder="0.250"
-                              value={singleVariant.weight}
-                              onChange={(e) =>
-                                setSingleVariant((v) => ({
-                                  ...v,
-                                  weight: e.target.value,
-                                }))
-                              }
-                            />
-                          </div>
-                        </div>
-                      )}
                     </div>
                   )}
 
                   {/* Opening Stock moved into Settings tab right alongside Track Inventory */}
 
-                  {/* Clickable Variants Card (shown on Pricing tab) */}
+                  {/* Clickable Variants Card (shown on General tab) */}
                   <div
                     className={
-                      activeTab !== "pricing"
+                      activeTab !== "general"
                         ? "hidden"
                         : hasVariants
                           ? "flex w-full items-center justify-between gap-2 rounded-xl border bg-card p-4 transition-colors hover:border-foreground/25"
@@ -1966,13 +1853,7 @@ export function ProductDrawer({
                   >
                     {(true) && (
                       <div className="flex flex-col gap-4">
-                        <div
-                          className={
-                            hasVariants
-                              ? "grid gap-3 sm:grid-cols-2"
-                              : "grid gap-3"
-                          }
-                        >
+                        <div className="grid gap-3 sm:grid-cols-2">
                           <div className="flex flex-col gap-1.5">
                             <Label htmlFor="prod-slug">Slug</Label>
                             <Input
@@ -1986,13 +1867,125 @@ export function ProductDrawer({
                             />
                           </div>
 
-                          {hasVariants && (
-                            <ProductTypeSelectField
-                              value={productType}
-                              onChange={setProductType}
-                            />
-                          )}
+                          <ProductTypeSelectField
+                            value={productType}
+                            onChange={setProductType}
+                          />
                         </div>
+
+                        {!hasVariants && (
+                          <div className="flex flex-col gap-4">
+                            <div className="flex flex-col gap-1.5">
+                              <Label>SKU</Label>
+                              <div className="flex gap-1.5">
+                                <Input
+                                  value={singleVariant.sku}
+                                  onChange={(e) =>
+                                    setSingleVariant((v) => ({
+                                      ...v,
+                                      sku: e.target.value,
+                                    }))
+                                  }
+                                  placeholder="SKU-001"
+                                />
+                                <Button
+                                  type="button"
+                                  size="icon-lg"
+                                  variant="outline"
+                                  title="Generate SKU"
+                                  onClick={() =>
+                                    setSingleVariant((v) => ({
+                                      ...v,
+                                      sku: generateSku(
+                                        name,
+                                        undefined,
+                                        skuPrefix,
+                                      ),
+                                    }))
+                                  }
+                                >
+                                  <Wand2 className="size-4" />
+                                </Button>
+                              </div>
+                            </div>
+
+                            {productType === "physical" && (
+                              <div className="grid gap-3 sm:grid-cols-2">
+                                {hasInventoryApp && (
+                                  <div className="flex flex-col gap-1.5">
+                                    <Label>Barcode</Label>
+                                    <div className="flex gap-1.5">
+                                      <Input
+                                        value={singleVariant.barcode}
+                                        onChange={(e) =>
+                                          setSingleVariant((v) => ({
+                                            ...v,
+                                            barcode: e.target.value,
+                                          }))
+                                        }
+                                        onKeyDown={(e) => {
+                                          if (e.key === "Enter")
+                                            e.preventDefault();
+                                        }}
+                                        placeholder="Optional"
+                                      />
+                                      <Button
+                                        type="button"
+                                        size="icon-lg"
+                                        variant="outline"
+                                        title="Generate Barcode"
+                                        onClick={() =>
+                                          setSingleVariant((v) => ({
+                                            ...v,
+                                            barcode: generateBarcode(),
+                                          }))
+                                        }
+                                      >
+                                        <Sparkles className="size-4" />
+                                      </Button>
+                                      {workspace && (
+                                        <Button
+                                          type="button"
+                                          size="icon-lg"
+                                          variant="outline"
+                                          title="Print Barcode Label"
+                                          onClick={() => {
+                                            onOpenChange(false);
+                                            const query = product?.id
+                                              ? `?product=${product.id}`
+                                              : "";
+                                            navigate(
+                                              `${orgBranchHref(workspace.org.oid, workspace.branch.bid)}/inventory/labels${query}`,
+                                            );
+                                          }}
+                                        >
+                                          <Printer className="size-4" />
+                                        </Button>
+                                      )}
+                                    </div>
+                                  </div>
+                                )}
+
+                                <div className="flex flex-col gap-1.5">
+                                  <Label>Weight (kg)</Label>
+                                  <Input
+                                    type="number"
+                                    step="0.001"
+                                    min="0"
+                                    placeholder="0.250"
+                                    value={singleVariant.weight}
+                                    onChange={(e) =>
+                                      setSingleVariant((v) => ({
+                                        ...v,
+                                        weight: e.target.value,
+                                      }))
+                                    }
+                                  />
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        )}
 
                         <div className="grid gap-3 sm:grid-cols-2">
                           <div className="flex flex-col gap-1.5">
@@ -2265,7 +2258,7 @@ export function ProductDrawer({
                       size="sm"
                       className="-ml-2 h-8 gap-1.5 px-2 text-muted-foreground hover:text-foreground"
                       onClick={() => {
-                        setActiveTab("pricing");
+                        setActiveTab("general");
                         handleBackToDetails();
                       }}
                     >

@@ -290,8 +290,32 @@ export function ReviewsListView({
               : undefined;
           const displayName = info?.name || (r.entityId ? `#${r.entityId}` : "General");
           const initial = displayName.trim().slice(0, 1).toUpperCase() || "?";
+          const canOpenTarget = Boolean(
+            r.entityId &&
+              (r.sourceApp === "products" ||
+                r.sourceApp === "orders" ||
+                r.sourceApp === "customers"),
+          );
+          const openTarget = (e: React.MouseEvent) => {
+            if (!canOpenTarget || !r.entityId) return;
+            e.stopPropagation();
+            if (r.sourceApp === "products") {
+              Drawer.open("products:view", { productId: Number(r.entityId) });
+            } else if (r.sourceApp === "orders") {
+              Drawer.open("orders:view", { orderId: Number(r.entityId) });
+            } else if (r.sourceApp === "customers") {
+              Drawer.open("customers:view", { customerId: Number(r.entityId) });
+            }
+          };
           return (
-            <div className="flex min-w-44 items-center gap-2.5">
+            <button
+              type="button"
+              onClick={openTarget}
+              disabled={!canOpenTarget}
+              className={`flex min-w-44 items-center gap-2.5 text-left ${
+                canOpenTarget ? "group cursor-pointer" : "cursor-default"
+              }`}
+            >
               {info?.image ? (
                 <img
                   src={info.image}
@@ -304,7 +328,11 @@ export function ReviewsListView({
                 </div>
               )}
               <div className="min-w-0">
-                <div className="max-w-48 truncate text-xs font-medium text-foreground">
+                <div
+                  className={`max-w-48 truncate text-xs font-medium text-foreground ${
+                    canOpenTarget ? "group-hover:underline" : ""
+                  }`}
+                >
                   {displayName}
                 </div>
                 {info?.subtitle && (
@@ -313,7 +341,7 @@ export function ReviewsListView({
                   </div>
                 )}
               </div>
-            </div>
+            </button>
           );
         },
       },

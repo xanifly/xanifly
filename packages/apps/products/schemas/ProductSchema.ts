@@ -22,14 +22,7 @@ class ProductSchema extends Model {
     slug: XQL.string(220).min(1).index(),
     shortDescription: XQL.string(500).nullable(),
     description: XQL.string(5000).nullable(),
-    sourceApp: XQL.string(60).default("products").index(),
-    productType: XQL.enum([
-      "physical",
-      "digital",
-      "service",
-      "course",
-      "membership",
-    ] as const)
+    productType: XQL.enum(["physical", "digital", "service"] as const)
       .default("physical")
       .index(),
     hasVariants: XQL.boolean().default(false),

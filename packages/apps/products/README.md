@@ -67,7 +67,6 @@ All drawers are registered as pure content inside `xanos` core's `<DrawerHost />
 
 ## Cross-App & AI Integrations
 
-- **Reusable Catalog (`ProductSchema`)**: `sourceApp` (default `"products"`) and extensible `productType` (`"physical" | "digital" | "service" | "course" | "membership"`).
 - **Ratings (`apps.ratings`)**: Exposes `entityType: "product"` target loader in `config.ts`.
 - **AI Tools (`config.ts`)**: `products.search_catalog` (cards + quick-reply variants) and `products.match_by_image` (hybrid visual product matching).
 

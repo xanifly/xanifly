@@ -70,13 +70,10 @@ import {
 import {
   computeCatalogStats,
   EMPTY_CATALOG_BUNDLE,
-  EMPTY_PRODUCT_META,
   fetchCatalogBundle,
-  fetchProductPageMeta,
   getProductHealthIssues,
   type CatalogBundle,
   type ProductHealthIssue,
-  type ProductPageMeta,
 } from "../lib/catalogData";
 import {
   formatMoney,
@@ -161,6 +158,9 @@ export default function ProductsOverviewPage() {
   const workspace = useUserBranchWorkspace();
   const orgId = workspace?.org.id ?? 0;
   const branchId = workspace?.branch.id ?? 0;
+  const hasInventoryApp = Boolean(
+    workspace?.org.installedApps.includes("inventory"),
+  );
 
   const canCreate = productsPermission.has("create");
   const canEdit = productsPermission.has("edit");
@@ -192,17 +192,12 @@ export default function ProductsOverviewPage() {
     return fetchCatalogBundle(orgId);
   }, [orgId]);
 
-  const { data: metaRaw, reload: reloadMeta } =
-    useSync(async (): Promise<ProductPageMeta> => {
-      return fetchProductPageMeta(orgId);
-    }, [orgId]);
-
   const {
     data: branchStockRaw,
     isLoading: isStockLoading,
     reload: reloadStock,
   } = useSync(async () => {
-    if (!orgId || !branchId) return [];
+    if (!orgId || !branchId || !hasInventoryApp) return [];
     try {
       return await InventoryStockModel.find({
         where: { organization: orgId, branch: branchId },
@@ -210,7 +205,7 @@ export default function ProductsOverviewPage() {
     } catch {
       return [];
     }
-  }, [orgId, branchId]);
+  }, [orgId, branchId, hasInventoryApp]);
 
   const bundle = bundleRaw ?? EMPTY_CATALOG_BUNDLE;
   const isLoading = isBundleLoading || isStockLoading;
@@ -553,7 +548,6 @@ export default function ProductsOverviewPage() {
         title: "Add Product",
         onSuccess: () => {
           void reloadBundle();
-          void reloadMeta();
         },
       },
     );
@@ -572,7 +566,6 @@ export default function ProductsOverviewPage() {
         title: canEdit ? "Edit Product" : product.name,
         onSuccess: () => {
           void reloadBundle();
-          void reloadMeta();
         },
       },
     );
@@ -597,7 +590,6 @@ export default function ProductsOverviewPage() {
         variants: [...otherVariants, ...savedVariants],
       };
     });
-    reloadMeta();
     reloadStock();
     reloadBundle();
   };

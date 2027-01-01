@@ -219,17 +219,21 @@ function SearchableEntitySelect({
                       : "hover:bg-muted/60"
                   }`}
                 >
-                  {item.image && (
+                  {item.image ? (
                     <img
                       src={item.image}
                       alt={item.name}
-                      className="size-7 shrink-0 rounded border object-cover"
+                      className="size-7 shrink-0 rounded-full border object-cover"
                     />
+                  ) : (
+                    <span className="flex size-7 shrink-0 items-center justify-center rounded-full border bg-muted text-[11px] font-semibold text-muted-foreground">
+                      {item.name.trim().slice(0, 1).toUpperCase() || "?"}
+                    </span>
                   )}
                   <div className="min-w-0 flex-1">
                     <div className="truncate">{item.name}</div>
                     {item.subtitle && (
-                      <div className="truncate text-xs capitalize text-muted-foreground">
+                      <div className="truncate text-xs text-muted-foreground">
                         {item.subtitle}
                       </div>
                     )}

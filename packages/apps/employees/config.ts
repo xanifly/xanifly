@@ -22,14 +22,11 @@ async function loadActiveEmployeeTargets(orgId: number, search?: string) {
       organization: orgId,
       ...(q
         ? {
-            OR: [
-              { name: { contains: q } },
-              { employeeCode: { contains: q } },
-            ],
+            OR: [{ name: { contains: q } }, { email: { contains: q } }],
           }
         : {}),
     },
-    select: { id: true, name: true, employeeCode: true, status: true },
+    select: { id: true, name: true, email: true, avatar: true, status: true },
     order: { name: "asc" },
     limit: { take: 50 },
   }).catch(() => [])) as any[];
@@ -38,7 +35,8 @@ async function loadActiveEmployeeTargets(orgId: number, search?: string) {
     .map((r) => ({
       id: Number(r.id),
       name: String(r.name ?? `Employee #${r.id}`),
-      subtitle: r.employeeCode ? String(r.employeeCode) : null,
+      subtitle: typeof r.email === "string" && r.email.trim() ? r.email.trim() : null,
+      image: typeof r.avatar === "string" && r.avatar.trim() ? r.avatar.trim() : null,
     }));
 }
 
@@ -109,17 +107,15 @@ const config: AppConfig = {
             organization: orgId,
             ...(q
               ? {
-                  OR: [
-                    { name: { contains: q } },
-                    { employeeCode: { contains: q } },
-                  ],
+                  OR: [{ name: { contains: q } }, { email: { contains: q } }],
                 }
               : {}),
           },
           select: {
             id: true,
             name: true,
-            employeeCode: true,
+            email: true,
+            avatar: true,
             status: true,
             member: { id: true, user: true },
           },
@@ -137,7 +133,14 @@ const config: AppConfig = {
             return {
               id: Number(r.id),
               name: String(r.name ?? `Employee #${r.id}`),
-              subtitle: r.employeeCode ? String(r.employeeCode) : null,
+              subtitle:
+                typeof r.email === "string" && r.email.trim()
+                  ? r.email.trim()
+                  : null,
+              image:
+                typeof r.avatar === "string" && r.avatar.trim()
+                  ? r.avatar.trim()
+                  : null,
               userId: uid > 0 ? uid : null,
             };
           });

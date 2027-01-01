@@ -1771,68 +1771,68 @@ export function ProductDrawer({
                           </div>
                         </div>
 
-                        {hasInventoryApp && productType === "physical" && (
-                          <div className="flex flex-col gap-1.5">
-                            <Label>Barcode</Label>
-                            <div className="flex gap-1.5">
-                              <Input
-                                value={singleVariant.barcode}
-                                onChange={(e) =>
-                                  setSingleVariant((v) => ({
-                                    ...v,
-                                    barcode: e.target.value,
-                                  }))
-                                }
-                                onKeyDown={(e) => {
-                                  if (e.key === "Enter") e.preventDefault();
-                                }}
-                                placeholder="Optional"
-                              />
-                              <Button
-                                type="button"
-                                size="icon-lg"
-                                variant="outline"
-                                title="Generate Barcode"
-                                onClick={() =>
-                                  setSingleVariant((v) => ({
-                                    ...v,
-                                    barcode: generateBarcode(),
-                                  }))
-                                }
-                              >
-                                <Sparkles className="size-4" />
-                              </Button>
-                              {workspace && (
-                                <Button
-                                  type="button"
-                                  size="icon-lg"
-                                  variant="outline"
-                                  title="Print Barcode Label"
-                                  onClick={() => {
-                                    onOpenChange(false);
-                                    const query = product?.id
-                                      ? `?product=${product.id}`
-                                      : "";
-                                    navigate(
-                                      `${orgBranchHref(workspace.org.oid, workspace.branch.bid)}/inventory/labels${query}`,
-                                    );
-                                  }}
-                                >
-                                  <Printer className="size-4" />
-                                </Button>
-                              )}
-                            </div>
-                          </div>
-                        )}
-                      </div>
-
-                      <div className="grid gap-3 sm:grid-cols-2">
                         <ProductTypeSelectField
                           value={productType}
                           onChange={setProductType}
                         />
+                      </div>
 
-                        {productType === "physical" && (
+                      {productType === "physical" && (
+                        <div className="grid gap-3 sm:grid-cols-2">
+                          {hasInventoryApp && (
+                            <div className="flex flex-col gap-1.5">
+                              <Label>Barcode</Label>
+                              <div className="flex gap-1.5">
+                                <Input
+                                  value={singleVariant.barcode}
+                                  onChange={(e) =>
+                                    setSingleVariant((v) => ({
+                                      ...v,
+                                      barcode: e.target.value,
+                                    }))
+                                  }
+                                  onKeyDown={(e) => {
+                                    if (e.key === "Enter") e.preventDefault();
+                                  }}
+                                  placeholder="Optional"
+                                />
+                                <Button
+                                  type="button"
+                                  size="icon-lg"
+                                  variant="outline"
+                                  title="Generate Barcode"
+                                  onClick={() =>
+                                    setSingleVariant((v) => ({
+                                      ...v,
+                                      barcode: generateBarcode(),
+                                    }))
+                                  }
+                                >
+                                  <Sparkles className="size-4" />
+                                </Button>
+                                {workspace && (
+                                  <Button
+                                    type="button"
+                                    size="icon-lg"
+                                    variant="outline"
+                                    title="Print Barcode Label"
+                                    onClick={() => {
+                                      onOpenChange(false);
+                                      const query = product?.id
+                                        ? `?product=${product.id}`
+                                        : "";
+                                      navigate(
+                                        `${orgBranchHref(workspace.org.oid, workspace.branch.bid)}/inventory/labels${query}`,
+                                      );
+                                    }}
+                                  >
+                                    <Printer className="size-4" />
+                                  </Button>
+                                )}
+                              </div>
+                            </div>
+                          )}
+
                           <div className="flex flex-col gap-1.5">
                             <Label>Weight (kg)</Label>
                             <Input
@@ -1849,8 +1849,8 @@ export function ProductDrawer({
                               }
                             />
                           </div>
-                        )}
-                      </div>
+                        </div>
+                      )}
                     </div>
                   )}
 

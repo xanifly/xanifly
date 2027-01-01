@@ -24,7 +24,7 @@ export default function ProductsLayout({
 
   const { org, branch } = workspace;
   const baseHref = `${orgBranchHref(org.oid, branch.bid)}/products`;
-  const hasRatingsApp = org.installedApps.includes("ratings");
+  const hasReviewsApp = org.installedApps.includes("reviews");
 
   const navGroups: SectionSidebarGroup[] = [
     {
@@ -88,13 +88,13 @@ export default function ProductsLayout({
     {
       label: "More",
       items: [
-        ...(hasRatingsApp
+        ...(hasReviewsApp
           ? [
               {
-                label: "Ratings",
-                title: "Product Ratings",
+                label: "Reviews",
+                title: "Product Reviews",
                 description: "Quality & customer reviews for products",
-                href: `${baseHref}/ratings`,
+                href: `${baseHref}/reviews`,
                 icon: Star,
                 exact: true,
               },

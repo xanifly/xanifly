@@ -1,6 +1,6 @@
 # `@xanos/employees` — HR, Payroll & Staff Management App
 
-Organization-wide HR suite built on top of core `organization_teams` (`OrganizationTeamModel`), integrating `@xanos/finance` for salary & expense disbursements, `@xanos/tasks` for employee onboarding & offboarding checklists, and `@xanos/ratings` for employee performance ratings.
+Organization-wide HR suite built on top of core `organization_teams` (`OrganizationTeamModel`), integreview `@xanos/finance` for salary & expense disbursements, `@xanos/tasks` for employee onboarding & offboarding checklists, and `@xanos/reviews` for employee performance reviews.
 
 ## Exports
 - `@xanos/employees` / `./config` — `AppConfig`, context menu, AI models/navigation/actions
@@ -17,7 +17,7 @@ Organization-wide HR suite built on top of core `organization_teams` (`Organizat
 - `employees:payroll` — View and manage salary structures and generate monthly payroll runs
 - `employees:payroll_pay` — Mark payroll slips as paid and record salary expenses in `@xanos/finance`
 - `employees:expenses` — Approve and reimburse employee expense claims
-- `employees:reviews` — Create and manage staff KPI ratings and performance reviews
+- `employees:reviews` — Create and manage staff KPI reviews and performance reviews
 - `employees:training` — Manage staff training programs
 - `employees:hiring` — Post job openings and manage applicants
 - `employees:delete` — Delete employee and HR records
@@ -32,7 +32,7 @@ Organization-wide HR suite built on top of core `organization_teams` (`Organizat
 - `employees:job` — Post or edit job openings
 - `employees:applicant` — Add or update candidate applications
 - Reuses `tasks:task` (`@xanos/tasks`) for Onboarding & Offboarding checklist tasks
-- Reuses `ratings:rate` (`@xanos/ratings`) for Employee Performance ratings
+- Reuses `reviews:rate` (`@xanos/reviews`) for Employee Performance reviews
 
 ## Routes
 - `/:org/:branch/employees` — Staff directory (`organization_teams` unified view)
@@ -43,7 +43,7 @@ Organization-wide HR suite built on top of core `organization_teams` (`Organizat
 - `/:org/:branch/employees/payroll` — Monthly salary slips & Finance disbursement (`employees:payroll`, `employees:payroll_pay`)
 - `/:org/:branch/employees/salary-structures` — Reusable salary templates (`employees:payroll`)
 - `/:org/:branch/employees/expenses` — Expense claims & reimbursements (`employees:expenses`)
-- `/:org/:branch/employees/performance` — KPI ratings & reviews (`employees:reviews`)
+- `/:org/:branch/employees/performance` — KPI reviews & reviews (`employees:reviews`)
 - `/:org/:branch/employees/training` — Staff training programs (`employees:training`)
 - `/:org/:branch/employees/hiring` — Job openings & applicants (`employees:hiring`)
 

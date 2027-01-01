@@ -21,7 +21,7 @@ export default function CustomersLayout({
 
   const { org, branch } = workspace;
   const baseHref = `${orgBranchHref(org.oid, branch.bid)}/customers`;
-  const hasRatingsApp = org.installedApps.includes("ratings");
+  const hasReviewsApp = org.installedApps.includes("reviews");
 
   const navGroups: SectionSidebarGroup[] = [
     {
@@ -59,13 +59,13 @@ export default function CustomersLayout({
           icon: BarChart3,
           exact: true,
         },
-        ...(hasRatingsApp
+        ...(hasReviewsApp
           ? [
               {
-                label: "Ratings",
-                title: "Customer Ratings",
+                label: "Reviews",
+                title: "Customer Reviews",
                 description: "Customer satisfaction scores & reviews",
-                href: `${baseHref}/ratings`,
+                href: `${baseHref}/reviews`,
                 icon: Star,
                 exact: true,
               },

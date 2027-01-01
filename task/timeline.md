@@ -5,7 +5,7 @@
 **Target MVP Go-Live (V1.0):** Feb 20 – Feb 26, 2027 (~8 weeks)
 
 ## Already Ready (Core Apps)
-- `chat`, `customers`, `products`, `inventory`, `pos`, `purchases`, `suppliers`, `finance`, `employees`, `attendance`, `promotions`, `tasks`, `ratings`
+- `chat`, `customers`, `products`, `inventory`, `pos`, `purchases`, `suppliers`, `finance`, `employees`, `attendance`, `promotions`, `tasks`, `reviews`
 
 ---
 

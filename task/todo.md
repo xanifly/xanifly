@@ -19,7 +19,7 @@
 - [ ] Group dock apps in edit mode
 
 ## Features & Apps
-- [ ] Build `@xanos/lms` app (courses, modules/lessons, batches, enrollments) reusing `@xanos/products` (`productType: "course"` + `sourceApp`, declarative `apps.products` config), `@xanos/customers`, `@xanos/orders`, `@xanos/ratings`, and `@xanos/tasks`
+- [ ] Build `@xanos/lms` app (courses, modules/lessons, batches, enrollments) reusing `@xanos/products` (`productType: "course"` + `sourceApp`, declarative `apps.products` config), `@xanos/customers`, `@xanos/orders`, `@xanos/reviews`, and `@xanos/tasks`
 - [ ] Push notifications
 - [ ] Convert notification polling (`NotificationMenu` 10s `xansql/rpc` check) to realtime
 - [ ] Scheduled chat messages with automatic notifications
@@ -29,5 +29,5 @@
 
 ## Helpers & Config
 - [ ] Create `Http` class for server request handling
-- [x] Switch `products` (`supplierFilter` / `warrantyFilter`) and other polymorphic filters (`supplier_links`, `warranties`, `ratings`, `tasks`) to `xansql` `in` / `notIn` subqueries once implemented in `xansql`
-- [x] Create `useUrlFilters` & `useDataTable` hooks in `xanos/hooks`, wire into `<DataTable>`, and migrate Group 1 (`TasksListView`, `RatingsListView`, `WarrantyListView`)
+- [x] Switch `products` (`supplierFilter` / `warrantyFilter`) and other polymorphic filters (`supplier_links`, `warranties`, `reviews`, `tasks`) to `xansql` `in` / `notIn` subqueries once implemented in `xansql`
+- [x] Create `useUrlFilters` & `useDataTable` hooks in `xanos/hooks`, wire into `<DataTable>`, and migrate Group 1 (`TasksListView`, `ReviewsListView`, `WarrantyListView`)

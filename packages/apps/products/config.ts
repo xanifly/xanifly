@@ -52,7 +52,7 @@ const config: AppConfig = {
     },
   ],
   apps: {
-    ratings: {
+    reviews: {
       entityType: "product",
       label: "Product",
       sidebar: {

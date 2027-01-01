@@ -43,13 +43,13 @@ const config: AppConfig = {
   widgets: customerWidgets,
   drawers: customerDrawers,
   apps: {
-    ratings: {
+    reviews: {
       entityType: "customer",
       label: "Customer",
       sidebar: {
         label: "Customers",
         icon: Users,
-        description: "Customer satisfaction ratings & reviews",
+        description: "Customer satisfaction reviews & reviews",
       },
       defaultCriteria: ["Service", "Communication", "Satisfaction"],
       async loadTargets({

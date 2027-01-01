@@ -20,7 +20,7 @@ Product catalog, variants, SKUs, barcodes, categories, brands, attributes, units
 | `/:org/:branch/products/brands` | `pages/brands/page.tsx` | Product brands |
 | `/:org/:branch/products/attributes` | `pages/attributes/page.tsx` | Reusable variant attributes |
 | `/:org/:branch/products/units` | `pages/units/page.tsx` | Measurement units & decimal flags |
-| `/:org/:branch/products/ratings` | `pages/ratings/page.tsx` | Product quality & customer reviews (shown when `ratings` is installed) |
+| `/:org/:branch/products/reviews` | `pages/reviews/page.tsx` | Product quality & customer reviews (shown when `reviews` is installed) |
 | `/:org/:branch/products/settings` | `pages/settings/page.tsx` | SKU prefix, default tax, stock alerts & barcode label size (`edit` permission) |
 
 ## Database Models & Schemas
@@ -67,7 +67,7 @@ All drawers are registered as pure content inside `xanos` core's `<DrawerHost />
 
 ## Cross-App & AI Integrations
 
-- **Ratings (`apps.ratings`)**: Exposes `entityType: "product"` target loader in `config.ts`.
+- **Reviews (`apps.reviews`)**: Exposes `entityType: "product"` target loader in `config.ts`.
 - **AI Tools (`config.ts`)**: `products.search_catalog` (cards + quick-reply variants) and `products.match_by_image` (hybrid visual product matching).
 
 ```ts

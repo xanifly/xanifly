@@ -80,13 +80,13 @@ const config: AppConfig = {
   widgets: employeesWidgets,
   contextMenu: [{ label: "Employees", icon: Users, href: "/", permission: "view" }],
   apps: {
-    ratings: {
+    reviews: {
       entityType: "employee",
       label: "Employee",
       sidebar: {
         label: "Employees",
         icon: Users,
-        description: "Employee performance ratings & reviews",
+        description: "Employee performance reviews & reviews",
       },
       defaultCriteria: ["Quality", "Communication", "Punctuality"],
       loadTargets: ({

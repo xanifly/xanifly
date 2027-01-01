@@ -11,7 +11,7 @@ export const employeesPermission = new Permission({
     { key: "payroll", label: "Payroll & Salaries", description: "View & manage salary structures and generate monthly payroll runs." },
     { key: "payroll_pay", label: "Pay & Disburse Salaries", description: "Mark payroll slips as paid and record salary expenses in Finance." },
     { key: "expenses", label: "Expense Claims", description: "Approve & reimburse employee expense claims." },
-    { key: "reviews", label: "Performance Reviews", description: "Create & manage staff KPI ratings and reviews." },
+    { key: "reviews", label: "Performance Reviews", description: "Create & manage staff KPI reviews and reviews." },
     { key: "training", label: "Staff Training", description: "Manage staff training programs." },
     { key: "hiring", label: "Jobs & Hiring", description: "Post job openings and manage applicants." },
     { key: "delete", label: "Delete Records", description: "Delete employee and staff records." },

@@ -28,9 +28,9 @@ import {
   TableRow,
   toast,
 } from "xanos/ui";
-import { RatingModel, type RatingStatus } from "@xanos/ratings/db";
-import { Ratings } from "@xanos/ratings/lib";
-import { RATING_STATUS_META, formatShortDate } from "@xanos/ratings/utils";
+import { ReviewModel, type ReviewStatus } from "@xanos/reviews/db";
+import { Reviews } from "@xanos/reviews/lib";
+import { REVIEW_STATUS_META, formatShortDate } from "@xanos/reviews/utils";
 import { loadOrgStaff, type StaffMember } from "../../lib/staffLoader";
 import { employeesPermission } from "../../permission";
 
@@ -50,7 +50,7 @@ export default function HrmPerformancePage() {
     if (!orgId) return { reviews: [], staffMap: new Map<number, StaffMember>() };
     const [staff, reviews] = await Promise.all([
       loadOrgStaff(orgId),
-      RatingModel.find({
+      ReviewModel.find({
         where: {
           organization: orgId,
           sourceApp: "employees",
@@ -72,16 +72,16 @@ export default function HrmPerformancePage() {
 
   const openNewReview = () => {
     Drawer.open(
-      "ratings:rate",
+      "reviews:rate",
       {
-        rating: null,
+        review: null,
         sourceApp: "employees",
         entityType: "employee",
         defaultCriteria: ["Quality", "Communication", "Punctuality"],
         onChanged: () => void state.reload(),
       },
       {
-        title: "New Performance Rating",
+        title: "New Performance Review",
         onSuccess: () => void state.reload(),
       },
     );
@@ -89,13 +89,13 @@ export default function HrmPerformancePage() {
 
   const openEditReview = (r: any) => {
     Drawer.open(
-      "ratings:rate",
+      "reviews:rate",
       {
-        rating: r,
+        review: r,
         onChanged: () => void state.reload(),
       },
       {
-        title: r.title || "Performance Rating",
+        title: r.title || "Performance Review",
         onSuccess: () => void state.reload(),
       },
     );
@@ -103,11 +103,11 @@ export default function HrmPerformancePage() {
 
   const deleteReview = (r: any) => {
     void Confirm.danger({
-      title: "Delete this performance rating?",
-      description: "This rating and feedback will be permanently removed.",
+      title: "Delete this performance review?",
+      description: "This review and feedback will be permanently removed.",
       onConfirm: async () => {
-        await Ratings.delete(Number(r.id));
-        toast.add({ title: "Performance rating deleted.", type: "success" });
+        await Reviews.delete(Number(r.id));
+        toast.add({ title: "Performance review deleted.", type: "success" });
         await state.reload();
       },
     });
@@ -117,7 +117,7 @@ export default function HrmPerformancePage() {
     <div className="flex flex-col gap-4">
       <SectionPageHeader
         title="Performance"
-        description="Employee performance ratings powered by the shared Ratings workspace."
+        description="Employee performance reviews powered by the shared Reviews workspace."
         actions={
           canManage && (
             <Button size="sm" onClick={openNewReview}>
@@ -135,7 +135,7 @@ export default function HrmPerformancePage() {
               <TableRow>
                 <TableHead>Employee</TableHead>
                 <TableHead>Headline / Period</TableHead>
-                <TableHead>Rating</TableHead>
+                <TableHead>Review</TableHead>
                 <TableHead className="hidden md:table-cell">Feedback</TableHead>
                 <TableHead className="hidden sm:table-cell">Rated By</TableHead>
                 <TableHead>Status</TableHead>
@@ -167,9 +167,9 @@ export default function HrmPerformancePage() {
         <Empty className="border bg-card py-14">
           <EmptyHeader>
             <EmptyMedia variant="icon"><Award /></EmptyMedia>
-            <EmptyTitle>No performance ratings yet</EmptyTitle>
+            <EmptyTitle>No performance reviews yet</EmptyTitle>
             <EmptyDescription>
-              Evaluate employee performance by quarter, project, or KPIs. They also appear in the Ratings app.
+              Evaluate employee performance by quarter, project, or KPIs. They also appear in the Reviews app.
             </EmptyDescription>
           </EmptyHeader>
         </Empty>
@@ -180,7 +180,7 @@ export default function HrmPerformancePage() {
               <TableRow>
                 <TableHead>Employee</TableHead>
                 <TableHead>Headline / Period</TableHead>
-                <TableHead>Rating</TableHead>
+                <TableHead>Review</TableHead>
                 <TableHead className="hidden md:table-cell">Feedback</TableHead>
                 <TableHead className="hidden sm:table-cell">Rated By</TableHead>
                 <TableHead>Status</TableHead>
@@ -191,8 +191,8 @@ export default function HrmPerformancePage() {
             </TableHeader>
             <TableBody>
               {reviews.map((r: any) => {
-                const st = (r.status as RatingStatus) || "published";
-                const stMeta = RATING_STATUS_META[st];
+                const st = (r.status as ReviewStatus) || "published";
+                const stMeta = REVIEW_STATUS_META[st];
                 const emp = state.data?.staffMap.get(Number(r.entityId ?? 0));
                 const empName = emp?.name ?? "Employee";
                 return (
@@ -232,7 +232,7 @@ export default function HrmPerformancePage() {
                     <TableCell>
                       <span className="inline-flex items-center gap-1 font-mono text-xs font-semibold text-amber-500">
                         <Star className="size-3.5 fill-amber-500" />
-                        {r.rating}/5
+                        {r.review}/5
                       </span>
                     </TableCell>
                     <TableCell className="hidden max-w-[260px] truncate text-xs text-muted-foreground md:table-cell">
@@ -274,7 +274,7 @@ export default function HrmPerformancePage() {
                                 onClick={() => openEditReview(r)}
                               >
                                 <Pencil className="mr-2 size-3.5 shrink-0" />
-                                Open in Ratings
+                                Open in Reviews
                               </DropdownMenuItem>
                             )}
                             {canDelete && (

@@ -12,7 +12,7 @@ Registry loader: `packages/xanos/src/lib/appRegistry.ts`
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `type` | `"app"` | No | App kind identifier (defaults to `"app"`). |
-| `id` | `string` | **Yes** | Unique app slug & route prefix (e.g. `"employees"`, `"tasks"`, `"ratings"`). |
+| `id` | `string` | **Yes** | Unique app slug & route prefix (e.g. `"employees"`, `"tasks"`, `"reviews"`). |
 | `name` | `string` | **Yes** | Display name shown in the Dock, Settings, and App Catalog. |
 | `description` | `string` | **Yes** | Short summary shown in the App Catalog and app info views. |
 | `icon` | `AppIconComponent` | **Yes** | Lucide or React icon component (`({ className }) => ReactNode`). Falls back to `Layers`. |

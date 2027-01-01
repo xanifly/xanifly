@@ -18,7 +18,7 @@ Unified sales orders (online, phone, Facebook, Instagram, manual, and POS counte
 - `@xanos/finance`
 - `@xanos/inventory`
 - `@xanos/products`
-- `@xanos/ratings`
+- `@xanos/reviews`
 - `@xanos/warranty`
 
 *(Optional runtime integration with `@xanos/shipments` for auto-creating shipments on order confirmation.)*
@@ -34,7 +34,7 @@ Unified sales orders (online, phone, Facebook, Instagram, manual, and POS counte
 | `/:org/:branch/orders/confirmed` | `pages/confirmed/page.tsx` | Quick view: confirmed orders ready for shipment |
 | `/:org/:branch/orders/returns` | `pages/returns/page.tsx` | Quick view: returned/cancelled orders |
 | `/:org/:branch/orders/reports` | `pages/reports/page.tsx` | Sales summary (Tax, Cost, Profit, Margin %), by source, product & branch |
-| `/:org/:branch/orders/ratings` | `pages/ratings/page.tsx` | Order delivery, packaging & accuracy reviews (shown when `ratings` is installed) |
+| `/:org/:branch/orders/reviews` | `pages/reviews/page.tsx` | Order delivery, packaging & accuracy reviews (shown when `reviews` is installed) |
 | `/:org/:branch/orders/settings` | `pages/settings/page.tsx` | Duplicate detection, rate limiting & order rules (`manage` permission) |
 
 ## Database Models & Schemas
@@ -48,7 +48,7 @@ Unified sales orders (online, phone, Facebook, Instagram, manual, and POS counte
 - **Finance (`@xanos/finance/ledger`)**: `createOrder`, `updateOrderStatus`, and `deleteOrder` call `await Finance.syncPaid({ sourceApp: "orders", ... })`.
 - **Customers (`@xanos/customers/db`)**: Syncs `dueBalance`, `totalSpent`, `ordersCount`, and `CustomerLedgerModel` (`sale_due` / `payment_received`).
 - **Warranty (`@xanos/warranty/db`)**: Automatically creates `order_item` warranties when ordered products carry warranty definitions.
-- **Ratings (`apps.ratings`)**: Exposes `entityType: "order"` target/rater loaders in `config.ts`.
+- **Reviews (`apps.reviews`)**: Exposes `entityType: "order"` target/rater loaders in `config.ts`.
 - **AI Tools (`config.ts`)**: `orders.sales_summary` (workspace), `orders.check_status`, `orders.my_orders`, and `orders.create_order` (customer).
 
 ### Order Statuses

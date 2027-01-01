@@ -1,0 +1,22 @@
+{
+  "name": "@xanos/reviews",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./config.ts",
+    "./config": "./config.ts",
+    "./db": "./db.ts",
+    "./permission": "./permission.ts",
+    "./drawers": "./drawers.tsx",
+    "./lib": "./lib/reviews.ts",
+    "./utils": "./lib/reviewsUtils.ts",
+    "./types": "./types.ts",
+    "./ui": "./partials/EntityReviewsPanel.tsx",
+    "./list": "./partials/ReviewsListView.tsx"
+  },
+  "dependencies": {},
+  "peerDependencies": {
+    "xanos": "*"
+  }
+}

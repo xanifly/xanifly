@@ -14,7 +14,7 @@
   "dependencies": {
     "@xanos/attendance": "*",
     "@xanos/finance": "*",
-    "@xanos/ratings": "*",
+    "@xanos/reviews": "*",
     "@xanos/tasks": "*"
   },
   "peerDependencies": {

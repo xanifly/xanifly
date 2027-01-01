@@ -67,7 +67,7 @@ import {
   loadOrgStaff,
   type StaffMember,
 } from "./lib/staffLoader";
-import { EntityRatingsPanel } from "@xanos/ratings/ui";
+import { EntityReviewsPanel } from "@xanos/reviews/ui";
 import { employeesPermission } from "./permission";
 
 function toDateInputValue(val: unknown): string {
@@ -282,7 +282,7 @@ function EmployeeDrawerContent({
   }, [hasAttendanceApp, orgId, teamId, currentYm]);
 
   const [tab, setTab] = useState<
-    "personal" | "job" | "salary" | "emergency" | "ratings"
+    "personal" | "job" | "salary" | "emergency" | "reviews"
   >("personal");
 
   // Personal & ID
@@ -490,7 +490,7 @@ function EmployeeDrawerContent({
               <TabsTrigger value="salary">Salary &amp; Bank</TabsTrigger>
             )}
             <TabsTrigger value="emergency">Address &amp; Emergency</TabsTrigger>
-            {teamId > 0 && <TabsTrigger value="ratings">Ratings</TabsTrigger>}
+            {teamId > 0 && <TabsTrigger value="reviews">Reviews</TabsTrigger>}
           </TabsList>
         </Tabs>
       </div>
@@ -845,8 +845,8 @@ function EmployeeDrawerContent({
             </>
           )}
 
-          {tab === "ratings" && teamId > 0 && (
-            <EntityRatingsPanel
+          {tab === "reviews" && teamId > 0 && (
+            <EntityReviewsPanel
               sourceApp="employees"
               entityType="employee"
               entityId={teamId}
@@ -855,7 +855,7 @@ function EmployeeDrawerContent({
                 employeesPermission.has("reviews") ||
                 employeesPermission.has("manage")
               }
-              title="Employee Performance Ratings"
+              title="Employee Performance Reviews"
             />
           )}
         </div>

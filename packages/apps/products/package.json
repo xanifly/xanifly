@@ -10,7 +10,7 @@
     "./permission": "./permission.ts"
   },
   "dependencies": {
-    "@xanos/ratings": "*",
+    "@xanos/reviews": "*",
     "@xanos/suppliers": "*",
     "@xanos/warranty": "*"
   },

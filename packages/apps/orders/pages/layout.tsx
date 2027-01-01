@@ -21,7 +21,7 @@ export default function OrdersLayout({ children }: { children: ReactNode }) {
 
   const { org, branch } = workspace;
   const baseHref = `${orgBranchHref(org.oid, branch.bid)}/orders`;
-  const hasRatingsApp = org.installedApps.includes("ratings");
+  const hasReviewsApp = org.installedApps.includes("reviews");
 
   const navGroups: SectionSidebarGroup[] = [
     {
@@ -51,13 +51,13 @@ export default function OrdersLayout({ children }: { children: ReactNode }) {
           icon: BarChart3,
           exact: true,
         },
-        ...(hasRatingsApp
+        ...(hasReviewsApp
           ? [
               {
-                label: "Ratings",
-                title: "Order Ratings",
+                label: "Reviews",
+                title: "Order Reviews",
                 description: "Delivery, packaging & accuracy reviews",
-                href: `${baseHref}/ratings`,
+                href: `${baseHref}/reviews`,
                 icon: Star,
                 exact: true,
               },

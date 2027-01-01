@@ -53,13 +53,13 @@ const config: AppConfig = {
     },
   ],
   apps: {
-    ratings: {
+    reviews: {
       entityType: "order",
       label: "Order",
       sidebar: {
         label: "Orders",
         icon: ShoppingBag,
-        description: "Order delivery & packaging ratings",
+        description: "Order delivery & packaging reviews",
       },
       defaultCriteria: ["Delivery Speed", "Packaging", "Accuracy"],
       async loadTargets({

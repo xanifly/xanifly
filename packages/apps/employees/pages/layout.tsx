@@ -25,7 +25,7 @@ export default function EmployeesLayout({ children }: { children: ReactNode }) {
 
   const baseHref = `${orgBranchHref(workspace.org.oid, workspace.branch.bid)}/employees`;
   const hasTasksApp = workspace.org.installedApps.includes("tasks");
-  const hasRatingsApp = workspace.org.installedApps.includes("ratings");
+  const hasReviewsApp = workspace.org.installedApps.includes("reviews");
   const canDocuments = employeesPermission.has("documents");
   const canLeaves = employeesPermission.has("leaves");
   const canPayroll = employeesPermission.has("payroll");
@@ -90,7 +90,7 @@ export default function EmployeesLayout({ children }: { children: ReactNode }) {
           {
             label: "Performance",
             title: "Staff Performance",
-            description: "KPI ratings & reviews",
+            description: "KPI reviews & reviews",
             href: `${baseHref}/performance`,
             icon: Award,
             exact: true,
@@ -175,13 +175,13 @@ export default function EmployeesLayout({ children }: { children: ReactNode }) {
               },
             ]
           : []),
-        ...(hasRatingsApp
+        ...(hasReviewsApp
           ? [
               {
-                label: "Ratings",
-                title: "Employee Ratings",
-                description: "Performance ratings & reviews",
-                href: `${baseHref}/ratings`,
+                label: "Reviews",
+                title: "Employee Reviews",
+                description: "Performance reviews & reviews",
+                href: `${baseHref}/reviews`,
                 icon: Star,
                 exact: true,
               },

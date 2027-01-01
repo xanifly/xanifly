@@ -172,11 +172,19 @@ export function ReviewsListView({
   }, [paged.reviews]);
 
   const targetBranchId = workspace?.branch.id ?? 0;
-  const { data: targetNamesRaw } = useSync(async () => {
-    if (!orgId || !targetSourcesKey) return {} as Record<string, string>;
+  const { data: targetInfoRaw } = useSync(async () => {
+    if (!orgId || !targetSourcesKey) {
+      return {} as Record<
+        string,
+        { name: string; subtitle?: string | null; image?: string | null }
+      >;
+    }
     const sources = targetSourcesKey.split(",").filter(Boolean);
     const apps = getRegisteredApps();
-    const map: Record<string, string> = {};
+    const map: Record<
+      string,
+      { name: string; subtitle?: string | null; image?: string | null }
+    > = {};
     await Promise.all(
       sources.map(async (src) => {
         const loader = apps.find((a) => a.id === src)?.apps?.reviews
@@ -186,13 +194,17 @@ export function ReviewsListView({
           () => [],
         );
         for (const item of items ?? []) {
-          map[`${src}:${item.id}`] = item.name;
+          map[`${src}:${item.id}`] = {
+            name: item.name,
+            subtitle: item.subtitle ?? null,
+            image: item.image ?? null,
+          };
         }
       }),
     );
     return map;
   }, [orgId, targetBranchId, targetSourcesKey]);
-  const targetNameMap = targetNamesRaw ?? {};
+  const targetInfoMap = targetInfoRaw ?? {};
 
   const reloadAll = () => {
     void reloadMeta();
@@ -268,6 +280,44 @@ export function ReviewsListView({
   const columns = useMemo<ColumnDef<any>[]>(
     () => [
       {
+        id: "target",
+        header: lockedAppConfig?.label || "Target",
+        cell: ({ row }) => {
+          const r = row.original;
+          const info =
+            r.entityId && r.sourceApp
+              ? targetInfoMap[`${r.sourceApp}:${r.entityId}`]
+              : undefined;
+          const displayName = info?.name || (r.entityId ? `#${r.entityId}` : "General");
+          const initial = displayName.trim().slice(0, 1).toUpperCase() || "?";
+          return (
+            <div className="flex min-w-44 items-center gap-2.5">
+              {info?.image ? (
+                <img
+                  src={info.image}
+                  alt={displayName}
+                  className="size-8 shrink-0 rounded-md border object-cover"
+                />
+              ) : (
+                <div className="flex size-8 shrink-0 items-center justify-center rounded-md border bg-muted text-xs font-semibold text-muted-foreground">
+                  {initial}
+                </div>
+              )}
+              <div className="min-w-0">
+                <div className="max-w-48 truncate text-xs font-medium text-foreground">
+                  {displayName}
+                </div>
+                {info?.subtitle && (
+                  <div className="max-w-48 truncate text-[11px] capitalize text-muted-foreground">
+                    {info.subtitle}
+                  </div>
+                )}
+              </div>
+            </div>
+          );
+        },
+      },
+      {
         accessorKey: "review",
         header: ({ column }) => (
           <DataTableColumnHeader column={column} title="Score" />
@@ -290,29 +340,6 @@ export function ReviewsListView({
                 {score}.0
               </span>
             </div>
-          );
-        },
-      },
-      {
-        id: "target",
-        header: lockedAppConfig?.label || "Target",
-        cell: ({ row }) => {
-          const r = row.original;
-          const label =
-            r.entityId && r.sourceApp
-              ? targetNameMap[`${r.sourceApp}:${r.entityId}`]
-              : undefined;
-          if (!label) {
-            return (
-              <span className="text-xs text-muted-foreground">
-                {r.entityId ? `#${r.entityId}` : "—"}
-              </span>
-            );
-          }
-          return (
-            <span className="block max-w-44 truncate text-xs font-medium">
-              {label}
-            </span>
           );
         },
       },
@@ -351,11 +378,23 @@ export function ReviewsListView({
       {
         id: "ratedBy",
         header: "Rated By",
-        cell: ({ row }) => (
-          <span className="text-xs text-muted-foreground">
-            {row.original.ratedByName || "User"}
-          </span>
-        ),
+        cell: ({ row }) => {
+          const name = String(row.original.ratedByName || "User").trim();
+          const initials = name
+            .split(/\s+/)
+            .slice(0, 2)
+            .map((part) => part[0] ?? "")
+            .join("")
+            .toUpperCase() || "U";
+          return (
+            <div className="flex items-center gap-2 whitespace-nowrap">
+              <span className="flex size-6 shrink-0 items-center justify-center rounded-full border bg-muted text-[10px] font-semibold text-muted-foreground">
+                {initials}
+              </span>
+              <span className="text-xs text-muted-foreground">{name}</span>
+            </div>
+          );
+        },
       },
       {
         accessorKey: "status",
@@ -456,7 +495,7 @@ export function ReviewsListView({
         },
       },
     ],
-    [canManage, canDelete, lockedSourceApp, lockedAppConfig, targetNameMap],
+    [canManage, canDelete, lockedSourceApp, lockedAppConfig, targetInfoMap],
   );
 
   if (!workspace) return null;

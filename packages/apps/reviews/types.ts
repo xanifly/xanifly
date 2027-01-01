@@ -4,6 +4,7 @@ export interface ReviewsTargetItem {
   id: number;
   name: string;
   subtitle?: string | null;
+  image?: string | null;
   userId?: number | null;
 }
 

@@ -78,7 +78,7 @@ const config: AppConfig = {
                 }
               : {}),
           },
-          select: { id: true, name: true, productType: true },
+          select: { id: true, name: true, productType: true, thumbnail: true },
           order: { name: "asc" },
           limit: { take: 50 },
         }).catch(() => [])) as any[];
@@ -86,6 +86,7 @@ const config: AppConfig = {
           id: Number(r.id),
           name: String(r.name ?? `Product #${r.id}`),
           subtitle: r.productType ? String(r.productType) : null,
+          image: typeof r.thumbnail === "string" && r.thumbnail ? r.thumbnail : null,
         }));
       },
     },

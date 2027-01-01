@@ -36,6 +36,7 @@ export * from "./components/ui/marker";
 export * from "./components/ui/message";
 export * from "./components/ui/message-scroller";
 export * from "./components/ui/popover";
+export * from "./components/ui/rich-text-editor";
 export * from "./components/ui/scroll-area";
 export * from "./components/ui/select";
 export * from "./components/ui/separator";

@@ -1,6 +1,6 @@
 # `@xanos/products` — Products App
 
-Product catalog, variants, SKUs, barcodes, categories, brands, attributes, units, and scannable Code 128B barcode label printing.
+Product catalog, variants, SKUs, barcodes, categories, brands, attributes, units, and CSV bulk import.
 
 ## Exports (`package.json`)
 
@@ -20,8 +20,9 @@ Product catalog, variants, SKUs, barcodes, categories, brands, attributes, units
 | `/:org/:branch/products/brands` | `pages/brands/page.tsx` | Product brands |
 | `/:org/:branch/products/attributes` | `pages/attributes/page.tsx` | Reusable variant attributes |
 | `/:org/:branch/products/units` | `pages/units/page.tsx` | Measurement units & decimal flags |
+| `/:org/:branch/products/import` | `pages/import/page.tsx` | Bulk CSV product import with preview & validation (`import` permission) |
 | `/:org/:branch/products/reviews` | `pages/reviews/page.tsx` | Product quality & customer reviews (shown when `reviews` is installed) |
-| `/:org/:branch/products/settings` | `pages/settings/page.tsx` | SKU prefix, default tax, stock alerts & barcode label size (`edit` permission) |
+| `/:org/:branch/products/settings` | `pages/settings/page.tsx` | Product defaults, SKU prefix, unique SKU validation & default tax rate (`manage_settings` permission) |
 
 ## Database Models & Schemas
 
@@ -35,6 +36,8 @@ Product catalog, variants, SKUs, barcodes, categories, brands, attributes, units
 ## Key Utilities (`lib/`)
 
 - `catalogData.ts` — Catalog bundle, metadata & paginated product queries
+- `productImport.ts` — Zero-dependency CSV parser, validator, sample template & batch importer
+- `productSettings.ts` — Org product defaults (`autoGenerateSku`, `uniqueSkuValidation`, `skuPrefix`, `defaultTaxRate`, `defaultProductType`, `defaultStatus`, `defaultUnitId`, `defaultTrackInventory`)
 - `productUtils.ts` — Row mappers, slugify, and option helpers
 
 *(Barcode label printing lives in `@xanos/inventory` at `/inventory/labels` so digital/service businesses don't see barcode tools.)*
@@ -46,6 +49,9 @@ Product catalog, variants, SKUs, barcodes, categories, brands, attributes, units
 - `edit` — Edit products and metadata
 - `delete` — Delete products and metadata
 - `view_cost` — View cost price and profit margins
+- `import` — Bulk import products from CSV
+- `export` — Export catalog data
+- `manage_settings` — Manage product settings
 
 ## Global Drawers (`Drawer.open(...)`)
 

@@ -107,6 +107,7 @@ const config: AppConfig = {
       { name: "products_brands", url: "/products/brands", description: "Product brands" },
       { name: "products_attributes", url: "/products/attributes", description: "Product attributes and variants" },
       { name: "products_units", url: "/products/units", description: "Product measurement units" },
+      { name: "products_import", url: "/products/import", description: "Bulk import products from CSV" },
       { name: "products_settings", url: "/products/settings", description: "Product settings (SKU prefix & default tax rate)" },
     ],
     actions: [

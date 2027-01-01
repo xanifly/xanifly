@@ -20,8 +20,9 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronsUpDown,
+  Columns3,
+  Filter,
   Search,
-  SlidersHorizontal,
   X,
 } from "lucide-react";
 import { Button } from "./button";
@@ -43,6 +44,14 @@ import {
   EmptyTitle,
 } from "./empty";
 import { Input } from "./input";
+import { Label } from "./label";
+import {
+  Sheet,
+  SheetContent,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+} from "./sheet";
 import {
   Select,
   SelectContent,
@@ -411,6 +420,7 @@ export function DataTable<TData, TValue = unknown>({
   const [columnVisibility, setColumnVisibility] =
     React.useState<VisibilityState>(initialColumnVisibility ?? {});
   const [rowSelection, setRowSelection] = React.useState<RowSelectionState>({});
+  const [filtersSheetOpen, setFiltersSheetOpen] = React.useState(false);
 
   const effectiveSkeletonRows =
     skeletonRows ??
@@ -533,6 +543,49 @@ export function DataTable<TData, TValue = unknown>({
       </Empty>
     ) : undefined);
 
+  const renderColumnVisibilityButton = () => {
+    if (!enableColumnVisibility || hideableColumns.length === 0) return null;
+    return (
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          render={
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              aria-label="Toggle columns"
+              title="Toggle columns"
+              className="h-8 shrink-0 gap-1.5 px-2.5"
+            />
+          }
+        >
+          <Columns3 className="size-3.5" />
+          <span className="hidden sm:inline">Columns</span>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-44">
+          <DropdownMenuGroup>
+            <DropdownMenuLabel>Toggle columns</DropdownMenuLabel>
+            <DropdownMenuSeparator />
+            {hideableColumns.map((col) => {
+              const label = getColumnLabel(col);
+              return (
+                <DropdownMenuCheckboxItem
+                  key={col.id}
+                  checked={col.getIsVisible()}
+                  onCheckedChange={(checked) =>
+                    col.toggleVisibility(Boolean(checked))
+                  }
+                >
+                  <span className="capitalize">{label}</span>
+                </DropdownMenuCheckboxItem>
+              );
+            })}
+          </DropdownMenuGroup>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    );
+  };
+
   const renderDeclarativeToolbar = () => {
     if (!hasDeclarativeToolbar) return null;
     const maxVisible = tabs?.maxVisible ?? 5;
@@ -594,42 +647,51 @@ export function DataTable<TData, TValue = unknown>({
           </div>
         )}
 
-        <div className="flex flex-wrap items-center gap-2 lg:ml-auto">
-          {filters?.map((filter, idx) => {
-            const currentOpt = filter.options.find(
-              (o) => o.value === filter.value,
-            );
-            return (
-              <Select
-                key={filter.key ?? idx}
-                value={filter.value}
-                onValueChange={(v) => {
-                  if (v !== null && v !== undefined) {
-                    filter.onChange(String(v));
-                  }
-                }}
-              >
-                <SelectTrigger
-                  size="sm"
-                  className={cn("w-36 bg-card", filter.className)}
-                >
-                  <SelectValue>
-                    {currentOpt?.label ?? filter.placeholder ?? "Filter"}
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  {filter.options.map((opt) => (
-                    <SelectItem key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            );
-          })}
+        <div className="flex flex-nowrap items-center gap-2 lg:ml-auto">
+          {filters && filters.length > 0 && (
+            <div className="hidden items-center gap-2 2xl:flex">
+              {filters.map((filter, idx) => {
+                const currentOpt = filter.options.find(
+                  (o) => o.value === filter.value,
+                );
+                return (
+                  <Select
+                    key={filter.key ?? idx}
+                    value={filter.value}
+                    onValueChange={(v) => {
+                      if (v !== null && v !== undefined) {
+                        filter.onChange(String(v));
+                      }
+                    }}
+                  >
+                    <SelectTrigger
+                      size="sm"
+                      className={cn("w-36 bg-card", filter.className)}
+                    >
+                      <SelectValue>
+                        {currentOpt?.label ?? filter.placeholder ?? "Filter"}
+                      </SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      {filter.options.map((opt) => (
+                        <SelectItem key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                );
+              })}
+            </div>
+          )}
 
           {search && (
-            <div className={cn("relative w-full sm:w-60", search.className)}>
+            <div
+              className={cn(
+                "relative min-w-0 flex-1 sm:w-60 sm:flex-none",
+                search.className,
+              )}
+            >
               <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
               <Input
                 value={search.value}
@@ -650,18 +712,122 @@ export function DataTable<TData, TValue = unknown>({
             </div>
           )}
 
+          {filters && filters.length > 0 && (() => {
+            const activeFilterCount = filters.filter(
+              (f) => f.value && f.value !== "all",
+            ).length;
+            return (
+              <>
+                  <Button
+                  type="button"
+                  size="sm"
+                  variant={activeFilterCount > 0 ? "secondary" : "outline"}
+                  aria-label="Open filters"
+                  onClick={() => setFiltersSheetOpen(true)}
+                  className="relative h-8 shrink-0 gap-1.5 px-2.5 2xl:hidden"
+                >
+                  <Filter className="size-3.5" />
+                  <span className="hidden sm:inline">Filters</span>
+                  {activeFilterCount > 0 && (
+                    <span className="flex size-4 items-center justify-center rounded-full bg-primary text-[10px] font-semibold text-primary-foreground">
+                      {activeFilterCount}
+                    </span>
+                  )}
+                </Button>
+
+                <Sheet
+                  open={filtersSheetOpen}
+                  onOpenChange={setFiltersSheetOpen}
+                >
+                  <SheetContent side="right" className="w-full sm:max-w-xs">
+                    <SheetHeader>
+                      <SheetTitle>Filters</SheetTitle>
+                    </SheetHeader>
+                    <div className="flex flex-1 flex-col gap-4 overflow-y-auto px-4 py-2">
+                      {filters.map((filter, idx) => {
+                        const currentOpt = filter.options.find(
+                          (o) => o.value === filter.value,
+                        );
+                        return (
+                          <div
+                            key={filter.key ?? idx}
+                            className="flex flex-col gap-1.5"
+                          >
+                            <Label className="text-xs text-muted-foreground">
+                              {filter.placeholder ?? "Filter"}
+                            </Label>
+                            <Select
+                              value={filter.value}
+                              onValueChange={(v) => {
+                                if (v !== null && v !== undefined) {
+                                  filter.onChange(String(v));
+                                }
+                              }}
+                            >
+                              <SelectTrigger className="w-full">
+                                <SelectValue>
+                                  {currentOpt?.label ??
+                                    filter.placeholder ??
+                                    "Filter"}
+                                </SelectValue>
+                              </SelectTrigger>
+                              <SelectContent>
+                                {filter.options.map((opt) => (
+                                  <SelectItem key={opt.value} value={opt.value}>
+                                    {opt.label}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                          </div>
+                        );
+                      })}
+                    </div>
+                    <SheetFooter className="flex-row items-center justify-between gap-2 border-t pt-4">
+                      {onResetFilters ? (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          disabled={!hasActiveFilters}
+                          onClick={() => {
+                            onResetFilters();
+                            setFiltersSheetOpen(false);
+                          }}
+                        >
+                          Reset
+                        </Button>
+                      ) : (
+                        <span />
+                      )}
+                      <Button
+                        type="button"
+                        size="sm"
+                        onClick={() => setFiltersSheetOpen(false)}
+                      >
+                        Done
+                      </Button>
+                    </SheetFooter>
+                  </SheetContent>
+                </Sheet>
+              </>
+            );
+          })()}
+
           {onResetFilters && hasActiveFilters && (
             <Button
               type="button"
               size="sm"
               variant="ghost"
-              className="h-8 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground"
+              className="hidden h-8 shrink-0 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground 2xl:inline-flex"
               onClick={onResetFilters}
             >
               <X className="size-3.5" />
               Reset
             </Button>
           )}
+
+          {renderColumnVisibilityButton()}
         </div>
       </div>
     );
@@ -671,54 +837,19 @@ export function DataTable<TData, TValue = unknown>({
     <div className={cn("flex min-w-0 flex-col gap-3", className)}>
       {(toolbar ||
         hasDeclarativeToolbar ||
-        (enableColumnVisibility && hideableColumns.length > 0)) && (
-        <div className="flex flex-wrap items-end justify-between gap-2.5">
-          <div className="min-w-0 flex-1">
-            {toolbar ?? renderDeclarativeToolbar()}
+        (enableColumnVisibility && hideableColumns.length > 0)) &&
+        (toolbar ? (
+          <div className="flex flex-wrap items-end justify-between gap-2.5">
+            <div className="min-w-0 flex-1">{toolbar}</div>
+            {renderColumnVisibilityButton()}
           </div>
-
-          {enableColumnVisibility && hideableColumns.length > 0 && (
-            <DropdownMenu>
-              <DropdownMenuTrigger
-                render={
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    responsiveIcon
-                    aria-label="Toggle columns"
-                    title="Toggle columns"
-                    className="shrink-0 self-end"
-                  />
-                }
-              >
-                <SlidersHorizontal data-icon="inline-start" />
-                <span className="hidden sm:inline">Columns</span>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-44">
-                <DropdownMenuGroup>
-                  <DropdownMenuLabel>Toggle columns</DropdownMenuLabel>
-                  <DropdownMenuSeparator />
-                  {hideableColumns.map((col) => {
-                    const label = getColumnLabel(col);
-                    return (
-                      <DropdownMenuCheckboxItem
-                        key={col.id}
-                        checked={col.getIsVisible()}
-                        onCheckedChange={(checked) =>
-                          col.toggleVisibility(Boolean(checked))
-                        }
-                      >
-                        <span className="capitalize">{label}</span>
-                      </DropdownMenuCheckboxItem>
-                    );
-                  })}
-                </DropdownMenuGroup>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          )}
-        </div>
-      )}
+        ) : hasDeclarativeToolbar ? (
+          renderDeclarativeToolbar()
+        ) : (
+          <div className="flex justify-end">
+            {renderColumnVisibilityButton()}
+          </div>
+        ))}
 
       {enableRowSelection && selectedRows.length > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-primary/25 bg-card px-3.5 py-2.5 shadow-xs sm:px-4">

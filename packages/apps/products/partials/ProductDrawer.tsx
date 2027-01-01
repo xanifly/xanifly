@@ -44,7 +44,9 @@ import {
   DropdownMenuTrigger,
   Input,
   Label,
+  RichTextEditor,
   ScrollArea,
+  stripHtml,
   Select,
   SelectContent,
   SelectItem,
@@ -399,6 +401,7 @@ export function ProductDrawer({
   const [slug, setSlug] = useState("");
   const [slugEdited, setSlugEdited] = useState(false);
   const [description, setDescription] = useState("");
+  const [shortDescription, setShortDescription] = useState("");
   const [productType, setProductType] = useState<
     "physical" | "digital" | "service"
   >("physical");
@@ -550,7 +553,8 @@ export function ProductDrawer({
         setSlug(product.slug);
         setSlugEdited(true);
       }
-      setDescription(product.description ?? product.shortDescription ?? "");
+      setShortDescription(product.shortDescription ?? "");
+      setDescription(product.description ?? "");
       setProductType(product.productType);
       setStatus(product.status);
       setCategoryId(product.categoryId ? String(product.categoryId) : "none");
@@ -646,15 +650,20 @@ export function ProductDrawer({
       setName("");
       setSlug("");
       setSlugEdited(false);
+      setShortDescription("");
       setDescription("");
-      setProductType("physical");
-      setStatus("active");
+      setProductType(productSettings.defaultProductType);
+      setStatus(productSettings.defaultStatus);
       setCategoryId("none");
       setBrandId("none");
-      setUnitId("none");
+      setUnitId(
+        productSettings.defaultUnitId
+          ? String(productSettings.defaultUnitId)
+          : "none",
+      );
       setTaxRate(String(productSettings.defaultTaxRate ?? 0));
       setTagsText("");
-      setTrackInventory(true);
+      setTrackInventory(productSettings.defaultTrackInventory);
       setHasVariants(false);
       setOptionGroups([]);
       setSingleVariant(makeEmptyVariant({ isDefault: true }));
@@ -665,6 +674,14 @@ export function ProductDrawer({
 
   useEffect(() => {
     if (!open || product || isDuplicate || !productSettingsData) return;
+    setProductType(productSettingsData.defaultProductType);
+    setStatus(productSettingsData.defaultStatus);
+    if (productSettingsData.defaultUnitId) {
+      setUnitId((prev) =>
+        prev === "none" ? String(productSettingsData.defaultUnitId) : prev,
+      );
+    }
+    setTrackInventory(productSettingsData.defaultTrackInventory);
     if (productSettingsData.defaultTaxRate > 0) {
       setTaxRate((prev) =>
         prev === "0" || prev === ""
@@ -1045,6 +1062,52 @@ export function ProductDrawer({
       }
     }
 
+    if (productSettings.uniqueSkuValidation) {
+      const seenSkus = new Set<string>();
+      for (const v of activeVariants) {
+        const cleanSku = v.sku.trim();
+        if (!cleanSku) continue;
+        const key = cleanSku.toLowerCase();
+        if (seenSkus.has(key)) {
+          setError(`Duplicate SKU "${cleanSku}" found in this product.`);
+          if (hasVariants) {
+            setOpenVariantKey(v.localKey);
+            setView("variants");
+          }
+          return;
+        }
+        seenSkus.add(key);
+      }
+
+      if (seenSkus.size > 0) {
+        try {
+          const existingVars = (await ProductVariantModel.find({
+            where: {
+              organization: orgId,
+              sku: { in: activeVariants.map((v) => v.sku.trim()).filter(Boolean) },
+            },
+            select: { id: true, sku: true, product: true },
+          }).catch(() => [])) as any[];
+          const currentProductId = isEditing && product ? Number(product.id) : 0;
+          const conflict = (existingVars ?? []).find((ev) => {
+            const evSku = String(ev.sku ?? "").trim().toLowerCase();
+            if (!evSku || !seenSkus.has(evSku)) return false;
+            const evProdId = extractRelationId(ev.product);
+            if (currentProductId && evProdId === currentProductId) return false;
+            return true;
+          });
+          if (conflict) {
+            setError(
+              `SKU "${String(conflict.sku)}" is already used by another product.`,
+            );
+            return;
+          }
+        } catch {
+          // Non-blocking if lookup fails
+        }
+      }
+    }
+
     const parsedTags = tagsText
       .split(",")
       .map((t) => t.trim())
@@ -1063,6 +1126,8 @@ export function ProductDrawer({
     setError(null);
 
     try {
+      const cleanShort = shortDescription.trim();
+      const plainDesc = stripHtml(description);
       const cleanDesc = description.trim();
       const productPayload = {
         organization: orgId,
@@ -1071,8 +1136,12 @@ export function ProductDrawer({
         unit: unitId === "none" ? null : Number(unitId),
         name: cleanName,
         slug: cleanSlug,
-        shortDescription: cleanDesc ? cleanDesc.slice(0, 160) : null,
-        description: cleanDesc || null,
+        shortDescription: cleanShort
+          ? cleanShort.slice(0, 200)
+          : plainDesc
+            ? plainDesc.slice(0, 160)
+            : null,
+        description: plainDesc ? cleanDesc : null,
         productType,
         hasVariants,
         trackInventory: productType === "service" ? false : trackInventory,
@@ -1676,15 +1745,43 @@ export function ProductDrawer({
 
                     </div>
 
-                    <div className="flex flex-col gap-1.5 border-t pt-5">
-                      <Label htmlFor="prod-desc">Description</Label>
-                      <Textarea
-                        id="prod-desc"
-                        rows={2}
-                        value={description}
-                        onChange={(e) => setDescription(e.target.value)}
-                        placeholder="Optional product summary or details..."
-                      />
+                    <div className="flex flex-col gap-4 border-t pt-5">
+                      <div className="flex flex-col gap-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <Label htmlFor="prod-short-desc">
+                            Short Description
+                          </Label>
+                          <span
+                            className={`font-mono text-[11px] ${
+                              shortDescription.length >= 200
+                                ? "text-destructive"
+                                : "text-muted-foreground"
+                            }`}
+                          >
+                            {shortDescription.length}/200
+                          </span>
+                        </div>
+                        <Textarea
+                          id="prod-short-desc"
+                          rows={2}
+                          maxLength={200}
+                          value={shortDescription}
+                          onChange={(e) =>
+                            setShortDescription(e.target.value.slice(0, 200))
+                          }
+                          placeholder="Brief 1-2 line summary for cards & search..."
+                        />
+                      </div>
+
+                      <div className="flex flex-col gap-1.5">
+                        <Label htmlFor="prod-desc">Description</Label>
+                        <RichTextEditor
+                          id="prod-desc"
+                          value={description}
+                          onChange={setDescription}
+                          placeholder="Detailed product features, specs, or care instructions..."
+                        />
+                      </div>
                     </div>
                   </div>
 

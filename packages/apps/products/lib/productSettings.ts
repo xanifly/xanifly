@@ -1,51 +1,70 @@
 import { getNamespaceSettings, setNamespaceSettings } from "xanos";
 
-export type BarcodeLabelSize = "small" | "medium" | "large";
+export type DefaultProductType = "physical" | "digital" | "service";
+export type DefaultProductStatus = "active" | "draft";
 
 export type ProductSettingsData = {
-  defaultTaxRate: number;
   autoGenerateSku: boolean;
+  uniqueSkuValidation: boolean;
   skuPrefix: string;
-  lowStockAlertThreshold: number;
-  defaultBarcodeSize: BarcodeLabelSize;
+  defaultTaxRate: number;
+  defaultProductType: DefaultProductType;
+  defaultStatus: DefaultProductStatus;
+  defaultUnitId: number | null;
+  defaultTrackInventory: boolean;
 };
 
 const PRODUCTS_NAMESPACE = "products";
 
 export const DEFAULT_PRODUCT_SETTINGS: ProductSettingsData = {
-  defaultTaxRate: 0,
   autoGenerateSku: true,
+  uniqueSkuValidation: true,
   skuPrefix: "PRD",
-  lowStockAlertThreshold: 5,
-  defaultBarcodeSize: "medium",
+  defaultTaxRate: 0,
+  defaultProductType: "physical",
+  defaultStatus: "active",
+  defaultUnitId: null,
+  defaultTrackInventory: true,
 };
 
 function normalizeSettings(
   raw: Partial<ProductSettingsData>,
 ): ProductSettingsData {
-  const tax = Number(raw.defaultTaxRate ?? DEFAULT_PRODUCT_SETTINGS.defaultTaxRate);
-  const threshold = Number(
-    raw.lowStockAlertThreshold ?? DEFAULT_PRODUCT_SETTINGS.lowStockAlertThreshold,
+  const tax = Number(
+    raw.defaultTaxRate ?? DEFAULT_PRODUCT_SETTINGS.defaultTaxRate,
   );
-  const size =
-    raw.defaultBarcodeSize === "small" || raw.defaultBarcodeSize === "large"
-      ? raw.defaultBarcodeSize
-      : "medium";
+  const productType: DefaultProductType =
+    raw.defaultProductType === "digital" || raw.defaultProductType === "service"
+      ? raw.defaultProductType
+      : "physical";
+  const status: DefaultProductStatus =
+    raw.defaultStatus === "draft" ? "draft" : "active";
+  const unitIdNum = Number(raw.defaultUnitId ?? 0);
   return {
-    defaultTaxRate: Number.isFinite(tax) ? Math.min(100, Math.max(0, Number(tax.toFixed(2)))) : 0,
     autoGenerateSku:
       raw.autoGenerateSku !== undefined
         ? Boolean(raw.autoGenerateSku)
         : DEFAULT_PRODUCT_SETTINGS.autoGenerateSku,
+    uniqueSkuValidation:
+      raw.uniqueSkuValidation !== undefined
+        ? Boolean(raw.uniqueSkuValidation)
+        : DEFAULT_PRODUCT_SETTINGS.uniqueSkuValidation,
     skuPrefix:
       String(raw.skuPrefix ?? DEFAULT_PRODUCT_SETTINGS.skuPrefix)
         .trim()
         .toUpperCase()
         .slice(0, 12) || "PRD",
-    lowStockAlertThreshold: Number.isFinite(threshold)
-      ? Math.max(0, Math.round(threshold))
-      : DEFAULT_PRODUCT_SETTINGS.lowStockAlertThreshold,
-    defaultBarcodeSize: size,
+    defaultTaxRate: Number.isFinite(tax)
+      ? Math.min(100, Math.max(0, Number(tax.toFixed(2))))
+      : 0,
+    defaultProductType: productType,
+    defaultStatus: status,
+    defaultUnitId:
+      Number.isFinite(unitIdNum) && unitIdNum > 0 ? unitIdNum : null,
+    defaultTrackInventory:
+      raw.defaultTrackInventory !== undefined
+        ? Boolean(raw.defaultTrackInventory)
+        : DEFAULT_PRODUCT_SETTINGS.defaultTrackInventory,
   };
 }
 

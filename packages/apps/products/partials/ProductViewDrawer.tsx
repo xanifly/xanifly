@@ -9,7 +9,13 @@ import {
 import { navigate } from "xanix";
 import { Drawer, orgBranchHref } from "xanos";
 import { useUserBranchWorkspace } from "xanos/hooks";
-import { Badge, Button, ScrollArea, Skeleton } from "xanos/ui";
+import {
+  Badge,
+  Button,
+  sanitizeBasicHtml,
+  ScrollArea,
+  Skeleton,
+} from "xanos/ui";
 import {
   computeDiscountPct,
   computeVariantMargin,
@@ -333,9 +339,18 @@ export function ProductViewDrawer({
               <h3 className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                 Description
               </h3>
-              <p className="whitespace-pre-wrap text-xs leading-relaxed text-muted-foreground">
-                {product.description}
-              </p>
+              {/<[a-z][\s\S]*>/i.test(product.description) ? (
+                <div
+                  className="text-xs leading-relaxed text-muted-foreground [&_a]:text-primary [&_a]:underline [&_ol]:list-decimal [&_ol]:pl-4 [&_strong]:font-semibold [&_strong]:text-foreground [&_ul]:list-disc [&_ul]:pl-4"
+                  dangerouslySetInnerHTML={{
+                    __html: sanitizeBasicHtml(product.description),
+                  }}
+                />
+              ) : (
+                <p className="whitespace-pre-wrap text-xs leading-relaxed text-muted-foreground">
+                  {product.description}
+                </p>
+              )}
             </div>
           )}
 

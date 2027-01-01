@@ -8,10 +8,12 @@ import {
   Sliders,
   Star,
   Tag,
+  Upload,
 } from "lucide-react";
 import { orgBranchHref } from "xanos";
 import { useUserBranchWorkspace } from "xanos/hooks";
 import { SectionSidebarLayout, type SectionSidebarGroup } from "xanos/ui";
+import { productsPermission } from "../permission";
 
 export default function ProductsLayout({
   children,
@@ -25,6 +27,8 @@ export default function ProductsLayout({
   const { org, branch } = workspace;
   const baseHref = `${orgBranchHref(org.oid, branch.bid)}/products`;
   const hasReviewsApp = org.installedApps.includes("reviews");
+  const canImport = productsPermission.has("import");
+  const canManageSettings = productsPermission.has("manage_settings");
 
   const navGroups: SectionSidebarGroup[] = [
     {
@@ -88,6 +92,18 @@ export default function ProductsLayout({
     {
       label: "More",
       items: [
+        ...(canImport
+          ? [
+              {
+                label: "Bulk Import",
+                title: "Bulk Import Products",
+                description: "Import products from a CSV file",
+                href: `${baseHref}/import`,
+                icon: Upload,
+                exact: true,
+              },
+            ]
+          : []),
         ...(hasReviewsApp
           ? [
               {
@@ -100,14 +116,18 @@ export default function ProductsLayout({
               },
             ]
           : []),
-        {
-          label: "Settings",
-          title: "Product Settings",
-          description: "SKU prefix & default tax rate",
-          href: `${baseHref}/settings`,
-          icon: Settings,
-          exact: true,
-        },
+        ...(canManageSettings
+          ? [
+              {
+                label: "Settings",
+                title: "Product Settings",
+                description: "SKU prefix & default tax rate",
+                href: `${baseHref}/settings`,
+                icon: Settings,
+                exact: true,
+              },
+            ]
+          : []),
       ],
     },
   ];

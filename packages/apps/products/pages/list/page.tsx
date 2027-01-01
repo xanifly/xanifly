@@ -8,7 +8,6 @@ import {
   Loader2,
   Package,
   Plus,
-  Search,
   Trash2,
 } from "lucide-react";
 import { navigate } from "xanix";
@@ -41,17 +40,8 @@ import {
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
-  Input,
   SectionPageHeader,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
   Skeleton,
-  Tabs,
-  TabsList,
-  TabsTrigger,
   Tooltip,
   TooltipContent,
   TooltipProvider,
@@ -138,6 +128,7 @@ export default function ProductsListPage() {
   const canEdit = productsPermission.has("edit");
   const canDelete = productsPermission.has("delete");
   const canViewCost = productsPermission.has("view_cost");
+  const canExport = productsPermission.has("export");
   const hasSuppliersApp = Boolean(
     workspace?.org.installedApps.includes("suppliers"),
   );
@@ -1081,6 +1072,7 @@ export default function ProductsListPage() {
         }
         actions={
           <>
+            {canExport && (
             <DropdownMenu>
               <DropdownMenuTrigger
                 render={
@@ -1124,6 +1116,7 @@ export default function ProductsListPage() {
                 </DropdownMenuGroup>
               </DropdownMenuContent>
             </DropdownMenu>
+            )}
 
             {canCreate && (
               <Button
@@ -1155,148 +1148,81 @@ export default function ProductsListPage() {
           table.setSorting(next);
           table.setPage(1);
         }}
-        toolbar={
-          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-            <Tabs
-              value={statusTab}
-              onValueChange={(next) => {
-                table.setFilter("status", next);
-              }}
-            >
-              <TabsList variant="line">
-                <TabsTrigger value="all" className="px-3">
-                  All ({meta.totalProducts})
-                </TabsTrigger>
-                <TabsTrigger value="active" className="px-3">
-                  Active
-                </TabsTrigger>
-                <TabsTrigger value="draft" className="px-3">
-                  Draft
-                </TabsTrigger>
-                <TabsTrigger value="archived" className="px-3">
-                  Archived
-                </TabsTrigger>
-              </TabsList>
-            </Tabs>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="relative w-full sm:w-56">
-                <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  placeholder="Search name, SKU, barcode..."
-                  value={query}
-                  onChange={(e) => {
-                    table.setSearch(e.target.value);
-                  }}
-                  className="h-8 bg-card pl-8 text-sm"
-                />
-              </div>
-
-              {meta.categories.length > 0 && (
-                <Select
-                  value={categoryFilter}
-                  onValueChange={(v) => {
-                    table.setFilter("category", v ?? "all");
-                  }}
-                >
-                  <SelectTrigger size="sm" className="w-40 bg-card">
-                    <SelectValue>
-                      {categoryFilter === "all"
-                        ? "All Categories"
-                        : (meta.categories.find(
-                            (c) => String(c.id) === categoryFilter,
-                          )?.name ?? "All Categories")}
-                    </SelectValue>
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">All Categories</SelectItem>
-                    {meta.categories.map((c) => (
-                      <SelectItem key={c.id} value={String(c.id)}>
-                        {c.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              )}
-
-              {meta.brands.length > 0 && (
-                <Select
-                  value={brandFilter}
-                  onValueChange={(v) => {
-                    table.setFilter("brand", v ?? "all");
-                  }}
-                >
-                  <SelectTrigger size="sm" className="w-36 bg-card">
-                    <SelectValue>
-                      {brandFilter === "all"
-                        ? "All Brands"
-                        : (meta.brands.find((b) => String(b.id) === brandFilter)
-                            ?.name ?? "All Brands")}
-                    </SelectValue>
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">All Brands</SelectItem>
-                    {meta.brands.map((b) => (
-                      <SelectItem key={b.id} value={String(b.id)}>
-                        {b.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              )}
-
-              {hasSuppliersApp && (suppliersRaw?.length ?? 0) > 0 && (
-                <Select
-                  value={supplierFilter}
-                  onValueChange={(v) => {
-                    table.setFilter("supplier", v ?? "all");
-                  }}
-                >
-                  <SelectTrigger size="sm" className="w-36 bg-card">
-                    <SelectValue>
-                      {supplierFilter === "all"
-                        ? "All Suppliers"
-                        : (supplierMap.get(Number(supplierFilter))?.name ??
-                          "All Suppliers")}
-                    </SelectValue>
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">All Suppliers</SelectItem>
-                    {(suppliersRaw ?? []).map((s) => (
-                      <SelectItem key={s.id} value={String(s.id)}>
-                        {s.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              )}
-
-              {hasWarrantyApp && (
-                <Select
-                  value={warrantyFilter}
-                  onValueChange={(v) => {
-                    table.setFilter("warranty", v ?? "all");
-                  }}
-                >
-                  <SelectTrigger size="sm" className="w-36 bg-card">
-                    <SelectValue>
-                      {warrantyFilter === "with"
-                        ? "With Warranty"
-                        : warrantyFilter === "without"
-                          ? "No Warranty"
-                          : "All Warranties"}
-                    </SelectValue>
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">All Warranties</SelectItem>
-                    <SelectItem value="with">With Warranty</SelectItem>
-                    <SelectItem value="without">No Warranty</SelectItem>
-                  </SelectContent>
-                </Select>
-              )}
-            </div>
-          </div>
-        }
+        tabs={{
+          items: [
+            { value: "all", label: "All", count: meta.totalProducts },
+            { value: "active", label: "Active" },
+            { value: "draft", label: "Draft" },
+            { value: "archived", label: "Archived" },
+          ],
+        }}
+        search={{
+          placeholder: "Search name, SKU, barcode...",
+        }}
+        filters={[
+          ...(meta.categories.length > 0
+            ? [
+                {
+                  key: "category",
+                  placeholder: "All Categories",
+                  className: "w-40",
+                  options: [
+                    { value: "all", label: "All Categories" },
+                    ...meta.categories.map((c) => ({
+                      value: String(c.id),
+                      label: c.name,
+                    })),
+                  ],
+                },
+              ]
+            : []),
+          ...(meta.brands.length > 0
+            ? [
+                {
+                  key: "brand",
+                  placeholder: "All Brands",
+                  className: "w-36",
+                  options: [
+                    { value: "all", label: "All Brands" },
+                    ...meta.brands.map((b) => ({
+                      value: String(b.id),
+                      label: b.name,
+                    })),
+                  ],
+                },
+              ]
+            : []),
+          ...(hasSuppliersApp && (suppliersRaw?.length ?? 0) > 0
+            ? [
+                {
+                  key: "supplier",
+                  placeholder: "All Suppliers",
+                  className: "w-36",
+                  options: [
+                    { value: "all", label: "All Suppliers" },
+                    ...(suppliersRaw ?? []).map((s) => ({
+                      value: String(s.id),
+                      label: s.name,
+                    })),
+                  ],
+                },
+              ]
+            : []),
+          ...(hasWarrantyApp
+            ? [
+                {
+                  key: "warranty",
+                  placeholder: "All Warranties",
+                  className: "w-36",
+                  options: [
+                    { value: "all", label: "All Warranties" },
+                    { value: "with", label: "With Warranty" },
+                    { value: "without", label: "No Warranty" },
+                  ],
+                },
+              ]
+            : []),
+        ]}
         renderBulkActions={(selectedRows, clearSelection) => (
           <>
             {canEdit && (

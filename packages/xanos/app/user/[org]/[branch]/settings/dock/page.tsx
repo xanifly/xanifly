@@ -421,16 +421,51 @@ export default function DockSettingsPage() {
   };
 
   const handleLayoutCommit = (nextLayout: Layout) => {
-    const nextOrder = [...nextLayout]
-      .filter((item) => !item.i.startsWith("__gap__:"))
-      .sort((a, b) => a.y - b.y)
-      .map((item) => item.i);
+    const sorted = [...nextLayout].sort((a, b) => a.y - b.y);
+    const nextOrder: string[] = [];
+    const nextDividersAfter: string[] = [];
+    const nextSectionLabels: Record<string, string> = {};
+    let lastAppId: string | null = null;
+
+    for (const item of sorted) {
+      if (item.i.startsWith("__gap__:")) {
+        const oldAnchorId = item.i.slice("__gap__:".length);
+        if (lastAppId && !nextDividersAfter.includes(lastAppId)) {
+          nextDividersAfter.push(lastAppId);
+          const lbl = prefs.sectionLabels[oldAnchorId];
+          if (lbl) {
+            nextSectionLabels[lastAppId] = lbl;
+          }
+        }
+      } else {
+        nextOrder.push(item.i);
+        lastAppId = item.i;
+      }
+    }
+
+    // Do not keep a trailing divider after the very last app
+    const lastOrderId = nextOrder[nextOrder.length - 1];
+    const cleanDividers = nextDividersAfter.filter((id) => id !== lastOrderId);
+    if (lastOrderId) delete nextSectionLabels[lastOrderId];
+
     const currentOrder = orderedApps.map((a) => a.id);
-    const unchanged =
+    const orderUnchanged =
       currentOrder.length === nextOrder.length &&
       currentOrder.every((id, idx) => id === nextOrder[idx]);
-    if (unchanged) return;
-    void savePrefs({ ...prefs, order: nextOrder });
+    const dividersUnchanged =
+      prefs.dividersAfter.length === cleanDividers.length &&
+      prefs.dividersAfter.every((id, idx) => id === cleanDividers[idx]);
+    const labelsUnchanged =
+      JSON.stringify(prefs.sectionLabels) === JSON.stringify(nextSectionLabels);
+
+    if (orderUnchanged && dividersUnchanged && labelsUnchanged) return;
+
+    void savePrefs({
+      ...prefs,
+      order: nextOrder,
+      dividersAfter: cleanDividers,
+      sectionLabels: nextSectionLabels,
+    });
   };
 
   const handleSaveLine = (appId: string) => {
@@ -519,8 +554,8 @@ export default function DockSettingsPage() {
             <div className="inline-flex rounded-lg border bg-muted/30 p-0.5">
               {(
                 [
-                  { key: "dock", label: "Dock (Icons)" },
-                  { key: "sidebar", label: "Sidebar (Labels)" },
+                  { key: "dock", label: "Dock" },
+                  { key: "sidebar", label: "Sidebar" },
                 ] as const
               ).map((opt) => (
                 <button

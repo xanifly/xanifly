@@ -62,26 +62,6 @@ export default function ProductsLayout({
           icon: Tag,
           exact: false,
         },
-        ...(hasRatingsApp
-          ? [
-              {
-                label: "Ratings",
-                title: "Product Ratings",
-                description: "Quality & customer reviews for products",
-                href: `${baseHref}/ratings`,
-                icon: Star,
-                exact: true,
-              },
-            ]
-          : []),
-        {
-          label: "Settings",
-          title: "Product Settings",
-          description: "SKU prefix & default tax rate",
-          href: `${baseHref}/settings`,
-          icon: Settings,
-          exact: true,
-        },
       ],
     },
     {
@@ -102,6 +82,31 @@ export default function ProductsLayout({
           href: `${baseHref}/units`,
           icon: Scale,
           exact: false,
+        },
+      ],
+    },
+    {
+      label: "More",
+      items: [
+        ...(hasRatingsApp
+          ? [
+              {
+                label: "Ratings",
+                title: "Product Ratings",
+                description: "Quality & customer reviews for products",
+                href: `${baseHref}/ratings`,
+                icon: Star,
+                exact: true,
+              },
+            ]
+          : []),
+        {
+          label: "Settings",
+          title: "Product Settings",
+          description: "SKU prefix & default tax rate",
+          href: `${baseHref}/settings`,
+          icon: Settings,
+          exact: true,
         },
       ],
     },

@@ -23,7 +23,7 @@ import {
   Skeleton,
   Switch,
 } from "xanos/ui";
-import { ProductModel, ProductVariantModel } from "../../db";
+import { ProductModel, ProductVariantModel } from "@xanos/products/db";
 import { encodeCode128B } from "../../lib/code128";
 
 type LabelSize = "sm" | "md" | "lg";

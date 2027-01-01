@@ -3,14 +3,12 @@ import {
   FolderTree,
   LayoutDashboard,
   Package,
-  Printer,
   Scale,
   Settings,
   Sliders,
   Star,
   Tag,
 } from "lucide-react";
-import { pathname } from "xanix";
 import { orgBranchHref } from "xanos";
 import { useUserBranchWorkspace } from "xanos/hooks";
 import { SectionSidebarLayout, type SectionSidebarGroup } from "xanos/ui";
@@ -21,14 +19,12 @@ export default function ProductsLayout({
   children: ReactNode;
 }) {
   const workspace = useUserBranchWorkspace();
-  const currentPath = pathname();
 
   if (!workspace) return null;
 
   const { org, branch } = workspace;
   const baseHref = `${orgBranchHref(org.oid, branch.bid)}/products`;
   const hasRatingsApp = org.installedApps.includes("ratings");
-  const isLabelsRoute = currentPath.is(`${baseHref}/labels`, { exact: true });
 
   const navGroups: SectionSidebarGroup[] = [
     {
@@ -48,14 +44,6 @@ export default function ProductsLayout({
           description: "Manage catalog items, pricing & variants",
           href: `${baseHref}/list`,
           icon: Package,
-          exact: false,
-        },
-        {
-          label: "Barcode Labels",
-          title: "Barcode Labels",
-          description: "Generate & print scannable barcode stickers",
-          href: `${baseHref}/labels`,
-          icon: Printer,
           exact: false,
         },
         {
@@ -125,7 +113,6 @@ export default function ProductsLayout({
       drawerTitle="Products"
       drawerDescription="Catalog & product setup"
       defaultTitle="Products"
-      disableScroll={isLabelsRoute}
     >
       {children}
     </SectionSidebarLayout>

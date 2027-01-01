@@ -6,7 +6,9 @@ import {
   ClipboardCheck,
   History,
   LayoutDashboard,
+  Printer,
 } from "lucide-react";
+import { pathname } from "xanix";
 import { orgBranchHref } from "xanos";
 import { useUserBranchWorkspace } from "xanos/hooks";
 import { SectionSidebarLayout, type SectionSidebarGroup } from "xanos/ui";
@@ -17,11 +19,13 @@ export default function InventoryLayout({
   children: ReactNode;
 }) {
   const workspace = useUserBranchWorkspace();
+  const currentPath = pathname();
 
   if (!workspace) return null;
 
   const { org, branch } = workspace;
   const baseHref = `${orgBranchHref(org.oid, branch.bid)}/inventory`;
+  const isLabelsRoute = currentPath.is(`${baseHref}/labels`, { exact: true });
 
   const navGroups: SectionSidebarGroup[] = [
     {
@@ -73,6 +77,14 @@ export default function InventoryLayout({
           exact: false,
         },
         {
+          label: "Barcode Labels",
+          title: "Barcode Labels",
+          description: "Generate & print scannable barcode stickers",
+          href: `${baseHref}/labels`,
+          icon: Printer,
+          exact: false,
+        },
+        {
           label: "Reports",
           title: "Inventory Reports",
           description: "Movements, valuation, damage & low-stock reports",
@@ -90,6 +102,7 @@ export default function InventoryLayout({
       drawerTitle="Inventory"
       drawerDescription="Inventory navigation & tools"
       defaultTitle="Inventory Overview"
+      disableScroll={isLabelsRoute}
     >
       {children}
     </SectionSidebarLayout>

@@ -1,4 +1,4 @@
-import { Package, Plus, Printer } from "lucide-react";
+import { Package, Plus } from "lucide-react";
 import type { AppConfig } from "xanos";
 import { ProductsDocs } from "./docs";
 import { productDrawers } from "./drawers";
@@ -49,12 +49,6 @@ const config: AppConfig = {
       icon: Plus,
       drawer: "products:create",
       permission: "create",
-    },
-    {
-      label: "Barcode Labels",
-      icon: Printer,
-      href: "/labels",
-      permission: "view",
     },
   ],
   apps: {
@@ -112,7 +106,6 @@ const config: AppConfig = {
       { name: "products_brands", url: "/products/brands", description: "Product brands" },
       { name: "products_attributes", url: "/products/attributes", description: "Product attributes and variants" },
       { name: "products_units", url: "/products/units", description: "Product measurement units" },
-      { name: "products_labels", url: "/products/labels", description: "Barcode labels printing" },
       { name: "products_settings", url: "/products/settings", description: "Product settings (SKU, tax, alerts, label size)" },
     ],
     actions: [

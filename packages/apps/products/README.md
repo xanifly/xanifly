@@ -16,7 +16,6 @@ Product catalog, variants, SKUs, barcodes, categories, brands, attributes, units
 | --- | --- | --- |
 | `/:org/:branch/products` | `pages/page.tsx` | Products overview & catalog health |
 | `/:org/:branch/products/list` | `pages/list/page.tsx` | All products (`DataTable`) |
-| `/:org/:branch/products/labels` | `pages/labels/page.tsx` | Scannable Code 128B barcode label generator & print sheet |
 | `/:org/:branch/products/categories` | `pages/categories/page.tsx` | Hierarchical product categories |
 | `/:org/:branch/products/brands` | `pages/brands/page.tsx` | Product brands |
 | `/:org/:branch/products/attributes` | `pages/attributes/page.tsx` | Reusable variant attributes |
@@ -35,9 +34,10 @@ Product catalog, variants, SKUs, barcodes, categories, brands, attributes, units
 
 ## Key Utilities (`lib/`)
 
-- `code128.ts` — Zero-dependency Code 128B barcode SVG pattern encoder
 - `catalogData.ts` — Catalog bundle, metadata & paginated product queries
 - `productUtils.ts` — Row mappers, slugify, and option helpers
+
+*(Barcode label printing lives in `@xanos/inventory` at `/inventory/labels` so digital/service businesses don't see barcode tools.)*
 
 ## Permissions
 

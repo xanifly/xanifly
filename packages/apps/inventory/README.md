@@ -24,6 +24,7 @@ Multi-branch stock tracking, movements, adjustments, bulk receiving, inter-branc
 | `/:org/:branch/inventory/movements` | `pages/movements/page.tsx` | Stock movement audit log |
 | `/:org/:branch/inventory/transfers` | `pages/transfers/page.tsx` | Inter-branch stock transfers |
 | `/:org/:branch/inventory/audits` | `pages/audits/page.tsx` | Physical stock count & variance reconciliation |
+| `/:org/:branch/inventory/labels` | `pages/labels/page.tsx` | Scannable Code 128B barcode label generator & print sheet |
 | `/:org/:branch/inventory/reports` | `pages/reports/page.tsx` | Inventory valuation & movement reports |
 
 ## Database Models & Schemas

@@ -1,4 +1,4 @@
-import { Boxes } from "lucide-react";
+import { Boxes, Printer } from "lucide-react";
 import type { AppConfig } from "xanos";
 import { ProductModel, ProductVariantModel } from "@xanos/products/db";
 import { InventoryDocs } from "./docs";
@@ -45,6 +45,14 @@ const config: AppConfig = {
   permissions: inventoryPermission,
   widgets: inventoryWidgets,
   drawers: inventoryDrawers,
+  contextMenu: [
+    {
+      label: "Barcode Labels",
+      icon: Printer,
+      href: "/labels",
+      permission: "view",
+    },
+  ],
   ai: {
     models: {
       InventoryStockModel,
@@ -60,6 +68,7 @@ const config: AppConfig = {
       { name: "inventory_movements", url: "/inventory/movements", description: "Stock movement logs" },
       { name: "inventory_transfers", url: "/inventory/transfers", description: "Stock transfers between branches" },
       { name: "inventory_audits", url: "/inventory/audits", description: "Stock audits and counts" },
+      { name: "inventory_labels", url: "/inventory/labels", description: "Barcode labels printing" },
       { name: "inventory_reports", url: "/inventory/reports", description: "Inventory valuation and reports" },
     ],
     actions: [

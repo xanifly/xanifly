@@ -3,9 +3,12 @@ import {
   Layers,
   Package,
   Pencil,
+  Printer,
   Tag,
 } from "lucide-react";
-import { Drawer } from "xanos";
+import { navigate } from "xanix";
+import { Drawer, orgBranchHref } from "xanos";
+import { useUserBranchWorkspace } from "xanos/hooks";
 import { Badge, Button, ScrollArea, Skeleton } from "xanos/ui";
 import {
   computeDiscountPct,
@@ -53,6 +56,10 @@ export function ProductViewDrawer({
   canEdit = false,
   onClose,
 }: ProductViewDrawerProps) {
+  const workspace = useUserBranchWorkspace();
+  const hasInventoryApp = Boolean(
+    workspace?.org.installedApps.includes("inventory"),
+  );
   if (loading) {
     return (
       <div className="flex h-full min-h-0 flex-1 flex-col gap-5 p-6">
@@ -359,6 +366,22 @@ export function ProductViewDrawer({
         <Button variant="outline" size="sm" onClick={onClose}>
           Close
         </Button>
+        {hasInventoryApp && product.productType === "physical" && workspace && (
+          <Button
+            variant="outline"
+            size="sm"
+            className="gap-1.5"
+            onClick={() => {
+              onClose();
+              navigate(
+                `${orgBranchHref(workspace.org.oid, workspace.branch.bid)}/inventory/labels`,
+              );
+            }}
+          >
+            <Printer className="size-3.5" />
+            Print Label
+          </Button>
+        )}
         {canEdit && (
           <Button
             size="sm"

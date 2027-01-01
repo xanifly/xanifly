@@ -14,6 +14,7 @@ import {
 import { navigate } from "xanix";
 import { useSync } from "xansync";
 import { Drawer, orgBranchHref } from "xanos";
+import { BranchModel } from "xanos/db";
 import { useUrlFilters, useUserBranchWorkspace } from "xanos/hooks";
 import {
   DateRangeFilter,
@@ -51,11 +52,7 @@ import {
   type ChartConfig,
 } from "xanos/ui";
 import { OrderItemModel, type OrderSource } from "../db";
-import {
-  EMPTY_ORDER_META,
-  fetchOrderMeta,
-  fetchOrdersInRange,
-} from "../lib/orderData";
+import { fetchOrdersInRange } from "../lib/orderData";
 import {
   ORDER_SOURCE_META,
   formatMoney,
@@ -204,18 +201,18 @@ export default function OrdersOverviewPage() {
       ? String(activeBranchId)
       : "all";
 
-  const metaState = useSync(
-    () =>
-      orgId
-        ? fetchOrderMeta(
-            orgId,
-            effectiveBranchFilter !== "all"
-              ? Number(effectiveBranchFilter)
-              : undefined,
-          )
-        : Promise.resolve(EMPTY_ORDER_META),
-    [orgId, effectiveBranchFilter],
-  );
+  const branchesState = useSync(async () => {
+    if (!orgId) return [] as Array<{ id: number; name: string }>;
+    const rows = (await BranchModel.find({
+      where: { organization: orgId },
+      select: { id: true, name: true },
+      order: { id: "asc" },
+    }).catch(() => [])) as Array<{ id: number; name?: string }>;
+    return (rows ?? []).map((b) => ({
+      id: Number(b.id),
+      name: String(b.name ?? "Branch"),
+    }));
+  }, [orgId]);
   const queryFrom = useMemo(() => {
     if (!dateRange.from && !dateRange.to) return undefined;
     const today = toLocalYmd(new Date());
@@ -244,13 +241,13 @@ export default function OrdersOverviewPage() {
 
   const allOrders = ordersState.data ?? [];
   const loading = ordersState.isLoading && allOrders.length === 0;
-  const meta = metaState.data ?? EMPTY_ORDER_META;
+  const branches = branchesState.data ?? [];
 
   const branchNameMap = useMemo(() => {
     const map = new Map<number, string>();
-    for (const b of meta.branches) map.set(b.id, b.name);
+    for (const b of branches) map.set(b.id, b.name);
     return map;
-  }, [meta.branches]);
+  }, [branches]);
 
   const filteredOrders = useMemo(() => {
     if (!dateRange.from && !dateRange.to) return allOrders;
@@ -456,11 +453,11 @@ export default function OrdersOverviewPage() {
 
   const refreshAll = () => {
     ordersState.reload();
-    metaState.reload();
+    branchesState.reload();
     orderItemsState.reload();
   };
 
-  const selectableBranches = isOwner ? meta.branches : allowedBranches;
+  const selectableBranches = isOwner ? branches : allowedBranches;
 
   const activeBranchLabel =
     effectiveBranchFilter === "all"

@@ -353,17 +353,59 @@ export default function BranchDock({
   }, [dockApps, dividerSet, isSidebar, localPrefs.sectionLabels]);
 
   const handleDockLayoutCommit = (nextLayout: Layout) => {
-    const sortedVisibleIds = [...nextLayout]
-      .filter((item) => !item.i.startsWith("__div__:"))
-      .sort((a, b) => a.y - b.y)
-      .map((item) => item.i);
+    const sorted = [...nextLayout].sort((a, b) => a.y - b.y);
+    const sortedVisibleIds: string[] = [];
+    const nextDividersAfter: string[] = [];
+    const nextSectionLabels: Record<string, string> = {};
+    let lastAppId: string | null = null;
 
+    for (const item of sorted) {
+      if (item.i.startsWith("__div__:")) {
+        const oldAnchorId = item.i.slice("__div__:".length);
+        if (lastAppId && !nextDividersAfter.includes(lastAppId)) {
+          nextDividersAfter.push(lastAppId);
+          const lbl = localPrefs.sectionLabels[oldAnchorId];
+          if (lbl) {
+            nextSectionLabels[lastAppId] = lbl;
+          }
+        }
+      } else {
+        sortedVisibleIds.push(item.i);
+        lastAppId = item.i;
+      }
+    }
+
+    // Do not keep a trailing divider after the very last visible app
+    const lastVisibleId = sortedVisibleIds[sortedVisibleIds.length - 1];
+    const cleanVisibleDividers = nextDividersAfter.filter(
+      (id) => id !== lastVisibleId,
+    );
+    if (lastVisibleId) delete nextSectionLabels[lastVisibleId];
+
+    // Preserve any dividers/labels belonging to hidden apps
     const visibleSet = new Set(sortedVisibleIds);
+    const hiddenDividers = localPrefs.dividersAfter.filter(
+      (id) => !visibleSet.has(id),
+    );
+    for (const hid of hiddenDividers) {
+      if (localPrefs.sectionLabels[hid]) {
+        nextSectionLabels[hid] = localPrefs.sectionLabels[hid]!;
+      }
+    }
+    const mergedDividers = [...cleanVisibleDividers, ...hiddenDividers];
+
     const currentVisibleIds = dockApps.map((a) => a.id);
-    const unchanged =
+    const orderUnchanged =
       currentVisibleIds.length === sortedVisibleIds.length &&
       currentVisibleIds.every((id, idx) => id === sortedVisibleIds[idx]);
-    if (unchanged) return;
+    const dividersUnchanged =
+      localPrefs.dividersAfter.length === mergedDividers.length &&
+      localPrefs.dividersAfter.every((id, idx) => id === mergedDividers[idx]);
+    const labelsUnchanged =
+      JSON.stringify(localPrefs.sectionLabels) ===
+      JSON.stringify(nextSectionLabels);
+
+    if (orderUnchanged && dividersUnchanged && labelsUnchanged) return;
 
     const hiddenIds = orderedApps
       .map((a) => a.id)
@@ -371,6 +413,8 @@ export default function BranchDock({
     void persistDockPrefs({
       ...localPrefs,
       order: [...sortedVisibleIds, ...hiddenIds],
+      dividersAfter: mergedDividers,
+      sectionLabels: nextSectionLabels,
     });
   };
 

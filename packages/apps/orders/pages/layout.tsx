@@ -13,6 +13,7 @@ import {
 import { orgBranchHref } from "xanos";
 import { useUserBranchWorkspace } from "xanos/hooks";
 import { SectionSidebarLayout, type SectionSidebarGroup } from "xanos/ui";
+import { ordersPermission } from "../permission";
 
 export default function OrdersLayout({ children }: { children: ReactNode }) {
   const workspace = useUserBranchWorkspace();
@@ -22,6 +23,8 @@ export default function OrdersLayout({ children }: { children: ReactNode }) {
   const { org, branch } = workspace;
   const baseHref = `${orgBranchHref(org.oid, branch.bid)}/orders`;
   const hasReviewsApp = org.installedApps.includes("reviews");
+  const canViewReports = ordersPermission.has("view_reports");
+  const canManageSettings = ordersPermission.has("manage_settings");
 
   const navGroups: SectionSidebarGroup[] = [
     {
@@ -43,14 +46,18 @@ export default function OrdersLayout({ children }: { children: ReactNode }) {
           icon: ShoppingBag,
           exact: true,
         },
-        {
-          label: "Reports",
-          title: "Order Reports",
-          description: "Sales summary, channels, profit & branch reports",
-          href: `${baseHref}/reports`,
-          icon: BarChart3,
-          exact: true,
-        },
+        ...(canViewReports
+          ? [
+              {
+                label: "Reports",
+                title: "Order Reports",
+                description: "Sales summary, channels, profit & branch reports",
+                href: `${baseHref}/reports`,
+                icon: BarChart3,
+                exact: true,
+              },
+            ]
+          : []),
         ...(hasReviewsApp
           ? [
               {
@@ -63,14 +70,18 @@ export default function OrdersLayout({ children }: { children: ReactNode }) {
               },
             ]
           : []),
-        {
-          label: "Settings",
-          title: "Order Settings",
-          description: "Duplicate detection & order rules",
-          href: `${baseHref}/settings`,
-          icon: Settings,
-          exact: true,
-        },
+        ...(canManageSettings
+          ? [
+              {
+                label: "Settings",
+                title: "Order Settings",
+                description: "Duplicate detection & order rules",
+                href: `${baseHref}/settings`,
+                icon: Settings,
+                exact: true,
+              },
+            ]
+          : []),
       ],
     },
     {

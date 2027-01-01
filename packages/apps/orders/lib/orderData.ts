@@ -62,29 +62,63 @@ export async function fetchOrderMeta(
     await Promise.all([
       BranchModel.find({
         where: { organization: orgId },
+        select: { id: true, name: true },
         order: { id: "asc" },
       }),
       ProductModel.find({
         where: { organization: orgId, status: "active" },
+        select: {
+          id: true,
+          name: true,
+          hasVariants: true,
+          trackInventory: true,
+          productType: true,
+          category: true,
+          unit: true,
+          taxRate: true,
+        },
         order: { name: "asc" },
       }),
       ProductVariantModel.find({
         where: { organization: orgId, status: "active" },
+        select: {
+          id: true,
+          product: true,
+          title: true,
+          sku: true,
+          barcode: true,
+          sellingPrice: true,
+          costPrice: true,
+          sortOrder: true,
+        },
         order: { sortOrder: "asc", id: "asc" },
       }),
       ProductCategoryModel.find({
         where: { organization: orgId },
+        select: { id: true, name: true },
       }),
       ProductUnitModel.find({
         where: { organization: orgId },
+        select: { id: true, shortName: true },
       }),
       InventoryStockModel.find({
         where: branchId
           ? { organization: orgId, branch: branchId }
           : { organization: orgId },
+        select: { variant: true, quantity: true, reserved: true },
       }),
       CustomerModel.find({
         where: { organization: orgId },
+        select: {
+          id: true,
+          name: true,
+          phone: true,
+          address: true,
+          city: true,
+          customerType: true,
+          dueBalance: true,
+          creditLimit: true,
+        },
         order: { name: "asc" },
       }),
     ]);

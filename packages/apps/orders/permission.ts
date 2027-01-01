@@ -30,5 +30,16 @@ export const ordersPermission = new Permission({
       label: "Delete orders",
       description: "Permanently delete order records.",
     },
+    {
+      key: "view_reports",
+      label: "View order reports",
+      description: "Access sales, channel, profit, and branch reports.",
+    },
+    {
+      key: "manage_settings",
+      label: "Manage order settings",
+      description:
+        "Configure duplicate detection, rate limiting, and auto-cancel rules.",
+    },
   ] as const,
 });

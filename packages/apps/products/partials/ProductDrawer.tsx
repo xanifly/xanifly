@@ -1811,8 +1811,11 @@ export function ProductDrawer({
                                   title="Print Barcode Label"
                                   onClick={() => {
                                     onOpenChange(false);
+                                    const query = product?.id
+                                      ? `?product=${product.id}`
+                                      : "";
                                     navigate(
-                                      `${orgBranchHref(workspace.org.oid, workspace.branch.bid)}/inventory/labels`,
+                                      `${orgBranchHref(workspace.org.oid, workspace.branch.bid)}/inventory/labels${query}`,
                                     );
                                   }}
                                 >
@@ -3335,8 +3338,11 @@ export function ProductDrawer({
                         disabled={saving}
                         onClick={() => {
                           onOpenChange(false);
+                          const query = product?.id
+                            ? `?product=${product.id}`
+                            : "";
                           navigate(
-                            `${orgBranchHref(workspace.org.oid, workspace.branch.bid)}/inventory/labels`,
+                            `${orgBranchHref(workspace.org.oid, workspace.branch.bid)}/inventory/labels${query}`,
                           );
                         }}
                       >

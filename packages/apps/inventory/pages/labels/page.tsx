@@ -185,6 +185,16 @@ export default function BarcodeLabelsPage() {
   const [showStore, setShowStore] = useState(true);
   const [showPrice, setShowPrice] = useState(true);
   const [showSku, setShowSku] = useState(true);
+  const [preselectedProductId, setPreselectedProductId] = useState<number>(0);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const raw = new URLSearchParams(window.location.search).get("product");
+    const id = Number(raw);
+    if (Number.isFinite(id) && id > 0) {
+      setPreselectedProductId(id);
+    }
+  }, []);
 
   const catalogState = useSync(async () => {
     if (!orgId) return [] as CatalogVariant[];
@@ -238,6 +248,22 @@ export default function BarcodeLabelsPage() {
   }, [orgId]);
 
   const variants = catalogState.data ?? [];
+
+  useEffect(() => {
+    if (!preselectedProductId || variants.length === 0) return;
+    const matches = variants.filter((v) => v.productId === preselectedProductId);
+    if (matches.length === 0) return;
+    setQueue((prev) => {
+      const next = [...prev];
+      for (const m of matches) {
+        if (!next.some((i) => i.variant.variantId === m.variantId)) {
+          next.push({ variant: m, qty: 1 });
+        }
+      }
+      return next;
+    });
+    setPreselectedProductId(0);
+  }, [preselectedProductId, variants]);
   const q = search.trim().toLowerCase();
   const filtered = q
     ? variants.filter(

@@ -373,8 +373,9 @@ export function ProductViewDrawer({
             className="gap-1.5"
             onClick={() => {
               onClose();
+              const query = product.id ? `?product=${product.id}` : "";
               navigate(
-                `${orgBranchHref(workspace.org.oid, workspace.branch.bid)}/inventory/labels`,
+                `${orgBranchHref(workspace.org.oid, workspace.branch.bid)}/inventory/labels${query}`,
               );
             }}
           >

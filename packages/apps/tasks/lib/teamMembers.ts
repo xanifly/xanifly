@@ -195,5 +195,5 @@ export async function fetchOrgTeamMembers(
 export async function fetchAssignableTaskMembers(
   orgId: number,
 ): Promise<OrgTeamMember[]> {
-  return fetchOrgTeamMembers(orgId, { requireTasksAccess: true });
+  return fetchOrgTeamMembers(orgId, { requireTasksAccess: false });
 }

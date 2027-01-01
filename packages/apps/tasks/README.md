@@ -20,7 +20,7 @@ Shared organization-wide task management engine for general to-dos, follow-ups, 
 - `tasks:delete` — Delete tasks, subtasks, and comments
 
 ## Database Schemas (`packages/apps/tasks/schemas`)
-- `TaskSchema` (`tasks`) — Core task record (`organization`, `branch`, `title`, `description`, `type`, `status`, `priority`, `recurrence`, `dueDate`, `labels`, `coverColor`, `sourceApp`, `entityType`, `entityId`, `groupKey`, `sortOrder`, `createdBy`, `completedAt`)
+- `TaskSchema` (`tasks`) — Core task record (`organization`, `branch`, `title`, `description`, `type`, `status`, `priority`, `recurrence`, `dueDate`, `labels`, `coverColor`, `sourceApp`, `entityType`, `entityId`, `entityGroup`, `createdBy`, `completedAt`)
 - `TaskAssigneeSchema` (`task_assignees`) — Relational many-to-many assignment linking `task` to `teamMember` (`OrganizationTeamSchema`) and `assignBy` (`UserSchema`) — supports both login-enabled users and non-login organization staff
 - `TaskSubtaskSchema` (`task_subtasks`) — Ordered checklist items per task
 - `TaskCommentSchema` (`task_comments`) — Discussion & follow-up comments per task

@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 import { useSync } from "xansync";
 import { Auth, Drawer } from "xanos";
-import { useUserBranchWorkspace } from "xanos/hooks";
+import { useDataTable, useUserBranchWorkspace } from "xanos/hooks";
 import {
   Badge,
   Button,
@@ -159,21 +159,27 @@ export default function ShipmentsListPage() {
   );
   const canSwitchBranch = isOwner || allowedBranches.length > 1;
 
-  const [branchFilter, setBranchFilter] = useState<string>(() =>
-    isOwner ? "all" : branchId ? String(branchId) : "all",
-  );
+  const table = useDataTable({
+    branch: isOwner ? "all" : branchId ? String(branchId) : "all",
+    status: "all",
+    courier: "all",
+    q: "",
+    page: 1,
+    pageSize: 15,
+  }, { tabKey: "status" });
+  const branchFilter = table.filters.branch;
   const effectiveBranchFilter = canSwitchBranch
     ? branchFilter
     : branchId
       ? String(branchId)
       : "all";
-  const [statusTab, setStatusTab] = useState("all");
-  const [courierFilter, setCourierFilter] = useState("all");
-  const [searchInput, setSearchInput] = useState("");
+  const statusTab = table.filters.status;
+  const courierFilter = table.filters.courier;
+  const searchInput = table.search;
   const debouncedSearch = useDebouncedValue(searchInput, 250);
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(15);
-  const [sorting, setSorting] = useState<SortingState>([]);
+  const page = table.page;
+  const pageSize = table.pageSize;
+  const sorting = table.sorting;
 
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [editing, setEditing] = useState<ShipmentRow | null>(null);
@@ -288,7 +294,7 @@ export default function ShipmentsListPage() {
 
   useEffect(() => {
     if (listState.data && page > listState.data.pages) {
-      setPage(Math.max(1, listState.data.pages));
+      table.setPage(Math.max(1, listState.data.pages));
     }
   }, [listState.data, page]);
 
@@ -589,16 +595,17 @@ export default function ShipmentsListPage() {
       />
 
       <DataTable
+        table={table}
         columns={columns}
         data={rows}
+        totalItems={data.total}
         getRowId={(row) => String(row.id)}
         isLoading={isPageLoading}
         enableRowSelection={canDelete}
         enableColumnVisibility
-        sorting={sorting}
         onSortingChange={(next) => {
-          setSorting(next);
-          setPage(1);
+          table.setSorting(next);
+          table.setPage(1);
         }}
         onRowClick={(row) => {
           Drawer.open(
@@ -615,16 +622,6 @@ export default function ShipmentsListPage() {
               },
             },
           );
-        }}
-        pagination={{
-          page,
-          pageSize,
-          totalItems: data.total,
-          onPageChange: setPage,
-          onPageSizeChange: (nextSize) => {
-            setPageSize(nextSize);
-            setPage(1);
-          },
         }}
         renderBulkActions={
           canDelete
@@ -686,8 +683,7 @@ export default function ShipmentsListPage() {
               <Tabs
                 value={statusTab}
                 onValueChange={(next) => {
-                  setStatusTab(next);
-                  setPage(1);
+                  table.setFilter("status", next);
                 }}
               >
                 <TabsList variant="line">
@@ -712,8 +708,7 @@ export default function ShipmentsListPage() {
                   placeholder="Search #, order, tracking..."
                   value={searchInput}
                   onChange={(e) => {
-                    setSearchInput(e.target.value);
-                    setPage(1);
+                    table.setSearch(e.target.value);
                   }}
                   className="h-8 bg-card pl-8 text-sm"
                 />
@@ -722,8 +717,7 @@ export default function ShipmentsListPage() {
               <Select
                 value={courierFilter}
                 onValueChange={(v) => {
-                  setCourierFilter(v ?? "all");
-                  setPage(1);
+                  table.setFilter("courier", v ?? "all");
                 }}
               >
                 <SelectTrigger size="sm" className="w-36 bg-card">
@@ -745,8 +739,7 @@ export default function ShipmentsListPage() {
                 <Select
                   value={effectiveBranchFilter}
                   onValueChange={(v) => {
-                    setBranchFilter(v ?? "all");
-                    setPage(1);
+                    table.setFilter("branch", v ?? "all");
                   }}
                 >
                   <SelectTrigger size="sm" className="w-36 bg-card">

@@ -21,7 +21,7 @@ import {
   type WarrantyUnit,
 } from "@xanos/warranty/db";
 import { formatWarrantyDuration } from "@xanos/warranty/utils";
-import { useUserBranchWorkspace } from "xanos/hooks";
+import { useDataTable, useUserBranchWorkspace } from "xanos/hooks";
 import {
   Badge,
   Button,
@@ -146,21 +146,29 @@ export default function ProductsListPage() {
     workspace?.org.installedApps.includes("warranty"),
   );
 
-  const [statusTab, setStatusTab] = useState<string>("all");
-  const [categoryFilter, setCategoryFilter] = useState<string>("all");
-  const [brandFilter, setBrandFilter] = useState<string>("all");
-  const [supplierFilter, setSupplierFilter] = useState<string>(() => {
-    if (typeof window === "undefined") return "all";
-    const s = new URLSearchParams(window.location.search).get("supplier");
-    return s && Number(s) > 0 ? s : "all";
-  });
-  const [warrantyFilter, setWarrantyFilter] = useState<string>("all");
-  const [query, setQuery] = useState("");
+  const table = useDataTable(
+    {
+      status: "all",
+      category: "all",
+      brand: "all",
+      supplier: "all",
+      warranty: "all",
+      q: "",
+      page: 1,
+      pageSize: 15,
+    },
+    { tabKey: "status" },
+  );
+  const statusTab = table.filters.status;
+  const categoryFilter = table.filters.category;
+  const brandFilter = table.filters.brand;
+  const supplierFilter = table.filters.supplier;
+  const warrantyFilter = table.filters.warranty;
+  const query = table.search;
   const debouncedQuery = useDebouncedValue(query, 250);
-
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(15);
-  const [sorting, setSorting] = useState<SortingState>([]);
+  const page = table.page;
+  const pageSize = table.pageSize;
+  const sorting = table.sorting;
 
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [drawerMode, setDrawerMode] = useState<"create" | "edit" | "duplicate">(
@@ -416,7 +424,7 @@ export default function ProductsListPage() {
 
   useEffect(() => {
     if (pagedRaw && page > pagedRaw.pages) {
-      setPage(Math.max(1, pagedRaw.pages));
+      table.setPage(Math.max(1, pagedRaw.pages));
     }
   }, [pagedRaw, page]);
 
@@ -1121,34 +1129,24 @@ export default function ProductsListPage() {
       />
 
       <DataTable
+        table={table}
         columns={columns}
         data={paged.products}
+        totalItems={paged.total}
         getRowId={(row) => String(row.id)}
         isLoading={isPageLoading}
         enableRowSelection={canEdit || canDelete}
         enableColumnVisibility
-        sorting={sorting}
         onSortingChange={(next) => {
-          setSorting(next);
-          setPage(1);
-        }}
-        pagination={{
-          page,
-          pageSize,
-          totalItems: paged.total,
-          onPageChange: setPage,
-          onPageSizeChange: (nextSize) => {
-            setPageSize(nextSize);
-            setPage(1);
-          },
+          table.setSorting(next);
+          table.setPage(1);
         }}
         toolbar={
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
             <Tabs
               value={statusTab}
               onValueChange={(next) => {
-                setStatusTab(next);
-                setPage(1);
+                table.setFilter("status", next);
               }}
             >
               <TabsList variant="line">
@@ -1174,8 +1172,7 @@ export default function ProductsListPage() {
                   placeholder="Search name, SKU, barcode..."
                   value={query}
                   onChange={(e) => {
-                    setQuery(e.target.value);
-                    setPage(1);
+                    table.setSearch(e.target.value);
                   }}
                   className="h-8 bg-card pl-8 text-sm"
                 />
@@ -1185,8 +1182,7 @@ export default function ProductsListPage() {
                 <Select
                   value={categoryFilter}
                   onValueChange={(v) => {
-                    setCategoryFilter(v ?? "all");
-                    setPage(1);
+                    table.setFilter("category", v ?? "all");
                   }}
                 >
                   <SelectTrigger size="sm" className="w-40 bg-card">
@@ -1213,8 +1209,7 @@ export default function ProductsListPage() {
                 <Select
                   value={brandFilter}
                   onValueChange={(v) => {
-                    setBrandFilter(v ?? "all");
-                    setPage(1);
+                    table.setFilter("brand", v ?? "all");
                   }}
                 >
                   <SelectTrigger size="sm" className="w-36 bg-card">
@@ -1240,8 +1235,7 @@ export default function ProductsListPage() {
                 <Select
                   value={supplierFilter}
                   onValueChange={(v) => {
-                    setSupplierFilter(v ?? "all");
-                    setPage(1);
+                    table.setFilter("supplier", v ?? "all");
                   }}
                 >
                   <SelectTrigger size="sm" className="w-36 bg-card">
@@ -1267,8 +1261,7 @@ export default function ProductsListPage() {
                 <Select
                   value={warrantyFilter}
                   onValueChange={(v) => {
-                    setWarrantyFilter(v ?? "all");
-                    setPage(1);
+                    table.setFilter("warranty", v ?? "all");
                   }}
                 >
                   <SelectTrigger size="sm" className="w-36 bg-card">
@@ -1365,13 +1358,7 @@ export default function ProductsListPage() {
                   type="button"
                   size="sm"
                   variant="outline"
-                  onClick={() => {
-                    setStatusTab("all");
-                    setCategoryFilter("all");
-                    setBrandFilter("all");
-                    setQuery("");
-                    setPage(1);
-                  }}
+                  onClick={() => table.reset()}
                 >
                   Reset filters
                 </Button>

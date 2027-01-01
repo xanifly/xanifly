@@ -13,7 +13,6 @@ import {
   Link2,
   Loader2,
   MessageSquare,
-  MoreHorizontal,
   Palette,
   Plus,
   Repeat,
@@ -61,30 +60,22 @@ import {
   TASK_PRIORITIES,
   TASK_RECURRENCES,
   TASK_STATUSES,
-  TASK_TYPES,
   TaskModel,
   type TaskPriority,
   type TaskRecurrence,
   type TaskStatus,
-  type TaskType,
 } from "./db";
 import { Tasks } from "./lib/tasks";
 import {
   TASK_COVER_COLORS,
-  TASK_LABEL_COLOR_CLASSES,
-  TASK_LABEL_PRESETS,
   TASK_PRIORITY_META,
   TASK_RECURRENCE_META,
   TASK_STATUS_META,
-  TASK_TYPE_META,
   formatRelativeTime,
   formatShortDate,
   isTaskDueToday,
   isTaskOverdue,
-  mergeTaskAppLabel,
   normalizeAssigneeIds,
-  parseTaskLabels,
-  type TaskLabelItem,
 } from "./lib/tasksUtils";
 import {
   fetchAssignableTaskMembers,
@@ -176,9 +167,7 @@ type TaskDrawerProps = {
   sourceApp?: string;
   entityType?: string;
   entityId?: number;
-  groupKey?: string;
-  defaultType?: TaskType;
-  defaultLabels?: TaskLabelItem[];
+  entityGroup?: string;
   defaultTab?: TaskDrawerTab;
   initialAssigneeIds?: number[];
   allowManage?: boolean;
@@ -219,9 +208,6 @@ function TaskDrawerContent({
     String(existing?.description ?? ""),
   );
   const [editingDesc, setEditingDesc] = useState(!isEdit);
-  const [type, setType] = useState<TaskType>(
-    (existing?.type as TaskType) || props?.defaultType || "general",
-  );
   const [status, setStatus] = useState<TaskStatus>(
     (existing?.status as TaskStatus) || "todo",
   );
@@ -247,7 +233,6 @@ function TaskDrawerContent({
               sourceApp: app.id,
               entityType: String(cfg.entityType || app.id),
               label: String(cfg.label || app.name),
-              defaultType: (cfg.defaultType as TaskType) || undefined,
               groups: Array.isArray(cfg.groups) ? cfg.groups : [],
               loadTargets: cfg.loadTargets,
             };
@@ -266,8 +251,8 @@ function TaskDrawerContent({
   const [targetSearch, setTargetSearch] = useState<string>("");
   const [debouncedTargetSearch, setDebouncedTargetSearch] = useState<string>("");
   const [targetPopoverOpen, setTargetPopoverOpen] = useState(false);
-  const [groupKeyState, setGroupKeyState] = useState<string>(
-    String(existing?.groupKey ?? props?.groupKey ?? ""),
+  const [entityGroupState, setEntityGroupState] = useState<string>(
+    String(existing?.entityGroup ?? props?.entityGroup ?? ""),
   );
 
   useEffect(() => {
@@ -278,9 +263,9 @@ function TaskDrawerContent({
   const resolvedSourceApp = isEdit
     ? String(existing?.sourceApp ?? "tasks")
     : sourceAppState;
-  const groupKey = isEdit
-    ? String(existing?.groupKey ?? "")
-    : groupKeyState;
+  const entityGroup = isEdit
+    ? String(existing?.entityGroup ?? "")
+    : entityGroupState;
   const activeTaskAppConfig = getRegisteredApps().find(
     (app) => app.id === resolvedSourceApp,
   )?.apps?.tasks as TasksIntegrationConfig | undefined;
@@ -307,72 +292,22 @@ function TaskDrawerContent({
   );
   const targetOptions = targetOptionsState.data ?? [];
 
-  const [labels, setLabels] = useState<TaskLabelItem[]>(() => {
-    const base = mergeTaskAppLabel(
-      parseTaskLabels(existing?.labels),
-      isEdit ? null : resolvedSourceApp,
-    );
-    if (!isEdit && Array.isArray(props?.defaultLabels)) {
-      for (const lbl of props.defaultLabels) {
-        if (!base.some((x) => x.id === lbl.id)) {
-          base.push(lbl);
-        }
-      }
-    }
-    return base;
-  });
-
-  const applyTaskGroupLabel = (
-    nextGroupKey: string,
-    groupsList: readonly { key: string; label: string; color?: string }[],
-  ) => {
-    const groupIdPrefix = "group:";
-    setLabels((prev) => {
-      const filtered = prev.filter(
-        (l) =>
-          !l.id.startsWith(groupIdPrefix) &&
-          !l.id.startsWith("lifecycle:"),
-      );
-      const grp = groupsList.find((g) => g.key === nextGroupKey);
-      if (!grp) return filtered;
-      return [
-        ...filtered,
-        {
-          id: `${groupIdPrefix}${grp.key}`,
-          name: grp.label,
-          color: (grp.color as any) || "sky",
-        },
-      ];
-    });
-  };
-
   const handleSelectTaskApp = (nextAppId: string) => {
     setSourceAppState(nextAppId);
     setEntityIdState(null);
     setEntityTargetName("");
-    setGroupKeyState("");
+    setEntityGroupState("");
     if (nextAppId === "tasks") {
       setEntityTypeState("");
-      setLabels((prev) =>
-        mergeTaskAppLabel(
-          prev.filter(
-            (l) => !l.id.startsWith("group:") && !l.id.startsWith("lifecycle:"),
-          ),
-          "tasks",
-        ),
-      );
       return;
     }
     const found = taskAppTargets.find((t) => t.sourceApp === nextAppId);
     if (found) {
       setEntityTypeState(found.entityType);
-      if (found.defaultType) setType(found.defaultType);
       const firstGroup = found.groups[0];
       if (firstGroup) {
-        setGroupKeyState(firstGroup.key);
-        applyTaskGroupLabel(firstGroup.key, found.groups);
+        setEntityGroupState(firstGroup.key);
       }
-      setLabels((prev) => mergeTaskAppLabel(prev, nextAppId));
     }
   };
   const [coverColor, setCoverColor] = useState<string>(
@@ -587,18 +522,6 @@ function TaskDrawerContent({
     }
   };
 
-  const handleToggleLabel = async (preset: TaskLabelItem) => {
-    if (!canManage) return;
-    const exists = labels.some((l) => l.id === preset.id);
-    const next = exists
-      ? labels.filter((l) => l.id !== preset.id)
-      : [...labels, preset];
-    setLabels(next);
-    if (isEdit) {
-      await patchTask({ labels: next });
-    }
-  };
-
   const handleToggleAssignee = async (memberId: number) => {
     if (!canAssign) return;
     const prev = assigneeIds;
@@ -690,18 +613,16 @@ function TaskDrawerContent({
         branch: workspace.branch.id,
         title: title.trim(),
         description: description.trim() || null,
-        type,
         status,
         priority,
         recurrence,
-        labels: mergeTaskAppLabel(labels, resolvedSourceApp),
         coverColor: coverColor || null,
         dueDate: dueDate || null,
         dueTime: dueTime.trim() || null,
         sourceApp: resolvedSourceApp,
         entityType: entityTypeState.trim() || null,
         entityId: entityIdState ?? null,
-        groupKey: groupKey.trim() || null,
+        entityGroup: entityGroup.trim() || null,
         ...(canAssign
           ? {
               assignees: assigneeIds,
@@ -942,57 +863,6 @@ function TaskDrawerContent({
                 )}
               </PopoverContent>
             </Popover>
-          )}
-
-          {(canManage || (isEdit && canDelete)) && (
-            <DropdownMenu>
-              <DropdownMenuTrigger
-                render={
-                  <Button
-                    type="button"
-                    size="icon-sm"
-                    variant="ghost"
-                    title="Task options"
-                    className="size-7 rounded-md text-muted-foreground hover:bg-background/60 hover:text-foreground"
-                  />
-                }
-              >
-                <MoreHorizontal className="size-4" />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                {canManage &&
-                  TASK_TYPES.map((t) => (
-                    <DropdownMenuItem
-                      key={t}
-                      onClick={() => {
-                        setType(t);
-                        if (isEdit) {
-                          void patchTask({ type: t });
-                        }
-                      }}
-                    >
-                      <span className="text-xs">
-                        {TASK_TYPE_META[t].label}
-                      </span>
-                      {type === t && (
-                        <Check className="ml-auto size-3.5 text-primary" />
-                      )}
-                    </DropdownMenuItem>
-                  ))}
-                {isEdit && canDelete && (
-                  <>
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem
-                      variant="destructive"
-                      onClick={handleDeleteTask}
-                    >
-                      <Trash2 className="mr-2 size-3.5" />
-                      Delete Task
-                    </DropdownMenuItem>
-                  </>
-                )}
-              </DropdownMenuContent>
-            </DropdownMenu>
           )}
 
           <Button
@@ -1310,7 +1180,10 @@ function TaskDrawerContent({
                   onClick={() =>
                     void handleStatusChange(isCompleted ? "todo" : "completed")
                   }
-                  className="mt-1.5 shrink-0 cursor-pointer text-muted-foreground transition-colors hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
+                  className={[
+                    "shrink-0 cursor-pointer text-muted-foreground transition-colors hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50",
+                    !isEdit || (editingTitle && canManage) ? "mt-2" : "mt-0.5",
+                  ].join(" ")}
                 >
                   {isCompleted ? (
                     <CheckCircle2 className="size-5 text-emerald-500" />
@@ -1391,54 +1264,6 @@ function TaskDrawerContent({
 
                   {canManage && (
                     <>
-                      {/* Labels Popover */}
-                      <Popover>
-                        <PopoverTrigger
-                          render={
-                            <Button
-                              type="button"
-                              size="xs"
-                              variant="outline"
-                              className="h-7 gap-1.5 text-xs"
-                            />
-                          }
-                        >
-                          <Tag className="size-3.5" />
-                          Labels
-                        </PopoverTrigger>
-                        <PopoverContent align="start" className="w-60 p-3">
-                          <div className="mb-2 text-xs font-semibold">
-                            Labels
-                          </div>
-                          <div className="flex flex-col gap-1.5">
-                            {[
-                              ...TASK_LABEL_PRESETS,
-                              ...labels.filter(
-                                (l) =>
-                                  !TASK_LABEL_PRESETS.some((p) => p.id === l.id),
-                              ),
-                            ].map((preset) => {
-                              const active = labels.some(
-                                (l) => l.id === preset.id,
-                              );
-                              const cls =
-                                TASK_LABEL_COLOR_CLASSES[preset.color];
-                              return (
-                                <button
-                                  key={preset.id}
-                                  type="button"
-                                  onClick={() => void handleToggleLabel(preset)}
-                                  className={`flex items-center justify-between rounded-md px-2.5 py-1.5 text-xs font-medium transition-opacity hover:opacity-90 ${cls.pill}`}
-                                >
-                                  <span>{preset.name}</span>
-                                  {active && <Check className="size-3.5" />}
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </PopoverContent>
-                      </Popover>
-
                       {/* Dates Popover */}
                       <Popover
                         open={duePopoverOpen}
@@ -1570,7 +1395,7 @@ function TaskDrawerContent({
 
                       {/* Members Multi-Select Popover */}
                       {canAssign && (
-                        <Popover>
+                        <Popover modal={false}>
                           <PopoverTrigger
                             render={
                               <Button
@@ -1619,7 +1444,7 @@ function TaskDrawerContent({
                                       onClick={() =>
                                         void handleToggleAssignee(m.id)
                                       }
-                                      className={`flex items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors ${
+                                      className={`flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors ${
                                         checked
                                           ? "bg-primary/10"
                                           : "hover:bg-muted/60"
@@ -1709,41 +1534,6 @@ function TaskDrawerContent({
                         </DropdownMenuContent>
                       </DropdownMenu>
 
-                      {/* Type Dropdown */}
-                      <DropdownMenu>
-                        <DropdownMenuTrigger
-                          render={
-                            <Button
-                              type="button"
-                              size="xs"
-                              variant="outline"
-                              className="h-7 gap-1.5 text-xs"
-                            />
-                          }
-                        >
-                          <Layers className="size-3.5" />
-                          {TASK_TYPE_META[type]?.label ?? "Type"}
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="start">
-                          {TASK_TYPES.map((t) => (
-                            <DropdownMenuItem
-                              key={t}
-                              onClick={() => {
-                                setType(t);
-                                if (isEdit) {
-                                  void patchTask({ type: t });
-                                }
-                              }}
-                            >
-                              <span>{TASK_TYPE_META[t].label}</span>
-                              {type === t && (
-                                <Check className="ml-auto size-3.5 text-primary" />
-                              )}
-                            </DropdownMenuItem>
-                          ))}
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-
                       {/* Dynamic App / Group / Target from AppConfig.apps.tasks */}
                       {!isEdit && taskAppTargets.length > 0 && (
                         <DropdownMenu>
@@ -1801,7 +1591,7 @@ function TaskDrawerContent({
                             }
                           >
                             <span>
-                              {activeTaskGroups.find((g) => g.key === groupKey)
+                              {activeTaskGroups.find((g) => g.key === entityGroup)
                                 ?.label ?? "Group"}
                             </span>
                             <ChevronDown className="size-3 opacity-60" />
@@ -1811,12 +1601,11 @@ function TaskDrawerContent({
                               <DropdownMenuItem
                                 key={g.key}
                                 onClick={() => {
-                                  setGroupKeyState(g.key);
-                                  applyTaskGroupLabel(g.key, activeTaskGroups);
+                                  setEntityGroupState(g.key);
                                 }}
                               >
                                 <span>{g.label}</span>
-                                {groupKey === g.key && (
+                                {entityGroup === g.key && (
                                   <Check className="ml-auto size-3.5 text-primary" />
                                 )}
                               </DropdownMenuItem>
@@ -1945,24 +1734,6 @@ function TaskDrawerContent({
                   </div>
                 )}
 
-                {labels.length > 0 && (
-                  <div className="flex flex-col gap-1">
-                    <span className="text-[11px] font-medium text-muted-foreground">
-                      Labels
-                    </span>
-                    <div className="flex flex-wrap gap-1.5">
-                      {labels.map((lbl) => (
-                        <span
-                          key={lbl.id}
-                          className={`inline-flex h-6 items-center rounded-md px-2 text-xs font-medium ${TASK_LABEL_COLOR_CLASSES[lbl.color]?.pill ?? ""}`}
-                        >
-                          {lbl.name}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
                 {dueDate && (
                   <div className="flex flex-col gap-1">
                     <span className="text-[11px] font-medium text-muted-foreground">
@@ -1996,15 +1767,6 @@ function TaskDrawerContent({
                     <span className={TASK_PRIORITY_META[priority].className}>
                       {TASK_PRIORITY_META[priority].label}
                     </span>
-                  </div>
-                </div>
-
-                <div className="flex flex-col gap-1">
-                  <span className="text-[11px] font-medium text-muted-foreground">
-                    Type
-                  </span>
-                  <div className="flex h-6 items-center rounded-md border bg-muted/30 px-2 text-xs font-medium">
-                    <span>{TASK_TYPE_META[type]?.label ?? type}</span>
                   </div>
                 </div>
 
@@ -2128,60 +1890,36 @@ function TaskDrawerContent({
             </div>
           </ScrollArea>
 
-          <div className="flex items-center justify-between border-t p-4">
-            <div className="flex items-center gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => setActiveTab("checklist")}
-              >
-                <CheckSquare className="mr-1.5 size-3.5" />
-                Checklist
-                {subtasks.length > 0 && (
-                  <span className="ml-1.5 font-mono text-[11px] text-muted-foreground">
-                    {doneSubtasks}/{subtasks.length}
-                  </span>
-                )}
-              </Button>
-              {isEdit && (
+          {isEdit ? (
+            canDelete && (
+              <div className="flex items-center justify-end border-t p-4">
                 <Button
                   type="button"
-                  variant="outline"
+                  variant="destructive"
                   size="sm"
-                  onClick={() => setActiveTab("comments")}
+                  onClick={handleDeleteTask}
                 >
-                  <MessageSquare className="mr-1.5 size-3.5" />
-                  Comments
-                  {comments.length > 0 && (
-                    <span className="ml-1.5 font-mono text-[11px] text-muted-foreground">
-                      {comments.length}
-                    </span>
-                  )}
-                </Button>
-              )}
-            </div>
-            {isEdit ? (
-              <Button type="button" variant="outline" size="sm" onClick={close}>
-                Close
-              </Button>
-            ) : (
-              <div className="flex items-center gap-2">
-                <Button type="button" variant="outline" size="sm" onClick={close}>
-                  Cancel
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  disabled={saving || !title.trim()}
-                  onClick={() => void handleCreateTask()}
-                >
-                  {saving && <Loader2 className="mr-1.5 size-3.5 animate-spin" />}
-                  Create Task
+                  <Trash2 className="mr-1.5 size-3.5" />
+                  Delete Task
                 </Button>
               </div>
-            )}
-          </div>
+            )
+          ) : (
+            <div className="flex items-center justify-end gap-2 border-t p-4">
+              <Button type="button" variant="outline" size="sm" onClick={close}>
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                disabled={saving || !title.trim()}
+                onClick={() => void handleCreateTask()}
+              >
+                {saving && <Loader2 className="mr-1.5 size-3.5 animate-spin" />}
+                Create Task
+              </Button>
+            </div>
+          )}
         </div>
       )}
     </div>

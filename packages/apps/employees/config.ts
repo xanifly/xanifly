@@ -146,7 +146,6 @@ const config: AppConfig = {
     tasks: {
       entityType: "employee",
       label: "Employee",
-      defaultType: "checklist",
       sidebar: {
         label: "Employee Tasks",
         icon: Users,

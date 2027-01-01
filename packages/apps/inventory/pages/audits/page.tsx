@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { ClipboardCheck, Plus, Search } from "lucide-react";
 import { useSync } from "xansync";
 import { Auth, Drawer } from "xanos";
-import { useUserBranchWorkspace } from "xanos/hooks";
+import { useDataTable, useUserBranchWorkspace } from "xanos/hooks";
 import {
   Badge,
   Button,
@@ -53,12 +53,16 @@ export default function InventoryAuditsPage() {
 
   const canAdjust = inventoryPermission.has("adjust");
 
-  const [statusTab, setStatusTab] = useState<string>("all");
-  const [branchFilter, setBranchFilter] = useState<string>("all");
-  const [query, setQuery] = useState("");
+  const table = useDataTable(
+    { status: "all", branch: "all", q: "", page: 1, pageSize: 15 },
+    { tabKey: "status" },
+  );
+  const statusTab = table.filters.status;
+  const branchFilter = table.filters.branch;
+  const query = table.search;
   const debouncedQuery = useDebouncedValue(query, 200);
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(15);
+  const page = table.page;
+  const pageSize = table.pageSize;
 
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [activeAuditId, setActiveAuditId] = useState<number | null>(null);
@@ -357,28 +361,19 @@ export default function InventoryAuditsPage() {
       />
 
       <DataTable
+        table={table}
         columns={columns}
         data={paged}
+        totalItems={filtered.length}
         getRowId={(r) => String(r.id)}
         isLoading={isLoading}
         onRowClick={openAudit}
-        pagination={{
-          page,
-          pageSize,
-          totalItems: filtered.length,
-          onPageChange: setPage,
-          onPageSizeChange: (next) => {
-            setPageSize(next);
-            setPage(1);
-          },
-        }}
         toolbar={
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
             <Tabs
               value={statusTab}
               onValueChange={(v) => {
-                setStatusTab(v);
-                setPage(1);
+                table.setFilter("status", v);
               }}
             >
               <TabsList variant="line">
@@ -401,8 +396,7 @@ export default function InventoryAuditsPage() {
               <Select
                 value={branchFilter}
                 onValueChange={(v) => {
-                  setBranchFilter(v ?? "all");
-                  setPage(1);
+                  table.setFilter("branch", v ?? "all");
                 }}
               >
                 <SelectTrigger size="sm" className="w-[150px] bg-card">
@@ -428,8 +422,7 @@ export default function InventoryAuditsPage() {
                   placeholder="Search audit #, scope, note..."
                   value={query}
                   onChange={(e) => {
-                    setQuery(e.target.value);
-                    setPage(1);
+                    table.setSearch(e.target.value);
                   }}
                   className="h-8 bg-card pl-8 text-sm"
                 />

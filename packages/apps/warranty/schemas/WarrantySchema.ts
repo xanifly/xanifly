@@ -24,6 +24,10 @@ class WarrantySchema extends Model {
       .int()
       .index()
       .comment("Target record ID in the host app"),
+    entityGroup: XQL.string(60)
+      .nullable()
+      .index()
+      .comment("Optional sub-group key within the target entity"),
 
     // Warranty rule / snapshot
     durationValue: XQL.number()

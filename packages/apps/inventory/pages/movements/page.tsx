@@ -12,7 +12,7 @@ import {
   SlidersHorizontal,
 } from "lucide-react";
 import { useSync } from "xansync";
-import { useUserBranchWorkspace } from "xanos/hooks";
+import { useDataTable, useUserBranchWorkspace } from "xanos/hooks";
 import {
   Badge,
   Button,
@@ -91,17 +91,25 @@ export default function InventoryMovementsPage() {
   const orgId = workspace?.org.id ?? 0;
   const currency = workspace?.org.currency ?? "USD";
 
-  const [directionTab, setDirectionTab] = useState<MovementDirectionTab>("all");
-  const [branchFilter, setBranchFilter] = useState<string>("all");
-  const [typeFilter, setTypeFilter] = useState<string>("all");
-  const [query, setQuery] = useState("");
+  const table = useDataTable(
+    {
+      tab: "all",
+      branch: "all",
+      type: "all",
+      q: "",
+      page: 1,
+      pageSize: 20,
+    },
+    { initialSorting: [{ id: "createdAt", desc: true }] },
+  );
+  const directionTab = table.filters.tab as MovementDirectionTab;
+  const branchFilter = table.filters.branch;
+  const typeFilter = table.filters.type;
+  const query = table.search;
   const debouncedQuery = useDebouncedValue(query, 250);
-
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(20);
-  const [sorting, setSorting] = useState<SortingState>([
-    { id: "createdAt", desc: true },
-  ]);
+  const page = table.page;
+  const pageSize = table.pageSize;
+  const sorting = table.sorting;
   const [exporting, setExporting] = useState(false);
 
   const sortField: MovementSortField = (() => {
@@ -157,7 +165,7 @@ export default function InventoryMovementsPage() {
 
   useEffect(() => {
     if (pagedRaw && page > pagedRaw.pages) {
-      setPage(Math.max(1, pagedRaw.pages));
+      table.setPage(Math.max(1, pagedRaw.pages));
     }
   }, [pagedRaw, page]);
 
@@ -492,34 +500,23 @@ export default function InventoryMovementsPage() {
       />
 
       <DataTable
+        table={table}
         columns={columns}
         data={paged.movements}
+        totalItems={paged.total}
         getRowId={(r) => String(r.id)}
         isLoading={isLoading}
         enableColumnVisibility
-        sorting={sorting}
         onSortingChange={(next) => {
-          setSorting(next);
-          setPage(1);
-        }}
-        pagination={{
-          page: paged.page,
-          pageSize,
-          totalItems: paged.total,
-          onPageChange: setPage,
-          onPageSizeChange: (next) => {
-            setPageSize(next);
-            setPage(1);
-          },
+          table.setSorting(next);
+          table.setPage(1);
         }}
         toolbar={
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
             <Tabs
               value={directionTab}
               onValueChange={(v) => {
-                setDirectionTab(v as MovementDirectionTab);
-                setTypeFilter("all");
-                setPage(1);
+                table.setFilters({ tab: v, type: "all" });
               }}
             >
               <TabsList variant="line">
@@ -551,8 +548,7 @@ export default function InventoryMovementsPage() {
                   placeholder="Search product, SKU, barcode..."
                   value={query}
                   onChange={(e) => {
-                    setQuery(e.target.value);
-                    setPage(1);
+                    table.setSearch(e.target.value);
                   }}
                   className="h-8 bg-card pl-8 text-sm"
                 />
@@ -561,8 +557,7 @@ export default function InventoryMovementsPage() {
               <Select
                 value={branchFilter}
                 onValueChange={(v) => {
-                  setBranchFilter(v ?? "all");
-                  setPage(1);
+                  table.setFilter("branch", v ?? "all");
                 }}
               >
                 <SelectTrigger size="sm" className="w-36 bg-card">
@@ -586,8 +581,7 @@ export default function InventoryMovementsPage() {
               <Select
                 value={typeFilter}
                 onValueChange={(v) => {
-                  setTypeFilter(v ?? "all");
-                  setPage(1);
+                  table.setFilter("type", v ?? "all");
                 }}
               >
                 <SelectTrigger size="sm" className="w-36 bg-card">
@@ -633,13 +627,7 @@ export default function InventoryMovementsPage() {
                   type="button"
                   size="sm"
                   variant="outline"
-                  onClick={() => {
-                    setDirectionTab("all");
-                    setBranchFilter("all");
-                    setTypeFilter("all");
-                    setQuery("");
-                    setPage(1);
-                  }}
+                  onClick={() => table.reset()}
                 >
                   <SlidersHorizontal data-icon="inline-start" />
                   Reset filters

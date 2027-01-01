@@ -7,14 +7,10 @@ import {
   type TaskPriority,
   type TaskRecurrence,
   type TaskStatus,
-  type TaskType,
 } from "../db";
 import {
   getNextRecurringDate,
-  mergeTaskAppLabel,
   normalizeAssigneeIds,
-  parseTaskLabels,
-  type TaskLabelItem,
 } from "./tasksUtils";
 
 export interface CreateTaskInput {
@@ -22,11 +18,9 @@ export interface CreateTaskInput {
   branch: number;
   title: string;
   description?: string | null;
-  type?: TaskType;
   status?: TaskStatus;
   priority?: TaskPriority;
   recurrence?: TaskRecurrence;
-  labels?: TaskLabelItem[] | null;
   coverColor?: string | null;
   dueDate?: string | null;
   dueTime?: string | null;
@@ -36,8 +30,7 @@ export interface CreateTaskInput {
   sourceApp?: string;
   entityType?: string | null;
   entityId?: number | null;
-  groupKey?: string | null;
-  sortOrder?: number;
+  entityGroup?: string | null;
 }
 
 export interface EntityTaskQuery {
@@ -45,7 +38,7 @@ export interface EntityTaskQuery {
   sourceApp: string;
   entityType: string;
   entityId: number;
-  groupKey?: string;
+  entityGroup?: string;
 }
 
 export interface TaskNotificationContext {
@@ -62,10 +55,6 @@ export interface TaskNotificationContext {
  */
 export const Tasks = {
   async create(input: CreateTaskInput) {
-    const mergedLabels = mergeTaskAppLabel(
-      input.labels ?? [],
-      input.sourceApp,
-    );
     const assigneeList = normalizeAssigneeIds(input.assignees);
     const created = await TaskModel.create({
       data: {
@@ -73,11 +62,9 @@ export const Tasks = {
         branch: input.branch,
         title: input.title.trim(),
         description: input.description?.trim() || null,
-        type: input.type ?? "general",
         status: input.status ?? "todo",
         priority: input.priority ?? "medium",
         recurrence: input.recurrence ?? "none",
-        labels: (mergedLabels.length > 0 ? mergedLabels : null) as any,
         coverColor: input.coverColor ?? null,
         dueDate: input.dueDate || null,
         dueTime: input.dueTime || null,
@@ -85,8 +72,7 @@ export const Tasks = {
         sourceApp: input.sourceApp ?? "tasks",
         entityType: input.entityType ?? null,
         entityId: input.entityId ?? null,
-        groupKey: input.groupKey ?? null,
-        sortOrder: input.sortOrder ?? 0,
+        entityGroup: input.entityGroup ?? null,
       },
     });
     const newTaskId = Number((created as any)?.id ?? 0);
@@ -108,11 +94,11 @@ export const Tasks = {
       entityType: query.entityType,
       entityId: query.entityId,
     };
-    if (query.groupKey) where.groupKey = query.groupKey;
+    if (query.entityGroup) where.entityGroup = query.entityGroup;
 
     return TaskModel.find({
       where,
-      order: { sortOrder: "asc", id: "asc" },
+      order: { id: "asc" },
       limit: { take: 200 },
     });
   },
@@ -142,11 +128,9 @@ export const Tasks = {
       branch: branchId,
       title: String(task.title ?? ""),
       description: task.description ?? null,
-      type: (task.type as TaskType) || "general",
       status: "todo",
       priority: (task.priority as TaskPriority) || "medium",
       recurrence,
-      labels: parseTaskLabels(task.labels),
       coverColor: task.coverColor ?? null,
       dueDate: nextDue,
       dueTime: task.dueTime ?? null,
@@ -155,8 +139,7 @@ export const Tasks = {
       sourceApp: String(task.sourceApp ?? "tasks"),
       entityType: task.entityType ?? null,
       entityId: task.entityId ?? null,
-      groupKey: task.groupKey ?? null,
-      sortOrder: Number(task.sortOrder ?? 0),
+      entityGroup: task.entityGroup ?? null,
     });
     return true;
   },
@@ -223,7 +206,7 @@ export const Tasks = {
   },
 
   async applyChecklist(
-    target: Omit<CreateTaskInput, "title" | "sortOrder">,
+    target: Omit<CreateTaskInput, "title">,
     titles: readonly string[],
   ) {
     const created = [];
@@ -233,9 +216,7 @@ export const Tasks = {
       created.push(
         await Tasks.create({
           ...target,
-          type: target.type ?? "checklist",
           title,
-          sortOrder: i,
         }),
       );
     }

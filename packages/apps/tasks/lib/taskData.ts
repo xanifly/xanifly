@@ -2,13 +2,10 @@ import { extractRelationId } from "xanos";
 import { TaskAssigneeModel, TaskModel, type TaskStatus } from "../db";
 import { Tasks } from "./tasks";
 import {
-  collectUniqueTaskLabels,
   getTodayYmd,
   isTaskClosed,
   isTaskDueToday,
   isTaskOverdue,
-  parseTaskLabels,
-  type TaskLabelItem,
 } from "./tasksUtils";
 import {
   fetchOrgTeamMembers,
@@ -24,7 +21,6 @@ export interface TasksMetaBundle {
   myTeamMemberId: number;
   empMap: Map<number, string>;
   memberMap: Map<number, OrgTeamMember>;
-  availableLabels: TaskLabelItem[];
   availableSources: string[];
   stats: {
     total: number;
@@ -42,7 +38,6 @@ export const EMPTY_TASKS_META: TasksMetaBundle = {
   myTeamMemberId: 0,
   empMap: new Map(),
   memberMap: new Map(),
-  availableLabels: collectUniqueTaskLabels([]),
   availableSources: [],
   stats: {
     total: 0,
@@ -147,25 +142,21 @@ export async function fetchTasksMeta({
   }
 
   let rows: any[] = [];
+  let sourceRows: any[] = [];
   if (myOnly && (!myTeamMemberId || (myTaskIds && myTaskIds.length === 0))) {
     rows = [];
+    sourceRows = [];
   } else {
-    const metaAnd: Record<string, any>[] = [
+    const baseAnd: Record<string, any>[] = [
       { organization: orgId },
       ...(myTaskIds ? [{ id: { in: myTaskIds } }] : []),
     ];
-    if (sourceFilter === "manual") {
-      metaAnd.push({
-        OR: [{ sourceApp: null }, { sourceApp: "" }, { sourceApp: "tasks" }],
-      });
-    } else if (sourceFilter !== "all") {
-      metaAnd.push({ sourceApp: sourceFilter });
-    } else if (
+    if (
       mode === "all" &&
       Array.isArray(allowedSourceApps) &&
       allowedSourceApps.length > 0
     ) {
-      metaAnd.push({
+      baseAnd.push({
         OR: [
           { sourceApp: null },
           { sourceApp: "" },
@@ -173,17 +164,35 @@ export async function fetchTasksMeta({
         ],
       });
     }
-    rows = (await TaskModel.find({
-      where: metaAnd.length === 1 ? metaAnd[0]! : { AND: metaAnd },
-      select: {
-        id: true,
-        status: true,
-        dueDate: true,
-        labels: true,
-        sourceApp: true,
-      },
-      limit: { take: 5000 },
-    }).catch(() => [])) as any[];
+    const metaAnd: Record<string, any>[] = [...baseAnd];
+    if (sourceFilter === "manual") {
+      metaAnd.push({
+        OR: [{ sourceApp: null }, { sourceApp: "" }, { sourceApp: "tasks" }],
+      });
+    } else if (sourceFilter !== "all") {
+      metaAnd.push({ sourceApp: sourceFilter });
+    }
+    const [filteredRows, allSourceRows] = await Promise.all([
+      TaskModel.find({
+        where: metaAnd.length === 1 ? metaAnd[0]! : { AND: metaAnd },
+        select: {
+          id: true,
+          status: true,
+          dueDate: true,
+          sourceApp: true,
+        },
+        limit: { take: 5000 },
+      }).catch(() => []),
+      sourceFilter !== "all"
+        ? TaskModel.find({
+            where: baseAnd.length === 1 ? baseAnd[0]! : { AND: baseAnd },
+            select: { sourceApp: true },
+            limit: { take: 5000 },
+          }).catch(() => [])
+        : Promise.resolve(null),
+    ]);
+    rows = (filteredRows ?? []) as any[];
+    sourceRows = (allSourceRows ?? rows) as any[];
   }
 
   let total = 0;
@@ -195,9 +204,11 @@ export async function fetchTasksMeta({
   let completed = 0;
 
   const sourceSet = new Set<string>();
-  for (const t of rows ?? []) {
+  for (const t of sourceRows) {
     const src = String(t.sourceApp ?? "").trim();
     if (src && src !== "tasks") sourceSet.add(src);
+  }
+  for (const t of rows ?? []) {
     total += 1;
     const st = t.status as TaskStatus;
     if (st === "completed") completed += 1;
@@ -215,7 +226,6 @@ export async function fetchTasksMeta({
     myTeamMemberId,
     empMap,
     memberMap,
-    availableLabels: collectUniqueTaskLabels(rows ?? []),
     availableSources: Array.from(sourceSet).sort(),
     stats: {
       total,
@@ -238,10 +248,8 @@ export async function fetchPaginatedTasks({
   pageSize,
   statusFilter,
   priorityFilter,
-  typeFilter,
   sourceFilter = "all",
   allowedSourceApps,
-  labelFilter,
   assigneeFilter,
   searchQuery,
   sortField = "id",
@@ -255,10 +263,8 @@ export async function fetchPaginatedTasks({
   pageSize: number;
   statusFilter: "all" | "open" | "closed";
   priorityFilter: string;
-  typeFilter: string;
   sourceFilter?: string;
   allowedSourceApps?: string[];
-  labelFilter: string;
   assigneeFilter: string;
   searchQuery: string;
   sortField?: TaskSortField;
@@ -290,9 +296,6 @@ export async function fetchPaginatedTasks({
   if (priorityFilter !== "all") {
     andClauses.push({ priority: priorityFilter });
   }
-  if (typeFilter !== "all") {
-    andClauses.push({ type: typeFilter });
-  }
   if (sourceFilter === "manual") {
     andClauses.push({
       OR: [{ sourceApp: null }, { sourceApp: "" }, { sourceApp: "tasks" }],
@@ -321,7 +324,7 @@ export async function fetchPaginatedTasks({
       OR: [
         { title: { contains: needle } },
         { description: { contains: needle } },
-        { groupKey: { contains: needle } },
+        { entityGroup: { contains: needle } },
       ],
     });
   }
@@ -358,22 +361,6 @@ export async function fetchPaginatedTasks({
       if (memberTaskIds.length === 0) return EMPTY_PAGINATED_TASKS;
       allowedIds = intersectIds(allowedIds, memberTaskIds);
     }
-  }
-
-  if (labelFilter !== "all") {
-    const labeledRows = (await TaskModel.find({
-      where: { organization: orgId, labels: { not: null } },
-      select: { id: true, labels: true },
-      limit: { take: 5000 },
-    }).catch(() => [])) as any[];
-    const labelMatchedIds = (labeledRows ?? [])
-      .filter((r) =>
-        parseTaskLabels(r.labels).some((lbl) => lbl.id === labelFilter),
-      )
-      .map((r) => Number(r.id))
-      .filter((id) => id > 0);
-    if (labelMatchedIds.length === 0) return EMPTY_PAGINATED_TASKS;
-    allowedIds = intersectIds(allowedIds, labelMatchedIds);
   }
 
   if (allowedIds !== null) {

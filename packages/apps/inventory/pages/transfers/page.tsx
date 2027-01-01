@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { ArrowLeftRight, Plus, Search } from "lucide-react";
 import { useSync } from "xansync";
 import { Auth, Drawer } from "xanos";
-import { useUserBranchWorkspace } from "xanos/hooks";
+import { useDataTable, useUserBranchWorkspace } from "xanos/hooks";
 import {
   Alert,
   AlertDescription,
@@ -47,11 +47,15 @@ export default function InventoryTransfersPage() {
 
   const canTransfer = inventoryPermission.has("transfer");
 
-  const [statusTab, setStatusTab] = useState<string>("all");
-  const [query, setQuery] = useState("");
+  const table = useDataTable(
+    { status: "all", q: "", page: 1, pageSize: 15 },
+    { tabKey: "status" },
+  );
+  const statusTab = table.filters.status;
+  const query = table.search;
   const debouncedQuery = useDebouncedValue(query, 200);
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(15);
+  const page = table.page;
+  const pageSize = table.pageSize;
 
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [activeTransfer, setActiveTransfer] = useState<StockTransferRow | null>(
@@ -270,27 +274,18 @@ export default function InventoryTransfersPage() {
       )}
 
       <DataTable
+        table={table}
         columns={columns}
         data={paged}
+        totalItems={filtered.length}
         getRowId={(r) => String(r.id)}
         isLoading={isLoading}
-        pagination={{
-          page,
-          pageSize,
-          totalItems: filtered.length,
-          onPageChange: setPage,
-          onPageSizeChange: (next) => {
-            setPageSize(next);
-            setPage(1);
-          },
-        }}
         toolbar={
           <div className="flex flex-wrap items-center justify-between gap-3">
             <Tabs
               value={statusTab}
               onValueChange={(v) => {
-                setStatusTab(v);
-                setPage(1);
+                table.setFilter("status", v);
               }}
             >
               <TabsList variant="line">
@@ -318,8 +313,7 @@ export default function InventoryTransfersPage() {
                 placeholder="Search transfer #, branch, note..."
                 value={query}
                 onChange={(e) => {
-                  setQuery(e.target.value);
-                  setPage(1);
+                  table.setSearch(e.target.value);
                 }}
                 className="h-8 bg-card pl-8 text-sm"
               />

@@ -19,11 +19,9 @@ export {
   TASK_PRIORITIES,
   TASK_RECURRENCES,
   TASK_STATUSES,
-  TASK_TYPES,
   type TaskPriority,
   type TaskRecurrence,
   type TaskStatus,
-  type TaskType,
 } from "./schemas/TaskSchema";
 
 export default db;

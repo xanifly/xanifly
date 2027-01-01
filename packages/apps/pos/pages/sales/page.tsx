@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Banknote, Eye, Loader2, Plus, Printer, Receipt, RotateCcw } from "lucide-react";
 import { useSync } from "xansync";
 import { Auth, Drawer } from "xanos";
-import { useUserBranchWorkspace } from "xanos/hooks";
+import { useDataTable, useUserBranchWorkspace } from "xanos/hooks";
 import { Finance } from "@xanos/finance/ledger";
 import {
   Badge,
@@ -47,12 +47,19 @@ export default function PosSalesPage() {
 
   const canRefund = posPermission.has("refund");
 
-  const [statusTab, setStatusTab] = useState("all");
-  const [methodFilter, setMethodFilter] = useState("all");
-  const [query, setQuery] = useState("");
+  const table = useDataTable({
+    tab: "all",
+    method: "all",
+    q: "",
+    page: 1,
+    pageSize: 15,
+  });
+  const statusTab = table.filters.tab;
+  const methodFilter = table.filters.method;
+  const query = table.search;
   const debouncedQuery = useDebouncedValue(query, 250);
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(15);
+  const page = table.page;
+  const pageSize = table.pageSize;
 
   const [receiptOpen, setReceiptOpen] = useState(false);
   const [activeSale, setActiveSale] = useState<PosSaleRow | null>(null);
@@ -362,26 +369,13 @@ export default function PosSalesPage() {
       />
 
       <DataTable
+        table={table}
         columns={columns}
         data={paged.sales}
+        totalItems={paged.total}
         getRowId={(r) => String(r.id)}
         isLoading={isLoading}
-        pagination={{
-          page,
-          pageSize,
-          totalItems: paged.total,
-          onPageChange: setPage,
-          onPageSizeChange: (next) => {
-            setPageSize(next);
-            setPage(1);
-          },
-        }}
         tabs={{
-          value: statusTab,
-          onChange: (v) => {
-            setStatusTab(v);
-            setPage(1);
-          },
           items: [
             { value: "all", label: "All" },
             { value: "completed", label: "Completed" },
@@ -391,11 +385,6 @@ export default function PosSalesPage() {
         filters={[
           {
             key: "method",
-            value: methodFilter,
-            onChange: (v) => {
-              setMethodFilter(v || "all");
-              setPage(1);
-            },
             placeholder: "All Methods",
             className: "w-40",
             options: [
@@ -409,11 +398,6 @@ export default function PosSalesPage() {
           },
         ]}
         search={{
-          value: query,
-          onChange: (v) => {
-            setQuery(v);
-            setPage(1);
-          },
           placeholder: "Search receipt #, customer...",
         }}
         empty={{

@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 import { useSync } from "xansync";
 import { Auth, Confirm, Drawer } from "xanos";
-import { useUserBranchWorkspace } from "xanos/hooks";
+import { useDataTable, useUserBranchWorkspace } from "xanos/hooks";
 import {
   Badge,
   Button,
@@ -24,7 +24,7 @@ import {
   SectionPageHeader,
   toast,
 } from "xanos/ui";
-import { type ColumnDef, type SortingState } from "@tanstack/react-table";
+import { type ColumnDef } from "@tanstack/react-table";
 import { type RatingStatus } from "../db";
 import {
   EMPTY_PAGINATED_RATINGS,
@@ -66,15 +66,21 @@ export function RatingsListView({
   const canDelete = ratingsPermission.has("delete");
   const scopeToMine = !canViewAll;
 
-  const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState<string>("all");
-  const [starFilter, setStarFilter] = useState<string>("all");
-  const [appFilter, setAppFilter] = useState<string>(
-    lockedSourceApp ?? initialAppFilter ?? "all",
-  );
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(15);
-  const [sorting, setSorting] = useState<SortingState>([]);
+  const table = useDataTable({
+    q: "",
+    status: "all",
+    stars: "all",
+    app: lockedSourceApp ?? initialAppFilter ?? "all",
+    page: 1,
+    pageSize: 15,
+  });
+  const search = table.search;
+  const statusFilter = table.filters.status;
+  const starFilter = table.filters.stars;
+  const appFilter = lockedSourceApp ?? table.filters.app;
+  const page = table.page;
+  const pageSize = table.pageSize;
+  const sorting = table.sorting;
   const [bulkBusy, setBulkBusy] = useState(false);
 
   const sortField: RatingSortField = (() => {
@@ -142,7 +148,7 @@ export function RatingsListView({
 
   useEffect(() => {
     if (pagedRaw && page > pagedRaw.pages) {
-      setPage(Math.max(1, pagedRaw.pages));
+      table.setPage(Math.max(1, pagedRaw.pages));
     }
   }, [pagedRaw, page]);
 
@@ -410,7 +416,7 @@ export function RatingsListView({
     Boolean(search.trim()) ||
     statusFilter !== "all" ||
     starFilter !== "all" ||
-    appFilter !== "all";
+    (!lockedSourceApp && appFilter !== "all");
 
   return (
     <div className="flex flex-col gap-5">
@@ -428,28 +434,19 @@ export function RatingsListView({
       />
 
       <DataTable
+        table={table}
         columns={columns}
         data={paged.ratings}
+        totalItems={paged.total}
         isLoading={isTableLoading}
         manualSorting
-        sorting={sorting}
         onSortingChange={(next) => {
-          setSorting(next);
-          setPage(1);
+          table.setSorting(next);
+          table.setPage(1);
         }}
         enableRowSelection={canDelete}
         getRowId={(r) => String(r.id)}
         onRowClick={openEdit}
-        pagination={{
-          page,
-          pageSize,
-          totalItems: paged.total,
-          onPageChange: setPage,
-          onPageSizeChange: (nextSize) => {
-            setPageSize(nextSize);
-            setPage(1);
-          },
-        }}
         renderBulkActions={(selectedRows, clearSelection) =>
           canDelete ? (
             <Button
@@ -464,21 +461,11 @@ export function RatingsListView({
           ) : null
         }
         search={{
-          value: search,
-          onChange: (v) => {
-            setSearch(v);
-            setPage(1);
-          },
           placeholder: "Search target, title, feedback...",
         }}
         filters={[
           {
             key: "stars",
-            value: starFilter,
-            onChange: (v) => {
-              setStarFilter(v);
-              setPage(1);
-            },
             placeholder: "All Stars",
             className: "w-32",
             options: [
@@ -493,11 +480,6 @@ export function RatingsListView({
             ? [
                 {
                   key: "status",
-                  value: statusFilter,
-                  onChange: (v: string) => {
-                    setStatusFilter(v);
-                    setPage(1);
-                  },
                   placeholder: "All Statuses",
                   options: [
                     { value: "all", label: "All Statuses" },
@@ -512,11 +494,6 @@ export function RatingsListView({
             ? [
                 {
                   key: "app",
-                  value: appFilter,
-                  onChange: (v: string) => {
-                    setAppFilter(v);
-                    setPage(1);
-                  },
                   placeholder: "All Apps",
                   options: [
                     { value: "all", label: "All Apps" },
@@ -531,11 +508,11 @@ export function RatingsListView({
         ]}
         hasActiveFilters={hasFilters}
         onResetFilters={() => {
-          setSearch("");
-          setStatusFilter("all");
-          setStarFilter("all");
-          setAppFilter("all");
-          setPage(1);
+          table.reset(
+            lockedSourceApp
+              ? ["q", "status", "stars", "page"]
+              : ["q", "status", "stars", "app", "page"],
+          );
         }}
       />
     </div>

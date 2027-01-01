@@ -3,7 +3,7 @@ import { Check, Loader2, Plus, Trash2 } from "lucide-react";
 import { useSync } from "xansync";
 import { useUserBranchWorkspace } from "xanos/hooks";
 import { Badge, Button, Input, toast } from "xanos/ui";
-import type { TaskPriority, TaskStatus, TaskType } from "../db";
+import type { TaskPriority, TaskStatus } from "../db";
 import { Tasks } from "../lib/tasks";
 import {
   TASK_PRIORITY_META,
@@ -15,8 +15,7 @@ export interface EntityTasksPanelProps {
   sourceApp: string;
   entityType: string;
   entityId: number;
-  groupKey?: string;
-  defaultType?: TaskType;
+  entityGroup?: string;
   defaultPriority?: TaskPriority;
   title?: string;
   placeholder?: string;
@@ -32,8 +31,7 @@ export function EntityTasksPanel({
   sourceApp,
   entityType,
   entityId,
-  groupKey,
-  defaultType = "checklist",
+  entityGroup,
   defaultPriority = "medium",
   title,
   placeholder = "Add a task and press Enter...",
@@ -55,9 +53,9 @@ export function EntityTasksPanel({
       sourceApp,
       entityType,
       entityId,
-      groupKey,
+      entityGroup,
     });
-  }, [orgId, sourceApp, entityType, entityId, groupKey]);
+  }, [orgId, sourceApp, entityType, entityId, entityGroup]);
 
   const rows = (state.data ?? []) as any[];
   const doneCount = rows.filter((r) => r.status === "completed").length;
@@ -71,13 +69,11 @@ export function EntityTasksPanel({
         organization: orgId,
         branch: branchId,
         title: newTitle.trim(),
-        type: defaultType,
         priority: defaultPriority,
         sourceApp,
         entityType,
         entityId,
-        groupKey: groupKey ?? null,
-        sortOrder: rows.length,
+        entityGroup: entityGroup ?? null,
       });
       setNewTitle("");
       await state.reload();

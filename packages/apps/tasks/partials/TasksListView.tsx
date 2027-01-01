@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 import { useSync } from "xansync";
 import { Auth, Confirm, Drawer, extractRelationId } from "xanos";
-import { useUserBranchWorkspace } from "xanos/hooks";
+import { useDataTable, useUserBranchWorkspace } from "xanos/hooks";
 import {
   Avatar,
   AvatarFallback,
@@ -38,15 +38,12 @@ import {
   SectionPageHeader,
   toast,
   type ColumnDef,
-  type SortingState,
 } from "xanos/ui";
 import {
   TASK_PRIORITIES,
-  TASK_TYPES,
   type TaskPriority,
   type TaskRecurrence,
   type TaskStatus,
-  type TaskType,
 } from "../db";
 import {
   EMPTY_PAGINATED_TASKS,
@@ -58,15 +55,12 @@ import {
 } from "../lib/taskData";
 import { Tasks } from "../lib/tasks";
 import {
-  TASK_LABEL_COLOR_CLASSES,
   TASK_PRIORITY_META,
   TASK_RECURRENCE_META,
   TASK_STATUS_META,
-  TASK_TYPE_META,
   diffDaysFromToday,
   formatShortDate,
   isTaskClosed,
-  parseTaskLabels,
   resolveTaskAssignees,
 } from "../lib/tasksUtils";
 import { useDebouncedValue } from "../lib/useDebouncedValue";
@@ -120,24 +114,25 @@ export function TasksListView({
   const canDelete = tasksPermission.has("delete");
   const scopeToMine = !canViewAll;
 
-  const [search, setSearch] = useState("");
+  const table = useDataTable({
+    tab: mode === "all" ? "all" : "open",
+    q: "",
+    priority: "all",
+    source: lockedSourceApp ?? initialSourceFilter ?? "all",
+    assignee: "all",
+    page: 1,
+    pageSize: 15,
+  });
+  const search = table.search;
   const debouncedSearch = useDebouncedValue(search, 250);
-  const [statusFilter, setStatusFilter] = useState<"all" | "open" | "closed">(
-    mode === "all" ? "all" : "open",
-  );
-  const [priorityFilter, setPriorityFilter] = useState<string>("all");
-  const [typeFilter, setTypeFilter] = useState<string>("all");
-  const [sourceFilter, setSourceFilter] = useState<string>(
-    lockedSourceApp ?? initialSourceFilter ?? "all",
-  );
+  const statusFilter = table.filters.tab as "all" | "open" | "closed";
+  const priorityFilter = table.filters.priority;
+  const sourceFilter = table.filters.source;
   const effectiveSourceFilter = lockedSourceApp ?? sourceFilter;
-  const [assigneeFilter, setAssigneeFilter] = useState<string>("all");
-  const [labelFilter, setLabelFilter] = useState<string>("all");
-
-  // Server-side Sorting & Pagination
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(15);
-  const [sorting, setSorting] = useState<SortingState>([]);
+  const assigneeFilter = table.filters.assignee;
+  const page = table.page;
+  const pageSize = table.pageSize;
+  const sorting = table.sorting;
 
   // Bulk operations
   const [bulkBusy, setBulkBusy] = useState(false);
@@ -200,10 +195,8 @@ export function TasksListView({
         pageSize,
         statusFilter,
         priorityFilter,
-        typeFilter,
         sourceFilter: effectiveSourceFilter,
         allowedSourceApps,
-        labelFilter,
         assigneeFilter,
         searchQuery: debouncedSearch,
         sortField,
@@ -218,10 +211,8 @@ export function TasksListView({
       pageSize,
       statusFilter,
       priorityFilter,
-      typeFilter,
       effectiveSourceFilter,
       allowedSourceApps?.join(","),
-      labelFilter,
       assigneeFilter,
       debouncedSearch,
       sortField,
@@ -231,7 +222,7 @@ export function TasksListView({
 
   useEffect(() => {
     if (pagedRaw && page > pagedRaw.pages) {
-      setPage(Math.max(1, pagedRaw.pages));
+      table.setPage(Math.max(1, pagedRaw.pages));
     }
   }, [pagedRaw, page]);
 
@@ -248,10 +239,8 @@ export function TasksListView({
   const hasActiveFilter =
     Boolean(search.trim()) ||
     priorityFilter !== "all" ||
-    typeFilter !== "all" ||
-    sourceFilter !== "all" ||
+    (!lockedSourceApp && sourceFilter !== "all") ||
     assigneeFilter !== "all" ||
-    labelFilter !== "all" ||
     (mode === "all" && statusFilter !== "all");
 
   const openCreate = () => {
@@ -423,14 +412,15 @@ export function TasksListView({
   };
 
   const resetFilters = () => {
-    setSearch("");
-    setPriorityFilter("all");
-    setTypeFilter("all");
-    setSourceFilter("all");
-    setAssigneeFilter("all");
-    setLabelFilter("all");
-    if (mode === "all") setStatusFilter("all");
-    setPage(1);
+    table.reset(
+      lockedSourceApp
+        ? mode === "all"
+          ? ["q", "priority", "assignee", "tab", "page"]
+          : ["q", "priority", "assignee", "page"]
+        : mode === "all"
+          ? ["q", "priority", "source", "assignee", "tab", "page"]
+          : ["q", "priority", "source", "assignee", "page"],
+    );
   };
 
   const columns = useMemo<ColumnDef<any>[]>(() => {
@@ -445,11 +435,9 @@ export function TasksListView({
           const id = Number(t.id);
           const st = t.status as TaskStatus;
           const done = st === "completed";
-          const typeMeta = TASK_TYPE_META[t.type as TaskType];
           const recurrence = (t.recurrence as TaskRecurrence) || "none";
           const subCount = paged.subtaskCounts.get(id);
           const comCount = paged.commentCounts.get(id) ?? 0;
-          const labels = parseTaskLabels(t.labels);
 
           return (
             <div className="min-w-48 max-w-md py-0.5">
@@ -474,15 +462,6 @@ export function TasksListView({
                     </Badge>
                   );
                 })()}
-                <span>{typeMeta?.label ?? t.type}</span>
-                {labels.map((lbl) => (
-                  <span
-                    key={lbl.id}
-                    className={`inline-flex h-4 items-center rounded px-1.5 text-[10px] font-medium leading-none ${TASK_LABEL_COLOR_CLASSES[lbl.color]?.pill ?? ""}`}
-                  >
-                    {lbl.name}
-                  </span>
-                ))}
                 {recurrence !== "none" && (
                   <span className="inline-flex items-center gap-0.5 text-[10px]">
                     <Repeat className="size-2.5" />
@@ -800,37 +779,23 @@ export function TasksListView({
 
       {/* Server-Paginated & Server-Filtered DataTable */}
       <DataTable
+        table={table}
         columns={columns}
         data={paged.tasks}
+        totalItems={paged.total}
         getRowId={(r) => String(r.id)}
         isLoading={isTableLoading}
         enableRowSelection={canManage || canDelete}
         enableColumnVisibility
         manualSorting
-        sorting={sorting}
         onSortingChange={(next) => {
-          setSorting(next);
-          setPage(1);
+          table.setSorting(next);
+          table.setPage(1);
         }}
         onRowClick={(row) => openEdit(row, "details")}
-        pagination={{
-          page,
-          pageSize,
-          totalItems: paged.total,
-          onPageChange: setPage,
-          onPageSizeChange: (nextSize) => {
-            setPageSize(nextSize);
-            setPage(1);
-          },
-        }}
         tabs={
           mode === "all" || mode === "my"
             ? {
-                value: statusFilter,
-                onChange: (v) => {
-                  setStatusFilter(v as "all" | "open" | "closed");
-                  setPage(1);
-                },
                 items: [
                   { value: "all", label: "All", count: meta.stats.total },
                   { value: "open", label: "Open", count: meta.stats.open },
@@ -844,21 +809,11 @@ export function TasksListView({
             : undefined
         }
         search={{
-          value: search,
-          onChange: (v) => {
-            setSearch(v);
-            setPage(1);
-          },
           placeholder: "Search tasks...",
         }}
         filters={[
           {
             key: "priority",
-            value: priorityFilter,
-            onChange: (v) => {
-              setPriorityFilter(v);
-              setPage(1);
-            },
             placeholder: "Priority",
             className: "w-32",
             options: [
@@ -869,15 +824,11 @@ export function TasksListView({
               })),
             ],
           },
-          ...(!lockedSourceApp && meta.availableSources.length > 0
+          ...(!lockedSourceApp &&
+          (meta.availableSources.length > 0 || sourceFilter !== "all")
             ? [
                 {
                   key: "source",
-                  value: sourceFilter,
-                  onChange: (v: string) => {
-                    setSourceFilter(v);
-                    setPage(1);
-                  },
                   placeholder: "Source",
                   className: "w-32",
                   options: [
@@ -891,53 +842,10 @@ export function TasksListView({
                 },
               ]
             : []),
-          {
-            key: "type",
-            value: typeFilter,
-            onChange: (v) => {
-              setTypeFilter(v);
-              setPage(1);
-            },
-            placeholder: "Type",
-            className: "w-32",
-            options: [
-              { value: "all", label: "All types" },
-              ...TASK_TYPES.map((t) => ({
-                value: t,
-                label: TASK_TYPE_META[t].label,
-              })),
-            ],
-          },
-          ...(meta.availableLabels.length > 0
-            ? [
-                {
-                  key: "label",
-                  value: labelFilter,
-                  onChange: (v: string) => {
-                    setLabelFilter(v);
-                    setPage(1);
-                  },
-                  placeholder: "Label",
-                  className: "w-32",
-                  options: [
-                    { value: "all", label: "All labels" },
-                    ...meta.availableLabels.map((lbl) => ({
-                      value: lbl.id,
-                      label: lbl.name,
-                    })),
-                  ],
-                },
-              ]
-            : []),
           ...(mode !== "my"
             ? [
                 {
                   key: "assignee",
-                  value: assigneeFilter,
-                  onChange: (v: string) => {
-                    setAssigneeFilter(v);
-                    setPage(1);
-                  },
                   placeholder: "Assignee",
                   className: "w-36",
                   options: [

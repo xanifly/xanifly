@@ -28,7 +28,6 @@ export interface TasksSidebarItemConfig {
 export interface TasksIntegrationConfig {
   entityType?: string;
   label?: string;
-  defaultType?: string;
   groups?: readonly TasksGroupConfig[];
   /** Declare a sidebar entry inside the Tasks app for this source app. */
   sidebar?: TasksSidebarItemConfig;

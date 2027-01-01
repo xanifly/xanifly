@@ -2,7 +2,6 @@ import type {
   TaskPriority,
   TaskRecurrence,
   TaskStatus,
-  TaskType,
 } from "../db";
 
 export const TASK_RECURRENCE_META: Record<TaskRecurrence, { label: string }> = {
@@ -10,16 +9,6 @@ export const TASK_RECURRENCE_META: Record<TaskRecurrence, { label: string }> = {
   daily: { label: "Daily" },
   weekly: { label: "Weekly" },
   monthly: { label: "Monthly" },
-};
-
-export const TASK_TYPE_META: Record<TaskType, { label: string }> = {
-  general: { label: "General" },
-  follow_up: { label: "Follow Up" },
-  inquiry: { label: "Inquiry" },
-  checklist: { label: "Checklist" },
-  reminder: { label: "Reminder" },
-  call: { label: "Call" },
-  meeting: { label: "Meeting" },
 };
 
 export const TASK_STATUS_META: Record<

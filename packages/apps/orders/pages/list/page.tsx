@@ -12,7 +12,7 @@ import {
 } from "lucide-react";
 import { useSync } from "xansync";
 import { Auth, Drawer } from "xanos";
-import { useUserBranchWorkspace } from "xanos/hooks";
+import { useDataTable, useUserBranchWorkspace } from "xanos/hooks";
 import {
   Badge,
   Button,
@@ -165,28 +165,30 @@ export default function OrdersListPage({
   );
   const canSwitchBranch = isOwner || allowedBranches.length > 1;
 
-  const [branchFilter, setBranchFilter] = useState<string>(() =>
-    isOwner ? "all" : branchId ? String(branchId) : "all",
-  );
+  const table = useDataTable({
+    status:
+      initialStatus && STATUS_TABS.some((t) => t.value === initialStatus)
+        ? initialStatus
+        : "all",
+    source: "all",
+    branch: isOwner ? "all" : branchId ? String(branchId) : "all",
+    q: "",
+    page: 1,
+    pageSize: 15,
+  }, { tabKey: "status" });
+  const branchFilter = table.filters.branch;
   const effectiveBranchFilter = canSwitchBranch
     ? branchFilter
     : branchId
       ? String(branchId)
       : "all";
-  const [statusTab, setStatusTab] = useState(() => {
-    if (initialStatus && STATUS_TABS.some((t) => t.value === initialStatus)) {
-      return initialStatus;
-    }
-    if (typeof window === "undefined") return "all";
-    const s = new URLSearchParams(window.location.search).get("status");
-    return s && STATUS_TABS.some((t) => t.value === s) ? s : "all";
-  });
-  const [sourceFilter, setSourceFilter] = useState("all");
-  const [searchInput, setSearchInput] = useState("");
+  const statusTab = table.filters.status;
+  const sourceFilter = table.filters.source;
+  const searchInput = table.search;
   const debouncedSearch = useDebouncedValue(searchInput, 250);
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(15);
-  const [sorting, setSorting] = useState<SortingState>([]);
+  const page = table.page;
+  const pageSize = table.pageSize;
+  const sorting = table.sorting;
 
   const [createOpen, setCreateOpen] = useState(false);
   const [activeOrder, setActiveOrder] = useState<OrderRow | null>(null);
@@ -262,14 +264,13 @@ export default function OrdersListPage({
 
   useEffect(() => {
     if (initialStatus && STATUS_TABS.some((t) => t.value === initialStatus)) {
-      setStatusTab(initialStatus);
-      setPage(1);
+      table.setFilter("status", initialStatus);
     }
   }, [initialStatus]);
 
   useEffect(() => {
     if (listState.data && page > listState.data.pages) {
-      setPage(Math.max(1, listState.data.pages));
+      table.setPage(Math.max(1, listState.data.pages));
     }
   }, [listState.data, page]);
 
@@ -629,26 +630,17 @@ export default function OrdersListPage({
       />
 
       <DataTable
+        table={table}
         columns={columns}
         data={rows}
+        totalItems={data.total}
         getRowId={(row) => String(row.id)}
         isLoading={isPageLoading}
         enableRowSelection={canDelete}
         enableColumnVisibility
-        sorting={sorting}
         onSortingChange={(next) => {
-          setSorting(next);
-          setPage(1);
-        }}
-        pagination={{
-          page,
-          pageSize,
-          totalItems: data.total,
-          onPageChange: setPage,
-          onPageSizeChange: (nextSize) => {
-            setPageSize(nextSize);
-            setPage(1);
-          },
+          table.setSorting(next);
+          table.setPage(1);
         }}
         renderBulkActions={
           canDelete
@@ -681,11 +673,6 @@ export default function OrdersListPage({
           ) : undefined,
         }}
         tabs={{
-          value: statusTab,
-          onChange: (next) => {
-            setStatusTab(next);
-            setPage(1);
-          },
           maxVisible: 5,
           moreLabel: "More Status",
           items: STATUS_TABS.map((t) => ({
@@ -695,22 +682,12 @@ export default function OrdersListPage({
           })),
         }}
         search={{
-          value: searchInput,
-          onChange: (v) => {
-            setSearchInput(v);
-            setPage(1);
-          },
           placeholder: "Search order #, name, phone...",
           className: "sm:w-52",
         }}
         filters={[
           {
             key: "source",
-            value: sourceFilter,
-            onChange: (v) => {
-              setSourceFilter(v || "all");
-              setPage(1);
-            },
             placeholder: "All Sources",
             className: "w-32",
             options: [
@@ -725,11 +702,6 @@ export default function OrdersListPage({
             ? [
                 {
                   key: "branch",
-                  value: effectiveBranchFilter,
-                  onChange: (v: string) => {
-                    setBranchFilter(v || "all");
-                    setPage(1);
-                  },
                   placeholder: "All Branches",
                   className: "w-36",
                   options: [

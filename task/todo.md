@@ -30,3 +30,8 @@
 ## Helpers & Config
 - [ ] Create `Http` class for server request handling
 - [x] Switch `products` (`supplierFilter` / `warrantyFilter`) and other polymorphic filters (`supplier_links`, `warranties`, `ratings`, `tasks`) to `xansql` `in` / `notIn` subqueries once implemented in `xansql`
+- [x] Create `useUrlFilters` & `useDataTable` hooks in `xanos/hooks`, wire into `<DataTable>`, and migrate Group 1 (`TasksListView`, `RatingsListView`, `WarrantyListView`)
+- [x] Migrate `useDataTable` Group 2: `orders/pages/list`, `pos/pages/sales`, `pos/pages/shifts`, `shipments/pages/list`
+- [x] Migrate `useDataTable` Group 3: `products/pages/list`, `categories`, `brands`, `attributes`, `units`
+- [x] Migrate `useDataTable` Group 4: `inventory/pages/stock`, `movements`, `transfers`, `audits`
+- [x] Migrate `useDataTable` Group 5: `customers/pages/list`, `ledger`, `suppliers/pages/list`, `ledger`

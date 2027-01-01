@@ -15,7 +15,7 @@ import {
 } from "lucide-react";
 import { useSync } from "xansync";
 import { Auth, Drawer } from "xanos";
-import { useUserBranchWorkspace } from "xanos/hooks";
+import { useDataTable, useUserBranchWorkspace } from "xanos/hooks";
 import {
   Avatar,
   AvatarFallback,
@@ -125,14 +125,17 @@ export default function CustomersPage() {
   const canDelete = customersPermission.has("delete");
   const canAdjustBalance = customersPermission.has("adjust_balance");
 
-  const [statusTab, setStatusTab] = useState("all");
-  const [typeFilter, setTypeFilter] = useState("all");
-  const [query, setQuery] = useState("");
+  const table = useDataTable(
+    { status: "all", type: "all", q: "", page: 1, pageSize: 15 },
+    { tabKey: "status" },
+  );
+  const statusTab = table.filters.status;
+  const typeFilter = table.filters.type;
+  const query = table.search;
   const debouncedQuery = useDebouncedValue(query, 250);
-
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(15);
-  const [sorting, setSorting] = useState<SortingState>([]);
+  const page = table.page;
+  const pageSize = table.pageSize;
+  const sorting = table.sorting;
 
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [editingCustomer, setEditingCustomer] = useState<CustomerRow | null>(
@@ -209,7 +212,7 @@ export default function CustomersPage() {
 
   useEffect(() => {
     if (pagedRaw && page > pagedRaw.pages) {
-      setPage(Math.max(1, pagedRaw.pages));
+      table.setPage(Math.max(1, pagedRaw.pages));
     }
   }, [pagedRaw, page]);
 
@@ -690,8 +693,10 @@ export default function CustomersPage() {
       />
 
       <DataTable
+        table={table}
         columns={columns}
         data={paged.customers}
+        totalItems={paged.total}
         getRowId={(r) => String(r.id)}
         isLoading={isPageLoading}
         enableRowSelection={canEdit || canDelete}
@@ -699,28 +704,16 @@ export default function CustomersPage() {
         initialColumnVisibility={{
           loyaltyPoints: false,
         }}
-        sorting={sorting}
         onSortingChange={(next) => {
-          setSorting(next);
-          setPage(1);
-        }}
-        pagination={{
-          page,
-          pageSize,
-          totalItems: paged.total,
-          onPageChange: setPage,
-          onPageSizeChange: (next) => {
-            setPageSize(next);
-            setPage(1);
-          },
+          table.setSorting(next);
+          table.setPage(1);
         }}
         toolbar={
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
             <Tabs
               value={statusTab}
               onValueChange={(v) => {
-                setStatusTab(v);
-                setPage(1);
+                table.setFilter("status", v);
               }}
             >
               <TabsList variant="line">
@@ -746,8 +739,7 @@ export default function CustomersPage() {
                   placeholder="Search name, phone, code..."
                   value={query}
                   onChange={(e) => {
-                    setQuery(e.target.value);
-                    setPage(1);
+                    table.setSearch(e.target.value);
                   }}
                   className="h-8 bg-card pl-8 text-sm"
                 />
@@ -756,8 +748,7 @@ export default function CustomersPage() {
               <Select
                 value={typeFilter}
                 onValueChange={(v) => {
-                  setTypeFilter(v ?? "all");
-                  setPage(1);
+                  table.setFilter("type", v ?? "all");
                 }}
               >
                 <SelectTrigger size="sm" className="w-36 bg-card">
@@ -849,12 +840,7 @@ export default function CustomersPage() {
                   type="button"
                   size="sm"
                   variant="outline"
-                  onClick={() => {
-                    setStatusTab("all");
-                    setTypeFilter("all");
-                    setQuery("");
-                    setPage(1);
-                  }}
+                  onClick={() => table.reset()}
                 >
                   Reset filters
                 </Button>

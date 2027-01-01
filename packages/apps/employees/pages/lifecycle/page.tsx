@@ -132,7 +132,7 @@ export default function HrmLifecyclePage() {
 
   const rows = useMemo(() => {
     return allTasks.filter((t: any) => {
-      const grp = (t.groupKey as LifecycleType) || "onboarding";
+      const grp = (t.entityGroup as LifecycleType) || "onboarding";
       if (grp !== tab) return false;
       if (employeeFilter !== "all") {
         const targetId = Number(employeeFilter);
@@ -149,13 +149,13 @@ export default function HrmLifecyclePage() {
   const onboardingCount = useMemo(
     () =>
       allTasks.filter(
-        (t: any) => ((t.groupKey as LifecycleType) || "onboarding") === "onboarding",
+        (t: any) => ((t.entityGroup as LifecycleType) || "onboarding") === "onboarding",
       ).length,
     [allTasks],
   );
   const offboardingCount = useMemo(
     () =>
-      allTasks.filter((t: any) => t.groupKey === "offboarding").length,
+      allTasks.filter((t: any) => t.entityGroup === "offboarding").length,
     [allTasks],
   );
 
@@ -179,7 +179,7 @@ export default function HrmLifecyclePage() {
               initialAssigneeIds: [selectedStaffMember.employeeId],
             }
           : {}),
-        groupKey: targetTab,
+        entityGroup: targetTab,
         defaultType: "checklist",
         defaultLabels: [lifecycleLabel],
         allowManage: canManage,
@@ -256,7 +256,7 @@ export default function HrmLifecyclePage() {
       await TaskModel.update({
         where: { id: Number(task.id) },
         data: {
-          groupKey: nextGroup,
+          entityGroup: nextGroup,
           labels: [...existingLabels, nextLabel] as any,
         },
       });

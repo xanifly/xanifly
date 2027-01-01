@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Plus, Search, Tag, Trash2 } from "lucide-react";
 import { useSync } from "xansync";
 import { Drawer } from "xanos";
-import { useUserBranchWorkspace } from "xanos/hooks";
+import { useDataTable, useUserBranchWorkspace } from "xanos/hooks";
 import {
   Badge,
   Button,
@@ -35,13 +35,15 @@ export default function ProductBrandsPage() {
   const canEdit = productsPermission.has("edit");
   const canDelete = productsPermission.has("delete");
 
-  const [query, setQuery] = useState("");
+  const table = useDataTable(
+    { q: "", page: 1, pageSize: 15 },
+    { initialSorting: [{ id: "name", desc: false }] },
+  );
+  const query = table.search;
   const debouncedQuery = useDebouncedValue(query, 250);
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(15);
-  const [sorting, setSorting] = useState<SortingState>([
-    { id: "name", desc: false },
-  ]);
+  const page = table.page;
+  const pageSize = table.pageSize;
+  const sorting = table.sorting;
 
   const openBrandDrawer = (item: ProductBrandRow | null) => {
     Drawer.open(
@@ -98,7 +100,7 @@ export default function ProductBrandsPage() {
 
   useEffect(() => {
     if (pagedRaw && page > pagedRaw.pages) {
-      setPage(Math.max(1, pagedRaw.pages));
+      table.setPage(Math.max(1, pagedRaw.pages));
     }
   }, [pagedRaw, page]);
 
@@ -259,25 +261,16 @@ export default function ProductBrandsPage() {
       />
 
       <DataTable
+        table={table}
         columns={columns}
         data={pagedBrands}
+        totalItems={totalItems}
         getRowId={(row) => String(row.id)}
         isLoading={isLoading}
         enableRowSelection={canDelete}
-        sorting={sorting}
         onSortingChange={(next) => {
-          setSorting(next);
-          setPage(1);
-        }}
-        pagination={{
-          page,
-          pageSize,
-          totalItems,
-          onPageChange: setPage,
-          onPageSizeChange: (nextSize) => {
-            setPageSize(nextSize);
-            setPage(1);
-          },
+          table.setSorting(next);
+          table.setPage(1);
         }}
         toolbar={
           <div className="relative w-full sm:max-w-xs">
@@ -286,8 +279,7 @@ export default function ProductBrandsPage() {
               placeholder="Search brands..."
               value={query}
               onChange={(e) => {
-                setQuery(e.target.value);
-                setPage(1);
+                table.setSearch(e.target.value);
               }}
               className="h-8 bg-card pl-8 text-sm"
             />

@@ -13,6 +13,7 @@ class AuditLogSchema extends Model {
     action: XQL.string(120).min(1).index(),
     entity: XQL.string(80).min(1).index(),
     entityId: XQL.string(80).nullable().index(),
+    entityGroup: XQL.string(60).nullable().index(),
     metadata: XQL.json<Record<string, unknown>>().default(() => ({})),
     ipAddress: XQL.string(64).nullable(),
     userAgent: XQL.string(512).nullable(),

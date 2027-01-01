@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import { useSync } from "xansync";
 import { Auth, Drawer } from "xanos";
-import { useUserBranchWorkspace } from "xanos/hooks";
+import { useDataTable, useUserBranchWorkspace } from "xanos/hooks";
 import {
   Avatar,
   AvatarFallback,
@@ -123,14 +123,17 @@ export default function SuppliersPage() {
   const canDelete = suppliersPermission.has("delete");
   const canAdjustBalance = suppliersPermission.has("adjust_balance");
 
-  const [statusTab, setStatusTab] = useState("all");
-  const [termsFilter, setTermsFilter] = useState("all");
-  const [query, setQuery] = useState("");
+  const table = useDataTable(
+    { status: "all", terms: "all", q: "", page: 1, pageSize: 15 },
+    { tabKey: "status" },
+  );
+  const statusTab = table.filters.status;
+  const termsFilter = table.filters.terms;
+  const query = table.search;
   const debouncedQuery = useDebouncedValue(query, 250);
-
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(15);
-  const [sorting, setSorting] = useState<SortingState>([]);
+  const page = table.page;
+  const pageSize = table.pageSize;
+  const sorting = table.sorting;
 
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [editingSupplier, setEditingSupplier] = useState<SupplierRow | null>(
@@ -207,7 +210,7 @@ export default function SuppliersPage() {
 
   useEffect(() => {
     if (pagedRaw && page > pagedRaw.pages) {
-      setPage(Math.max(1, pagedRaw.pages));
+      table.setPage(Math.max(1, pagedRaw.pages));
     }
   }, [pagedRaw, page]);
 
@@ -649,8 +652,10 @@ export default function SuppliersPage() {
       />
 
       <DataTable
+        table={table}
         columns={columns}
         data={paged.suppliers}
+        totalItems={paged.total}
         getRowId={(r) => String(r.id)}
         isLoading={isPageLoading}
         enableRowSelection={canEdit || canDelete}
@@ -658,28 +663,16 @@ export default function SuppliersPage() {
         initialColumnVisibility={{
           leadTimeDays: false,
         }}
-        sorting={sorting}
         onSortingChange={(next) => {
-          setSorting(next);
-          setPage(1);
-        }}
-        pagination={{
-          page,
-          pageSize,
-          totalItems: paged.total,
-          onPageChange: setPage,
-          onPageSizeChange: (next) => {
-            setPageSize(next);
-            setPage(1);
-          },
+          table.setSorting(next);
+          table.setPage(1);
         }}
         toolbar={
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
             <Tabs
               value={statusTab}
               onValueChange={(v) => {
-                setStatusTab(v);
-                setPage(1);
+                table.setFilter("status", v);
               }}
             >
               <TabsList variant="line">
@@ -705,8 +698,7 @@ export default function SuppliersPage() {
                   placeholder="Search supplier, contact, code..."
                   value={query}
                   onChange={(e) => {
-                    setQuery(e.target.value);
-                    setPage(1);
+                    table.setSearch(e.target.value);
                   }}
                   className="h-8 bg-card pl-8 text-sm"
                 />
@@ -715,8 +707,7 @@ export default function SuppliersPage() {
               <Select
                 value={termsFilter}
                 onValueChange={(v) => {
-                  setTermsFilter(v ?? "all");
-                  setPage(1);
+                  table.setFilter("terms", v ?? "all");
                 }}
               >
                 <SelectTrigger size="sm" className="w-40 bg-card">
@@ -813,12 +804,7 @@ export default function SuppliersPage() {
                   type="button"
                   size="sm"
                   variant="outline"
-                  onClick={() => {
-                    setStatusTab("all");
-                    setTermsFilter("all");
-                    setQuery("");
-                    setPage(1);
-                  }}
+                  onClick={() => table.reset()}
                 >
                   Reset filters
                 </Button>

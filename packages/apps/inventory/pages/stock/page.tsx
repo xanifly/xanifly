@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 import { useSync } from "xansync";
 import { Auth, Drawer } from "xanos";
-import { useUserBranchWorkspace } from "xanos/hooks";
+import { useDataTable, useUserBranchWorkspace } from "xanos/hooks";
 import {
   Badge,
   Button,
@@ -93,16 +93,24 @@ export default function InventoryPage() {
   const canAdjust = inventoryPermission.has("adjust");
   const canViewCost = productsPermission.has("view_cost");
 
-  const [branchFilter, setBranchFilter] = useState<string>(
-    activeBranchId ? String(activeBranchId) : "all",
+  const table = useDataTable(
+    {
+      branch: activeBranchId ? String(activeBranchId) : "all",
+      status: "all",
+      category: "all",
+      q: "",
+      page: 1,
+      pageSize: 15,
+    },
+    { tabKey: "status" },
   );
-  const [statusTab, setStatusTab] = useState<string>("all");
-  const [categoryFilter, setCategoryFilter] = useState<string>("all");
-  const [query, setQuery] = useState("");
+  const branchFilter = table.filters.branch;
+  const statusTab = table.filters.status;
+  const categoryFilter = table.filters.category;
+  const query = table.search;
   const debouncedQuery = useDebouncedValue(query, 200);
-
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(15);
+  const page = table.page;
+  const pageSize = table.pageSize;
 
   const [adjustOpen, setAdjustOpen] = useState(false);
   const [adjustVariantId, setAdjustVariantId] = useState<number | null>(null);
@@ -110,7 +118,7 @@ export default function InventoryPage() {
 
   useEffect(() => {
     if (activeBranchId && branchFilter === "all") {
-      setBranchFilter(String(activeBranchId));
+      table.setFilter("branch", String(activeBranchId));
     }
   }, [activeBranchId]);
 
@@ -178,7 +186,7 @@ export default function InventoryPage() {
   }, [filteredRows, safePage, pageSize]);
 
   useEffect(() => {
-    if (page > totalPages) setPage(totalPages);
+    if (page > totalPages) table.setPage(totalPages);
   }, [page, totalPages]);
 
   const openAdjustDrawer = (variantId: number | null) => {
@@ -719,8 +727,10 @@ export default function InventoryPage() {
       />
 
       <DataTable
+        table={table}
         columns={columns}
         data={pagedRows}
+        totalItems={filteredRows.length}
         getRowId={(r) => r.key}
         isLoading={isLoading}
         enableColumnVisibility
@@ -728,23 +738,12 @@ export default function InventoryPage() {
           categoryName: false,
           barcode: false,
         }}
-        pagination={{
-          page: safePage,
-          pageSize,
-          totalItems: filteredRows.length,
-          onPageChange: setPage,
-          onPageSizeChange: (next) => {
-            setPageSize(next);
-            setPage(1);
-          },
-        }}
         toolbar={
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
             <Tabs
               value={statusTab}
               onValueChange={(v) => {
-                setStatusTab(v);
-                setPage(1);
+                table.setFilter("status", v);
               }}
             >
               <TabsList variant="line">
@@ -770,8 +769,7 @@ export default function InventoryPage() {
                   placeholder="Search product, SKU, barcode, bin..."
                   value={query}
                   onChange={(e) => {
-                    setQuery(e.target.value);
-                    setPage(1);
+                    table.setSearch(e.target.value);
                   }}
                   className="h-8 bg-card pl-8 text-sm"
                 />
@@ -780,8 +778,7 @@ export default function InventoryPage() {
               <Select
                 value={branchFilter}
                 onValueChange={(v) => {
-                  setBranchFilter(v ?? "all");
-                  setPage(1);
+                  table.setFilter("branch", v ?? "all");
                 }}
               >
                 <SelectTrigger size="sm" className="w-40 bg-card">
@@ -806,8 +803,7 @@ export default function InventoryPage() {
                 <Select
                   value={categoryFilter}
                   onValueChange={(v) => {
-                    setCategoryFilter(v ?? "all");
-                    setPage(1);
+                    table.setFilter("category", v ?? "all");
                   }}
                 >
                   <SelectTrigger size="sm" className="w-36 bg-card">
@@ -855,12 +851,7 @@ export default function InventoryPage() {
                   type="button"
                   size="sm"
                   variant="outline"
-                  onClick={() => {
-                    setStatusTab("all");
-                    setCategoryFilter("all");
-                    setQuery("");
-                    setPage(1);
-                  }}
+                  onClick={() => table.reset(["status", "category", "q", "page"])}
                 >
                   <SlidersHorizontal data-icon="inline-start" />
                   Reset filters

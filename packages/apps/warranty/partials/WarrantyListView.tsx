@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 import { useSync } from "xansync";
 import { Confirm, Drawer, extractRelationId } from "xanos";
-import { useUserBranchWorkspace } from "xanos/hooks";
+import { useDataTable, useUserBranchWorkspace } from "xanos/hooks";
 import {
   Badge,
   Button,
@@ -58,15 +58,18 @@ export function WarrantyListView({
   const canDelete = warrantyPermission.has("delete");
   const hasTasksApp = Boolean(workspace?.org.installedApps.includes("tasks"));
 
-  const [search, setSearch] = useState("");
-  const [directionFilter, setDirectionFilter] = useState<
-    "all" | WarrantyDirection
-  >(mode === "suppliers" ? "supplier_send" : "all");
-  const [statusFilter, setStatusFilter] = useState<"all" | "active" | "closed">(
-    mode === "overdue" ? "active" : "all",
-  );
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(15);
+  const table = useDataTable({
+    tab: mode === "overdue" ? "active" : "all",
+    q: "",
+    direction: mode === "suppliers" ? "supplier_send" : "all",
+    page: 1,
+    pageSize: 15,
+  });
+  const search = table.search;
+  const directionFilter = table.filters.direction as "all" | WarrantyDirection;
+  const statusFilter = table.filters.tab as "all" | "active" | "closed";
+  const page = table.page;
+  const pageSize = table.pageSize;
   const [refreshKey, setRefreshKey] = useState(0);
 
   const reload = () => setRefreshKey((k) => k + 1);
@@ -931,28 +934,15 @@ export function WarrantyListView({
       />
 
       <DataTable
+        table={table}
         columns={columns}
         data={pagedRows}
+        totalItems={filtered.length}
         getRowId={(r) => String(r.id)}
         isLoading={isLoading}
-        pagination={{
-          page,
-          pageSize,
-          totalItems: filtered.length,
-          onPageChange: setPage,
-          onPageSizeChange: (next) => {
-            setPageSize(next);
-            setPage(1);
-          },
-        }}
         tabs={
           mode === "all"
             ? {
-                value: statusFilter,
-                onChange: (v) => {
-                  setStatusFilter((v as "all" | "active" | "closed") || "all");
-                  setPage(1);
-                },
                 items: [
                   { value: "all", label: "All" },
                   { value: "active", label: "Active" },
@@ -966,13 +956,6 @@ export function WarrantyListView({
             ? [
                 {
                   key: "direction",
-                  value: directionFilter,
-                  onChange: (v) => {
-                    setDirectionFilter(
-                      (v as "all" | WarrantyDirection) || "all",
-                    );
-                    setPage(1);
-                  },
                   placeholder: "Both Sides",
                   options: [
                     { value: "all", label: "Both Sides" },
@@ -984,11 +967,6 @@ export function WarrantyListView({
             : undefined
         }
         search={{
-          value: search,
-          onChange: (v) => {
-            setSearch(v);
-            setPage(1);
-          },
           placeholder: "Search claim, product, serial...",
         }}
         empty={{

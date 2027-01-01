@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { BookOpenCheck, Search, Wallet } from "lucide-react";
 import { useSync } from "xansync";
 import { Auth, Drawer } from "xanos";
-import { useUserBranchWorkspace } from "xanos/hooks";
+import { useDataTable, useUserBranchWorkspace } from "xanos/hooks";
 import {
   Badge,
   Button,
@@ -47,12 +47,19 @@ export default function CustomerLedgerPage() {
 
   const canAdjustBalance = customersPermission.has("adjust_balance");
 
-  const [typeFilter, setTypeFilter] = useState("all");
-  const [customerFilter, setCustomerFilter] = useState("all");
-  const [query, setQuery] = useState("");
+  const table = useDataTable({
+    type: "all",
+    customer: "all",
+    q: "",
+    page: 1,
+    pageSize: 20,
+  });
+  const typeFilter = table.filters.type;
+  const customerFilter = table.filters.customer;
+  const query = table.search;
   const debouncedQuery = useDebouncedValue(query, 250);
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(20);
+  const page = table.page;
+  const pageSize = table.pageSize;
 
   const [balanceOpen, setBalanceOpen] = useState(false);
   const [selectedCustomerId, setSelectedCustomerId] = useState<number | null>(
@@ -273,28 +280,19 @@ export default function CustomerLedgerPage() {
       />
 
       <DataTable
+        table={table}
         columns={columns}
         data={paged.entries}
+        totalItems={paged.total}
         getRowId={(r) => String(r.id)}
         isLoading={isLoading}
-        pagination={{
-          page,
-          pageSize,
-          totalItems: paged.total,
-          onPageChange: setPage,
-          onPageSizeChange: (next) => {
-            setPageSize(next);
-            setPage(1);
-          },
-        }}
         toolbar={
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
             <div className="flex flex-wrap items-center gap-2">
               <Select
                 value={typeFilter}
                 onValueChange={(v) => {
-                  setTypeFilter(v ?? "all");
-                  setPage(1);
+                  table.setFilter("type", v ?? "all");
                 }}
               >
                 <SelectTrigger size="sm" className="w-44 bg-card">
@@ -324,8 +322,7 @@ export default function CustomerLedgerPage() {
                 <Select
                   value={customerFilter}
                   onValueChange={(v) => {
-                    setCustomerFilter(v ?? "all");
-                    setPage(1);
+                    table.setFilter("customer", v ?? "all");
                   }}
                 >
                   <SelectTrigger size="sm" className="w-48 bg-card">
@@ -354,8 +351,7 @@ export default function CustomerLedgerPage() {
                 placeholder="Search customer, receipt #, note..."
                 value={query}
                 onChange={(e) => {
-                  setQuery(e.target.value);
-                  setPage(1);
+                  table.setSearch(e.target.value);
                 }}
                 className="h-8 bg-card pl-8 text-sm"
               />

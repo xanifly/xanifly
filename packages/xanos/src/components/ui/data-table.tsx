@@ -60,6 +60,7 @@ import {
   TableRow,
 } from "./table";
 import { Tabs, TabsList, TabsTrigger } from "./tabs";
+import type { DataTableController } from "../../hooks/useDataTable";
 
 export type {
   ColumnDef,
@@ -91,8 +92,8 @@ export type DataTableTabItem = {
 };
 
 export type DataTableTabsConfig = {
-  value: string;
-  onChange: (value: string) => void;
+  value?: string;
+  onChange?: (value: string) => void;
   items: readonly DataTableTabItem[];
   /** Tabs beyond this count fold cleanly into a Select dropdown. Default: 5 */
   maxVisible?: number;
@@ -100,8 +101,8 @@ export type DataTableTabsConfig = {
 };
 
 export type DataTableSearchConfig = {
-  value: string;
-  onChange: (value: string) => void;
+  value?: string;
+  onChange?: (value: string) => void;
   placeholder?: string;
   className?: string;
 };
@@ -113,8 +114,8 @@ export type DataTableFilterOption = {
 
 export type DataTableFilterConfig = {
   key?: string;
-  value: string;
-  onChange: (value: string) => void;
+  value?: string;
+  onChange?: (value: string) => void;
   placeholder?: string;
   options: readonly DataTableFilterOption[];
   className?: string;
@@ -290,6 +291,7 @@ export function DataTableColumnHeader<TData, TValue>({
 }
 
 export function DataTable<TData, TValue = unknown>({
+  table: controller,
   columns,
   data,
   getRowId,
@@ -298,22 +300,25 @@ export function DataTable<TData, TValue = unknown>({
   emptyState,
   empty,
   onRowClick,
-  pagination,
+  pagination: paginationProp,
+  totalItems,
+  pageSizeOptions,
   sorting: controlledSorting,
   onSortingChange,
   manualSorting,
   enableRowSelection = false,
   enableColumnVisibility = false,
   initialColumnVisibility,
-  tabs,
-  search,
-  filters,
-  hasActiveFilters,
-  onResetFilters,
+  tabs: tabsProp,
+  search: searchProp,
+  filters: filtersProp,
+  hasActiveFilters: hasActiveFiltersProp,
+  onResetFilters: onResetFiltersProp,
   toolbar,
   renderBulkActions,
   className,
 }: {
+  table?: DataTableController<any>;
   columns: ColumnDef<TData, TValue>[];
   data: TData[];
   getRowId?: (row: TData, index: number) => string;
@@ -323,6 +328,8 @@ export function DataTable<TData, TValue = unknown>({
   empty?: DataTableEmptyConfig;
   onRowClick?: (row: TData) => void;
   pagination?: DataTablePaginationConfig;
+  totalItems?: number;
+  pageSizeOptions?: readonly number[];
   sorting?: SortingState;
   onSortingChange?: (sorting: SortingState) => void;
   manualSorting?: boolean;
@@ -341,6 +348,63 @@ export function DataTable<TData, TValue = unknown>({
   ) => React.ReactNode;
   className?: string;
 }) {
+  const pagination: DataTablePaginationConfig | undefined =
+    paginationProp ??
+    (controller && totalItems !== undefined
+      ? {
+          page: controller.page,
+          pageSize: controller.pageSize,
+          totalItems,
+          onPageChange: controller.setPage,
+          onPageSizeChange: controller.setPageSize,
+          pageSizeOptions,
+        }
+      : undefined);
+
+  const tabs = tabsProp
+    ? {
+        ...tabsProp,
+        value:
+          tabsProp.value ??
+          (controller ? String(controller.filters[controller.tabKey] ?? "") : ""),
+        onChange:
+          tabsProp.onChange ??
+          ((v: string) => {
+            controller?.setFilter(controller.tabKey, v);
+          }),
+      }
+    : undefined;
+
+  const search = searchProp
+    ? {
+        ...searchProp,
+        value: searchProp.value ?? (controller ? controller.search : ""),
+        onChange:
+          searchProp.onChange ??
+          ((v: string) => {
+            controller?.setSearch(v);
+          }),
+      }
+    : undefined;
+
+  const filters = filtersProp?.map((f) => ({
+    ...f,
+    value:
+      f.value ??
+      (controller && f.key ? String(controller.filters[f.key] ?? "") : ""),
+    onChange:
+      f.onChange ??
+      ((v: string) => {
+        if (controller && f.key) controller.setFilter(f.key, v);
+      }),
+  }));
+
+  const hasActiveFilters =
+    hasActiveFiltersProp ?? controller?.hasActiveFilters ?? false;
+  const onResetFilters =
+    onResetFiltersProp ??
+    (controller ? () => controller.reset() : undefined);
+
   const [internalSorting, setInternalSorting] = React.useState<SortingState>(
     [],
   );
@@ -351,14 +415,16 @@ export function DataTable<TData, TValue = unknown>({
   const effectiveSkeletonRows =
     skeletonRows ??
     (pagination ? Math.min(Math.max(pagination.pageSize, 8), 12) : 10);
-  const activeSorting = controlledSorting ?? internalSorting;
+  const activeSorting =
+    controlledSorting ?? controller?.sorting ?? internalSorting;
+  const resolvedOnSortingChange = onSortingChange ?? controller?.setSorting;
   const isManualSorting = manualSorting ?? Boolean(onSortingChange);
 
   const handleSortingChange: OnChangeFn<SortingState> = (updater) => {
     const next =
       typeof updater === "function" ? updater(activeSorting) : updater;
-    if (onSortingChange) {
-      onSortingChange(next);
+    if (resolvedOnSortingChange) {
+      resolvedOnSortingChange(next);
     } else {
       setInternalSorting(next);
     }

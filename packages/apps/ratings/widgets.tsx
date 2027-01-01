@@ -10,8 +10,15 @@ function RatingsSummaryWidget({ context }: { context: AppWidgetContext }) {
     if (!context.orgId) return [] as any[];
     return RatingModel.find({
       where: { organization: context.orgId },
+      select: {
+        id: true,
+        rating: true,
+        title: true,
+        createdAt: true,
+      },
       order: { id: "desc" },
       limit: { take: 50 },
+      cache: true,
     }).catch(() => []);
   }, [context.orgId]);
 
@@ -54,7 +61,7 @@ function RatingsSummaryWidget({ context }: { context: AppWidgetContext }) {
               className="flex items-center justify-between gap-2 rounded-md border px-2.5 py-1.5 text-xs"
             >
               <span className="truncate font-medium">
-                {r.title || r.entityName || "Rating"}
+                {r.title || "Rating"}
               </span>
               <span className="inline-flex shrink-0 items-center gap-1 font-mono text-[11px] text-muted-foreground">
                 <Star className="size-3 fill-amber-400 text-amber-400" />

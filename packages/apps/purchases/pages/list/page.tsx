@@ -1,28 +1,14 @@
-import { useState } from "react";
-import { ClipboardList, Plus, Search } from "lucide-react";
+import { useMemo } from "react";
+import { ClipboardList, Plus } from "lucide-react";
 import { useSync } from "xansync";
 import { Drawer } from "xanos";
-import { useUserBranchWorkspace } from "xanos/hooks";
+import { useDataTable, useUserBranchWorkspace } from "xanos/hooks";
 import {
   Badge,
   Button,
-  Card,
-  Empty,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-  Input,
+  DataTable,
   SectionPageHeader,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-  Tabs,
-  TabsList,
-  TabsTrigger,
+  type ColumnDef,
 } from "xanos/ui";
 import type { PurchaseStatus } from "../../db";
 import { fetchPurchases } from "../../lib/purchaseData";
@@ -31,6 +17,7 @@ import {
   formatShortDate,
   PURCHASE_PAYMENT_META,
   PURCHASE_STATUS_META,
+  type PurchaseRow,
 } from "../../lib/purchaseUtils";
 import { purchasesPermission } from "../../permission";
 
@@ -41,8 +28,20 @@ export default function PurchasesListPage() {
   const currency = workspace?.org.currency ?? "BDT";
   const canCreate = purchasesPermission.has("create");
 
-  const [tab, setTab] = useState<"all" | PurchaseStatus>("all");
-  const [search, setSearch] = useState("");
+  const table = useDataTable(
+    {
+      status: "all",
+      q: "",
+      page: 1,
+      pageSize: 15,
+    },
+    { tabKey: "status" },
+  );
+
+  const tab = (table.filters.status || "all") as "all" | PurchaseStatus;
+  const search = table.search;
+  const page = table.page;
+  const pageSize = table.pageSize;
 
   const state = useSync(
     () =>
@@ -54,12 +53,92 @@ export default function PurchasesListPage() {
     [orgId, isOwner, workspace?.branch.id, tab],
   );
 
-  const q = search.trim().toLowerCase();
-  const rows = (state.data ?? []).filter((po) =>
-    q
-      ? po.poNumber.toLowerCase().includes(q) ||
-        po.supplierName.toLowerCase().includes(q)
-      : true,
+  const rows = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return (state.data ?? []).filter((po) =>
+      q
+        ? po.poNumber.toLowerCase().includes(q) ||
+          po.supplierName.toLowerCase().includes(q)
+        : true,
+    );
+  }, [state.data, search]);
+
+  const pagedRows = useMemo(() => {
+    const start = (page - 1) * pageSize;
+    return rows.slice(start, start + pageSize);
+  }, [rows, page, pageSize]);
+
+  const columns = useMemo<ColumnDef<PurchaseRow>[]>(
+    () => [
+      {
+        accessorKey: "poNumber",
+        header: "PO #",
+        cell: ({ row }) => (
+          <span className="font-mono text-xs font-semibold">
+            {row.original.poNumber}
+          </span>
+        ),
+      },
+      {
+        accessorKey: "supplierName",
+        header: "Supplier",
+        cell: ({ row }) => (
+          <span className="text-xs">{row.original.supplierName}</span>
+        ),
+      },
+      {
+        accessorKey: "status",
+        header: "Status",
+        cell: ({ row }) => (
+          <Badge
+            variant={PURCHASE_STATUS_META[row.original.status].variant}
+            className="text-[10px]"
+          >
+            {PURCHASE_STATUS_META[row.original.status].label}
+          </Badge>
+        ),
+      },
+      {
+        accessorKey: "paymentStatus",
+        header: "Payment",
+        cell: ({ row }) => (
+          <Badge
+            variant={PURCHASE_PAYMENT_META[row.original.paymentStatus].variant}
+            className="text-[10px]"
+          >
+            {PURCHASE_PAYMENT_META[row.original.paymentStatus].label}
+          </Badge>
+        ),
+      },
+      {
+        accessorKey: "createdAt",
+        header: "Date",
+        cell: ({ row }) => (
+          <span className="text-xs text-muted-foreground whitespace-nowrap">
+            {formatShortDate(row.original.createdAt)}
+          </span>
+        ),
+      },
+      {
+        accessorKey: "totalAmount",
+        header: () => <div className="text-right">Total</div>,
+        cell: ({ row }) => (
+          <div className="text-right font-mono text-xs font-semibold whitespace-nowrap">
+            {formatMoney(row.original.totalAmount, currency)}
+          </div>
+        ),
+      },
+      {
+        accessorKey: "dueAmount",
+        header: () => <div className="text-right">Due</div>,
+        cell: ({ row }) => (
+          <div className="text-right font-mono text-xs text-rose-500 whitespace-nowrap">
+            {formatMoney(row.original.dueAmount, currency)}
+          </div>
+        ),
+      },
+    ],
+    [currency],
   );
 
   if (!workspace) return null;
@@ -88,108 +167,42 @@ export default function PurchasesListPage() {
         }
       />
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <Tabs
-          value={tab}
-          onValueChange={(v) => setTab(v as "all" | PurchaseStatus)}
-        >
-          <TabsList variant="line">
-            <TabsTrigger value="all">All</TabsTrigger>
-            <TabsTrigger value="draft">Draft</TabsTrigger>
-            <TabsTrigger value="ordered">Ordered</TabsTrigger>
-            <TabsTrigger value="received">Received</TabsTrigger>
-            <TabsTrigger value="cancelled">Cancelled</TabsTrigger>
-          </TabsList>
-        </Tabs>
-
-        <div className="relative w-60">
-          <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search PO # or supplier..."
-            className="h-9 pl-8 text-xs"
-          />
-        </div>
-      </div>
-
-      {rows.length === 0 ? (
-        <Empty className="border bg-card py-14">
-          <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <ClipboardList />
-            </EmptyMedia>
-            <EmptyTitle>No purchase orders</EmptyTitle>
-            <EmptyDescription>
-              Create a new purchase order to restock branch inventory.
-            </EmptyDescription>
-          </EmptyHeader>
-        </Empty>
-      ) : (
-        <Card className="gap-0 overflow-hidden py-0">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>PO #</TableHead>
-                <TableHead>Supplier</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead>Payment</TableHead>
-                <TableHead className="hidden md:table-cell">Date</TableHead>
-                <TableHead className="text-right">Total</TableHead>
-                <TableHead className="text-right">Due</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {rows.map((po) => (
-                <TableRow
-                  key={po.id}
-                  className="cursor-pointer"
-                  onClick={() =>
-                    Drawer.open(
-                      "purchases:view",
-                      { purchase: po },
-                      {
-                        title: po.poNumber,
-                        onSuccess: () => void state.reload(),
-                      },
-                    )
-                  }
-                >
-                  <TableCell className="font-mono text-xs font-semibold">
-                    {po.poNumber}
-                  </TableCell>
-                  <TableCell className="text-xs">{po.supplierName}</TableCell>
-                  <TableCell>
-                    <Badge
-                      variant={PURCHASE_STATUS_META[po.status].variant}
-                      className="text-[10px]"
-                    >
-                      {PURCHASE_STATUS_META[po.status].label}
-                    </Badge>
-                  </TableCell>
-                  <TableCell>
-                    <Badge
-                      variant={PURCHASE_PAYMENT_META[po.paymentStatus].variant}
-                      className="text-[10px]"
-                    >
-                      {PURCHASE_PAYMENT_META[po.paymentStatus].label}
-                    </Badge>
-                  </TableCell>
-                  <TableCell className="hidden text-xs text-muted-foreground md:table-cell">
-                    {formatShortDate(po.createdAt)}
-                  </TableCell>
-                  <TableCell className="text-right font-mono text-xs font-semibold">
-                    {formatMoney(po.totalAmount, currency)}
-                  </TableCell>
-                  <TableCell className="text-right font-mono text-xs text-rose-500">
-                    {formatMoney(po.dueAmount, currency)}
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </Card>
-      )}
+      <DataTable
+        table={table}
+        columns={columns}
+        data={pagedRows}
+        totalItems={rows.length}
+        getRowId={(po) => String(po.id)}
+        isLoading={state.isLoading && !state.data}
+        onRowClick={(po) =>
+          Drawer.open(
+            "purchases:view",
+            { purchase: po },
+            {
+              title: po.poNumber,
+              onSuccess: () => void state.reload(),
+            },
+          )
+        }
+        tabs={{
+          items: [
+            { value: "all", label: "All" },
+            { value: "draft", label: "Draft" },
+            { value: "ordered", label: "Ordered" },
+            { value: "received", label: "Received" },
+            { value: "cancelled", label: "Cancelled" },
+          ],
+        }}
+        search={{
+          placeholder: "Search PO # or supplier...",
+        }}
+        empty={{
+          icon: ClipboardList,
+          title: "No purchase orders",
+          description:
+            "Create a new purchase order to restock branch inventory.",
+        }}
+      />
     </div>
   );
 }

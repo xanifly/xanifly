@@ -11,7 +11,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { useSync } from "xansync";
-import { Auth, Drawer } from "xanos";
+import { Drawer } from "xanos";
 import { useDataTable, useUserBranchWorkspace } from "xanos/hooks";
 import {
   Badge,
@@ -35,7 +35,6 @@ import {
   Skeleton,
   toast,
   type ColumnDef,
-  type SortingState,
 } from "xanos/ui";
 import { OrderModel, type OrderSource } from "../../db";
 import {
@@ -138,17 +137,13 @@ export default function OrdersListPage({
 }: {
   initialStatus?: string;
 } = {}) {
-  const user = Auth.data()!;
   const workspace = useUserBranchWorkspace();
   const orgId = workspace?.org.id ?? 0;
   const branchId = workspace?.branch.id ?? 0;
-  const orgName = workspace?.org.name ?? "Store";
   const branchName = workspace?.branch.name ?? "Main Branch";
   const currency = workspace?.org.currency || "BDT";
 
   const canCreate = ordersPermission.has("create");
-  const canManage = ordersPermission.has("manage");
-  const canCancel = ordersPermission.has("cancel");
   const canDelete = ordersPermission.has("delete");
 
   const isOwner = Boolean(workspace?.org.isOwner);

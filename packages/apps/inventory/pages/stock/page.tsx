@@ -10,7 +10,7 @@ import {
   SlidersHorizontal,
 } from "lucide-react";
 import { useSync } from "xansync";
-import { Auth, Drawer } from "xanos";
+import { Drawer } from "xanos";
 import { useDataTable, useUserBranchWorkspace } from "xanos/hooks";
 import {
   Badge,
@@ -85,7 +85,6 @@ function escapeCsvCell(value: unknown): string {
 }
 
 export default function InventoryPage() {
-  const user = Auth.data()!;
   const workspace = useUserBranchWorkspace();
   const orgId = workspace?.org.id ?? 0;
   const activeBranchId = workspace?.branch.id ?? 0;

@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { ClipboardCheck, Plus, Search } from "lucide-react";
 import { useSync } from "xansync";
-import { Auth, Drawer } from "xanos";
+import { Drawer } from "xanos";
 import { useDataTable, useUserBranchWorkspace } from "xanos/hooks";
 import {
   Badge,
@@ -45,7 +45,6 @@ import { RowActionsMenu } from "../../partials/RowActionsMenu";
 import { inventoryPermission } from "../../permission";
 
 export default function InventoryAuditsPage() {
-  const user = Auth.data()!;
   const workspace = useUserBranchWorkspace();
   const orgId = workspace?.org.id ?? 0;
   const activeBranchId = workspace?.branch.id ?? 0;
@@ -65,13 +64,12 @@ export default function InventoryAuditsPage() {
   const pageSize = table.pageSize;
 
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [activeAuditId, setActiveAuditId] = useState<number | null>(null);
 
   const { data: metaRaw, isLoading: isMetaLoading } = useSync(
     () => fetchInventoryMeta(orgId),
     [orgId],
   );
-  const { data: stocksRaw, reload: reloadStocks } = useSync(
+  const { data: _stocksRaw, reload: reloadStocks } = useSync(
     () => fetchInventoryStocks(orgId),
     [orgId],
   );
@@ -82,7 +80,6 @@ export default function InventoryAuditsPage() {
   } = useSync(() => fetchAuditsBundle(orgId), [orgId]);
 
   const meta = metaRaw ?? EMPTY_INVENTORY_META;
-  const stocks = stocksRaw ?? [];
   const bundle = bundleRaw ?? { audits: [], items: [] };
   const isLoading = isMetaLoading || isAuditsLoading;
 
@@ -100,14 +97,6 @@ export default function InventoryAuditsPage() {
     }
     return map;
   }, [bundle.items]);
-
-  const activeAudit = useMemo(
-    () =>
-      activeAuditId
-        ? (bundle.audits.find((a) => a.id === activeAuditId) ?? null)
-        : null,
-    [bundle.audits, activeAuditId],
-  );
 
   const filtered = useMemo(() => {
     const needle = debouncedQuery.trim().toLowerCase();

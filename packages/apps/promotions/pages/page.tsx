@@ -36,6 +36,7 @@ export default function PromotionsPage() {
     const rows = await CouponModel.find({
       where: { organization: orgId },
       order: { id: "desc" },
+      cache: true,
     });
     return rows.map((r: any) => ({
       id: Number(r.id),

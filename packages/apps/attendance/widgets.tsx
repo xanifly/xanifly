@@ -38,7 +38,12 @@ function TodayAttendanceWidget({ context }: { context: AppWidgetContext }) {
           ...(context.branchId ? { branch: context.branchId } : {}),
           date: today,
         },
+        select: {
+          employee: true,
+          status: true,
+        },
         limit: { take: 500 },
+        cache: true,
       }).catch(() => []),
     ]);
     const activeIds = new Set(

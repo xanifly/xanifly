@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { ArrowLeftRight, Plus, Search } from "lucide-react";
 import { useSync } from "xansync";
-import { Auth, Drawer } from "xanos";
+import { Drawer } from "xanos";
 import { useDataTable, useUserBranchWorkspace } from "xanos/hooks";
 import {
   Alert,
@@ -40,7 +40,6 @@ import { RowActionsMenu } from "../../partials/RowActionsMenu";
 import { inventoryPermission } from "../../permission";
 
 export default function InventoryTransfersPage() {
-  const user = Auth.data()!;
   const workspace = useUserBranchWorkspace();
   const orgId = workspace?.org.id ?? 0;
   const activeBranchId = workspace?.branch.id ?? 0;
@@ -74,7 +73,6 @@ export default function InventoryTransfersPage() {
   } = useSync(() => fetchTransfersBundle(orgId), [orgId]);
 
   const meta = metaRaw ?? EMPTY_INVENTORY_META;
-  const stocks = stocksRaw ?? [];
   const bundle = bundleRaw ?? { transfers: [], items: [] };
   const isLoading = isMetaLoading || isTransfersLoading;
 

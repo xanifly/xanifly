@@ -65,7 +65,6 @@ export interface RatingDrawerProps {
   sourceApp?: string;
   entityType?: string;
   entityId?: number;
-  entityName?: string;
   defaultCriteria?: string[];
   allowEdit?: boolean;
   onChanged?: () => void;
@@ -269,9 +268,7 @@ function RatingDrawerContent({
   const [comment, setComment] = useState<string>(
     String(existing?.comment ?? ""),
   );
-  const [entityName, setEntityName] = useState<string>(
-    String(existing?.entityName ?? props?.entityName ?? ""),
-  );
+  const [selectedTargetName, setSelectedTargetName] = useState<string>("");
   const [ratedByName, setRatedByName] = useState<string>(
     String(
       existing?.ratedByName ??
@@ -352,7 +349,7 @@ function RatingDrawerContent({
   const handleSelectTarget = (selectedSourceApp: string) => {
     setSourceApp(selectedSourceApp);
     setEntityId(null);
-    setEntityName("");
+    setSelectedTargetName("");
     setRaterId(null);
     if (selectedSourceApp === "ratings") {
       setEntityType("");
@@ -387,9 +384,9 @@ function RatingDrawerContent({
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!canEditFields && !(isEdit && canManage)) return;
-    if (!entityId && !entityName.trim()) {
+    if (!isEdit && targetLoader && !entityId) {
       toast.add({
-        title: "Please enter who or what this rating is for.",
+        title: `Please select a ${targetLabel.toLowerCase()}.`,
         type: "error",
       });
       return;
@@ -405,7 +402,6 @@ function RatingDrawerContent({
             rating: clampStarRating(score),
             title: title.trim() || null,
             comment: comment.trim() || null,
-            entityName: entityName.trim() || null,
             criteria: (cleanCriteria.length > 0 ? cleanCriteria : null) as any,
             status,
             ...(responseNote.trim() !== String(existing?.responseNote ?? "").trim()
@@ -429,7 +425,6 @@ function RatingDrawerContent({
           sourceApp,
           entityType: entityType || null,
           entityId,
-          entityName: entityName || null,
           status: score <= 2 ? "flagged" : "published",
           ratedBy: raterLoader ? raterUserId : currentUserId > 0 ? currentUserId : null,
           ratedByName: ratedByName || null,
@@ -477,11 +472,6 @@ function RatingDrawerContent({
               <Badge variant="outline" className="text-[10px]">
                 {formatRatingAppName(sourceApp)}
               </Badge>
-              {entityType && (
-                <Badge variant="secondary" className="text-[10px] capitalize">
-                  {entityType}
-                </Badge>
-              )}
               {isEdit && (
                 <Badge
                   variant="outline"
@@ -492,18 +482,6 @@ function RatingDrawerContent({
               )}
             </div>
           </div>
-          {isEdit && canDelete && (
-            <Button
-              type="button"
-              size="icon-sm"
-              variant="ghost"
-              onClick={handleDelete}
-              className="text-rose-600 hover:bg-rose-500/10 hover:text-rose-600"
-              aria-label="Delete rating"
-            >
-              <Trash2 className="size-4" />
-            </Button>
-          )}
         </div>
       </div>
 
@@ -562,43 +540,28 @@ function RatingDrawerContent({
                 </Select>
               </div>
             )}
-            <div className="flex flex-col gap-1.5 sm:col-span-2">
-              {!isEdit && !props?.entityId && targetLoader ? (
-                <>
-                  <Label className="text-xs">
-                    Select {targetLabel} *
-                  </Label>
-                  <SearchableEntitySelect
-                    orgId={workspace.org.id}
-                    branchId={workspace.branch.id}
-                    valueId={entityId}
-                    valueLabel={entityName}
-                    placeholder={`Search & select ${targetLabel}...`}
-                    searchPlaceholder={`Search ${targetLabel.toLowerCase()}...`}
-                    emptyText={`No ${targetLabel.toLowerCase()}s found`}
-                    disabled={!canEditFields}
-                    loader={targetLoader}
-                    onSelect={(picked) => {
-                      setEntityId(picked.id);
-                      setEntityName(picked.name);
-                    }}
-                  />
-                </>
-              ) : (
-                <>
-                  <Label className="text-xs">
-                    Rated For / Subject {!entityId && "*"}
-                  </Label>
-                  <Input
-                    value={entityName}
-                    onChange={(e) => setEntityName(e.target.value)}
-                    placeholder="Who or what is this rating for?"
-                    disabled={!canEditFields}
-                    className="w-full"
-                  />
-                </>
-              )}
-            </div>
+            {!isEdit && !props?.entityId && targetLoader && (
+              <div className="flex flex-col gap-1.5 sm:col-span-2">
+                <Label className="text-xs">
+                  Select {targetLabel} *
+                </Label>
+                <SearchableEntitySelect
+                  orgId={workspace.org.id}
+                  branchId={workspace.branch.id}
+                  valueId={entityId}
+                  valueLabel={selectedTargetName}
+                  placeholder={`Search & select ${targetLabel}...`}
+                  searchPlaceholder={`Search ${targetLabel.toLowerCase()}...`}
+                  emptyText={`No ${targetLabel.toLowerCase()}s found`}
+                  disabled={!canEditFields}
+                  loader={targetLoader}
+                  onSelect={(picked) => {
+                    setEntityId(picked.id);
+                    setSelectedTargetName(picked.name);
+                  }}
+                />
+              </div>
+            )}
             <div className="flex flex-col gap-1.5 sm:col-span-2">
               {!isEdit && raterLoader ? (
                 <>
@@ -792,16 +755,31 @@ function RatingDrawerContent({
         </div>
       </ScrollArea>
 
-      <div className="flex items-center justify-end gap-2 border-t px-5 py-3">
-        <Button type="button" variant="outline" onClick={close}>
-          Cancel
-        </Button>
-        {canEditFields && (
-          <Button type="submit" disabled={saving}>
-            {saving && <Loader2 className="mr-1.5 size-3.5 animate-spin" />}
-            {isEdit ? "Save Changes" : "Submit Rating"}
+      <div className="flex items-center justify-between gap-2 border-t px-5 py-3">
+        <div>
+          {isEdit && canDelete && (
+            <Button
+              type="button"
+              variant="destructive"
+              size="sm"
+              onClick={handleDelete}
+            >
+              <Trash2 className="mr-1.5 size-3.5" />
+              Delete
+            </Button>
+          )}
+        </div>
+        <div className="flex items-center gap-2">
+          <Button type="button" variant="outline" onClick={close}>
+            Cancel
           </Button>
-        )}
+          {canEditFields && (
+            <Button type="submit" disabled={saving}>
+              {saving && <Loader2 className="mr-1.5 size-3.5 animate-spin" />}
+              {isEdit ? "Save Changes" : "Submit Rating"}
+            </Button>
+          )}
+        </div>
       </div>
     </form>
   );

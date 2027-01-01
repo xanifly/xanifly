@@ -44,7 +44,6 @@ import {
   TabsTrigger,
   toast,
   type ColumnDef,
-  type SortingState,
 } from "xanos/ui";
 import type { InventoryMovementType } from "../../db";
 import {

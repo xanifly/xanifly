@@ -1,4 +1,3 @@
-import path from "node:path";
 import { GoogleGenAI } from "@google/genai";
 import { ProductModel, ProductVariantModel } from "../db";
 

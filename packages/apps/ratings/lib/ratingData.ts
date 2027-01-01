@@ -149,7 +149,6 @@ export async function fetchPaginatedRatings({
     where.OR = [
       { title: { contains: q } },
       { comment: { contains: q } },
-      { entityName: { contains: q } },
       { ratedByName: { contains: q } },
     ];
   }

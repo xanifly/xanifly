@@ -377,7 +377,7 @@ export default function ChatInboxPage() {
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [draftingAi, setDraftingAi] = useState(false);
   const [slashDismissed, setSlashDismissed] = useState(false);
-  const [uploadingMedia, setUploadingMedia] = useState(false);
+  const [uploadingMedia] = useState(false);
   const [recordingVoice, setRecordingVoice] = useState(false);
   const [recordSec, setRecordSec] = useState(0);
   const [pendingAttachments, setPendingAttachments] = useState<

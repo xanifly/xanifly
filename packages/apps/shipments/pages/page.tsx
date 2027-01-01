@@ -94,7 +94,6 @@ export default function ShipmentsOverviewPage() {
 
   const canCreate = shipmentsPermission.has("create");
   const canManage = shipmentsPermission.has("manage");
-  const canDelete = shipmentsPermission.has("delete");
 
   const isOwner = Boolean(workspace?.org.isOwner);
   const allowedBranches = useMemo(
@@ -138,7 +137,6 @@ export default function ShipmentsOverviewPage() {
 
   const shipments = shipState.data ?? [];
   const loading = shipState.isLoading && shipments.length === 0;
-  const meta = metaState.data ?? EMPTY_SHIPMENT_META;
 
   const stats = useMemo(() => {
     const pendingPacked = shipments.filter(

@@ -100,7 +100,6 @@ export default function PosRegisterPage() {
   const canManageShifts = posPermission.has("shifts");
 
   const searchRef = useRef<HTMLInputElement | null>(null);
-  const categoryScrollRef = useRef<HTMLDivElement | null>(null);
   const [search, setSearch] = useState("");
   const [viewMode, setViewMode] = useState<"grid" | "overlay" | "tiles" | "list">("grid");
   const debouncedSearch = useDebouncedValue(search, 120);

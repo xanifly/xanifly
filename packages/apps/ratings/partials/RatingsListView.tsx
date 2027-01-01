@@ -103,7 +103,6 @@ export function RatingsListView({
 
   const {
     data: metaRaw,
-    isLoading: isMetaLoading,
     reload: reloadMeta,
   } = useSync(
     () => fetchRatingsMeta({ orgId, currentUserId, scopeToMine }),
@@ -154,7 +153,6 @@ export function RatingsListView({
 
   const meta = metaRaw ?? EMPTY_RATINGS_META;
   const paged = pagedRaw ?? EMPTY_PAGINATED_RATINGS;
-  const isInitialMetaLoading = isMetaLoading && !metaRaw;
   const isTableLoading = isPageLoading && !pagedRaw;
 
   const reloadAll = () => {
@@ -262,7 +260,7 @@ export function RatingsListView({
           return (
             <div className="max-w-md min-w-44">
               <div className="truncate text-xs font-medium">
-                {r.title || r.entityName || "Rating"}
+                {r.title || "Rating"}
               </div>
               {r.comment && (
                 <div className="line-clamp-1 text-[11px] text-muted-foreground">
@@ -273,32 +271,19 @@ export function RatingsListView({
           );
         },
       },
-      {
-        id: "target",
-        header: "Source / Target",
-        cell: ({ row }) => {
-          const r = row.original;
-          return (
-            <div className="flex flex-col gap-0.5">
-              <div className="flex items-center gap-1.5">
+      ...(!lockedSourceApp
+        ? [
+            {
+              id: "app",
+              header: "App",
+              cell: ({ row }: { row: { original: any } }) => (
                 <Badge variant="outline" className="text-[10px]">
-                  {formatRatingAppName(r.sourceApp)}
+                  {formatRatingAppName(row.original.sourceApp)}
                 </Badge>
-                {r.entityType && (
-                  <span className="text-[11px] text-muted-foreground capitalize">
-                    {r.entityType}
-                  </span>
-                )}
-              </div>
-              {r.entityName && (
-                <span className="truncate text-xs font-medium">
-                  {r.entityName}
-                </span>
-              )}
-            </div>
-          );
-        },
-      },
+              ),
+            } satisfies ColumnDef<any>,
+          ]
+        : []),
       {
         id: "ratedBy",
         header: "Rated By",

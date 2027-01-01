@@ -320,13 +320,8 @@ function WarrantyClaimDrawerContent({
 
   if (!workspace) return null;
 
-  const applyDuration = (days: number, baseDate = givenDate) => {
-    const safeDays = Math.max(0, Math.round(days) || 0);
-    setDurationDays(String(safeDays));
-    setExpectedReturnDate(addDaysYmd(baseDate, safeDays));
-  };
-
   const handleSelectOrderItem = (item: any) => {
+    if (isEdit) return;
     const pId = extractRelationId(item.product);
     setSelectedOrderItemId(Number(item.id));
     setProductId(pId ? String(pId) : "");
@@ -374,7 +369,9 @@ function WarrantyClaimDrawerContent({
 
     setSaving(true);
     try {
-      const safeQty = Math.max(1, Math.round(Number(quantity) || 1));
+      const safeQty = isEdit
+        ? Math.max(1, Math.round(Number(existing?.quantity) || 1))
+        : Math.max(1, Math.round(Number(quantity) || 1));
       const safeDuration = Math.max(0, Math.round(Number(durationDays) || 0));
       const safeCost = Math.max(0, Number(serviceCost) || 0);
 
@@ -559,12 +556,16 @@ function WarrantyClaimDrawerContent({
                               return (
                                 <TableRow
                                   key={item.id}
-                                  onClick={() => handleSelectOrderItem(item)}
-                                  className={`cursor-pointer ${
+                                  onClick={() =>
+                                    !isEdit && handleSelectOrderItem(item)
+                                  }
+                                  className={
                                     isSelected
                                       ? "bg-primary/10 hover:bg-primary/10"
-                                      : ""
-                                  }`}
+                                      : isEdit
+                                        ? "opacity-60"
+                                        : "cursor-pointer"
+                                  }
                                 >
                                   <TableCell className="py-2">
                                     <div className="flex items-center gap-2.5">
@@ -766,6 +767,7 @@ function WarrantyClaimDrawerContent({
                   id="wrn-qty"
                   type="number"
                   min="1"
+                  disabled={isEdit}
                   value={quantity}
                   onChange={(e) => setQuantity(e.target.value)}
                 />

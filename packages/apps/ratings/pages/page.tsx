@@ -46,8 +46,18 @@ export default function RatingsOverviewPage() {
           organization: orgId,
           ...(scopeToMine && currentUserId > 0 ? { ratedBy: currentUserId } : {}),
         },
+        select: {
+          id: true,
+          rating: true,
+          title: true,
+          comment: true,
+          sourceApp: true,
+          status: true,
+          createdAt: true,
+        },
         order: { id: "desc" },
         limit: { take: 8 },
+        cache: true,
       }).catch(() => []),
     ]);
     return { meta, recent: (recent ?? []) as any[] };
@@ -236,7 +246,7 @@ export default function RatingsOverviewPage() {
                         ))}
                       </div>
                       <span className="truncate text-xs font-medium">
-                        {r.title || r.entityName || "Rating"}
+                        {r.title || "Rating"}
                       </span>
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">

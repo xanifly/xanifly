@@ -21,7 +21,7 @@ import {
 } from "lucide-react";
 import { navigate } from "xanix";
 import { useSync } from "xansync";
-import { Auth, Drawer, orgBranchHref } from "xanos";
+import { Drawer, orgBranchHref } from "xanos";
 import { useUserBranchWorkspace } from "xanos/hooks";
 import {
   Alert,
@@ -162,13 +162,11 @@ type ActivityTab =
   | "transfers";
 
 export default function InventoryDashboardPage() {
-  const user = Auth.data()!;
   const workspace = useUserBranchWorkspace();
   const orgId = workspace?.org.id ?? 0;
   const activeBranchId = workspace?.branch.id ?? 0;
 
   const canAdjust = inventoryPermission.has("adjust");
-  const canTransfer = inventoryPermission.has("transfer");
 
   const [branchFilter, setBranchFilter] = useState<string>(
     activeBranchId ? String(activeBranchId) : "all",
@@ -178,14 +176,6 @@ export default function InventoryDashboardPage() {
   );
   const [activityTab, setActivityTab] = useState<ActivityTab>("recent");
   const tableSectionRef = useRef<HTMLDivElement | null>(null);
-
-  const jumpToTab = (tab: ActivityTab) => {
-    setActivityTab(tab);
-    tableSectionRef.current?.scrollIntoView({
-      behavior: "smooth",
-      block: "nearest",
-    });
-  };
 
   const [adjustOpen, setAdjustOpen] = useState(false);
   const [adjustPreset, setAdjustPreset] = useState<{
@@ -436,7 +426,6 @@ export default function InventoryDashboardPage() {
       movementStats.transferInQty
     ).toFixed(3),
   );
-  const netFlow = Number((totalInInRange - totalOutInRange).toFixed(3));
   const hasAnyLosses = movementStats.lossBreakdown.some((l) => l.qty > 0);
 
   const sparklines = useMemo(

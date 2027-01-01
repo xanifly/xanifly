@@ -43,12 +43,12 @@ export default function SocialOverviewPage() {
       hiddenComments,
     ] = await Promise.all([
       listConnectedSocialPages({ orgId }),
-      SocialPostModel.count({ organization: orgId, status: "published" }),
-      SocialPostModel.count({ organization: orgId, status: "scheduled" }),
-      SocialPostModel.count({ organization: orgId, status: "draft" }),
-      SocialCommentModel.count({ organization: orgId, status: "pending" }),
-      SocialCommentModel.count({ organization: orgId, status: "replied" }),
-      SocialCommentModel.count({ organization: orgId, status: "hidden" }),
+      SocialPostModel.count({ organization: orgId, status: "published" }, { cache: true }),
+      SocialPostModel.count({ organization: orgId, status: "scheduled" }, { cache: true }),
+      SocialPostModel.count({ organization: orgId, status: "draft" }, { cache: true }),
+      SocialCommentModel.count({ organization: orgId, status: "pending" }, { cache: true }),
+      SocialCommentModel.count({ organization: orgId, status: "replied" }, { cache: true }),
+      SocialCommentModel.count({ organization: orgId, status: "hidden" }, { cache: true }),
     ]);
     return {
       pages,

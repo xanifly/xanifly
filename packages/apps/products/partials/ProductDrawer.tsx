@@ -444,7 +444,7 @@ export function ProductDrawer({
   const [trackInventory, setTrackInventory] = useState(true);
   const [addOpeningStock, setAddOpeningStock] = useState(false);
   const [stockBranchId, setStockBranchId] = useState<string>("");
-  const [showMore, setShowMore] = useState(false);
+  const [, setShowMore] = useState(false);
 
   const [thumbFile, setThumbFile] = useState<File | null>(null);
   const [removeThumb, setRemoveThumb] = useState(false);
@@ -467,7 +467,7 @@ export function ProductDrawer({
 
   const [saving, setSaving] = useState(false);
   const [savingAttrIdx, setSavingAttrIdx] = useState<number | null>(null);
-  const [quickAddTarget, setQuickAddTarget] = useState<
+  const [, setQuickAddTarget] = useState<
     "category" | "brand" | "unit" | null
   >(null);
   const [addedCategories, setAddedCategories] = useState<ProductCategoryRow[]>(

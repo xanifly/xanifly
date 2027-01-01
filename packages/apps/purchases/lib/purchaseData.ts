@@ -95,15 +95,20 @@ export async function fetchPurchaseMeta(
   const [suppliersRaw, productsRaw, variantsRaw] = await Promise.all([
     SupplierModel.find({
       where: { organization: orgId },
+      select: { id: true, name: true, phone: true },
       order: { name: "asc" },
+      cache: true,
     }),
     ProductModel.find({
       where: { organization: orgId, status: "active" },
+      select: { id: true, name: true },
       order: { name: "asc" },
+      cache: true,
     }),
     ProductVariantModel.find({
       where: { organization: orgId, status: "active" },
       order: { sortOrder: "asc", id: "asc" },
+      cache: true,
     }),
   ]);
 

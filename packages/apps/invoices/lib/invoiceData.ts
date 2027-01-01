@@ -134,7 +134,7 @@ export async function fetchInvoices(params: {
   if (params.branchId) where.branch = params.branchId;
   if (params.docType && params.docType !== "all") where.docType = params.docType;
   if (params.status && params.status !== "all") where.status = params.status;
-  const rows = await InvoiceModel.find({ where, order: { id: "desc" } });
+  const rows = await InvoiceModel.find({ where, order: { id: "desc" }, cache: true });
   return rows.map(mapInvoice);
 }
 
@@ -142,7 +142,9 @@ export async function fetchInvoiceCustomers(orgId: number) {
   if (!orgId) return [];
   const rows = await CustomerModel.find({
     where: { organization: orgId },
+    select: { id: true, name: true, phone: true, email: true },
     order: { name: "asc" },
+    cache: true,
   });
   return rows.map((c: any) => ({
     id: Number(c.id),

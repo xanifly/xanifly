@@ -21,8 +21,16 @@ function MyTasksWidget({ context }: { context: AppWidgetContext }) {
     const [rows, assigneeMap, myTeamMemberId] = await Promise.all([
       TaskModel.find({
         where: { organization: context.orgId },
+        select: {
+          id: true,
+          title: true,
+          status: true,
+          priority: true,
+          dueDate: true,
+        },
         order: { dueDate: "asc", id: "desc" },
         limit: { take: 100 },
+        cache: true,
       }).catch(() => []),
       Tasks.listAssigneeMap(context.orgId),
       userId > 0

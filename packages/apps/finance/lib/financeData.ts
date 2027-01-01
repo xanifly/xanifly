@@ -155,10 +155,12 @@ export async function fetchFinanceMeta(orgId: number): Promise<FinanceMetaBundle
     FinanceAccountModel.find({
       where: { organization: orgId },
       order: { isDefault: "desc", id: "asc" },
+      cache: true,
     }),
     FinanceCategoryModel.find({
       where: { organization: orgId },
       order: { type: "asc", name: "asc" },
+      cache: true,
     }),
   ]);
   return {

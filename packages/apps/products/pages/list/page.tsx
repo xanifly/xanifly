@@ -12,7 +12,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { useSync } from "xansync";
-import { Auth, Drawer, extractRelationId } from "xanos";
+import { Drawer, extractRelationId } from "xanos";
 import { InventoryStockModel } from "@xanos/inventory/db";
 import { SupplierLinkModel, SupplierModel } from "@xanos/suppliers/db";
 import {
@@ -57,7 +57,6 @@ import {
   TooltipTrigger,
   toast,
   type ColumnDef,
-  type SortingState,
 } from "xanos/ui";
 import { ProductModel } from "../../db";
 import {
@@ -130,7 +129,6 @@ const EXPORT_FORMATS: ReadonlyArray<{
 ];
 
 export default function ProductsListPage() {
-  const user = Auth.data()!;
   const workspace = useUserBranchWorkspace();
   const orgId = workspace?.org.id ?? 0;
   const branchId = workspace?.branch.id ?? 0;

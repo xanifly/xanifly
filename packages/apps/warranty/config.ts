@@ -1,4 +1,4 @@
-import { AlertTriangle, LayoutDashboard, ShieldCheck, Truck } from "lucide-react";
+import { AlertTriangle, LayoutDashboard, ShieldCheck } from "lucide-react";
 import type { AppConfig } from "xanos";
 import { WarrantyClaimModel } from "./db";
 import { warrantyDrawers } from "./drawers";
@@ -45,12 +45,6 @@ const config: AppConfig = {
     },
     { label: "All Claims", icon: ShieldCheck, href: "/", permission: "view" },
     {
-      label: "With Suppliers",
-      icon: Truck,
-      href: "/suppliers",
-      permission: "view",
-    },
-    {
       label: "Overdue",
       icon: AlertTriangle,
       href: "/overdue",
@@ -69,11 +63,6 @@ const config: AppConfig = {
         name: "warranty_claims",
         url: "/warranty",
         description: "All warranty claims and returns",
-      },
-      {
-        name: "warranty_suppliers",
-        url: "/warranty/suppliers",
-        description: "Products currently sent to suppliers for warranty",
       },
       {
         name: "warranty_overdue",

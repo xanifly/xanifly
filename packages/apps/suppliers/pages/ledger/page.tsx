@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { ReceiptText, Search, Wallet } from "lucide-react";
 import { useSync } from "xansync";
-import { Auth, Drawer } from "xanos";
+import { Drawer } from "xanos";
 import { useDataTable, useUserBranchWorkspace } from "xanos/hooks";
 import {
   Badge,
@@ -40,7 +40,6 @@ import { useDebouncedValue } from "../../lib/useDebouncedValue";
 import { suppliersPermission } from "../../permission";
 
 export default function SupplierLedgerPage() {
-  const user = Auth.data()!;
   const workspace = useUserBranchWorkspace();
   const orgId = workspace?.org.id ?? 0;
   const branchId = workspace?.branch.id ?? 0;
@@ -62,7 +61,7 @@ export default function SupplierLedgerPage() {
   const pageSize = table.pageSize;
 
   const [payableOpen, setPayableOpen] = useState(false);
-  const [selectedSupplierId, setSelectedSupplierId] = useState<number | null>(
+  const [selectedSupplierId] = useState<number | null>(
     null,
   );
 

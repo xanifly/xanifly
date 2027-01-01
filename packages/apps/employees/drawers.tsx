@@ -79,26 +79,6 @@ function toDateInputValue(val: unknown): string {
   return s.length >= 10 ? s.slice(0, 10) : s;
 }
 
-function parseYmdDate(ymd?: string): Date | undefined {
-  if (!ymd || !/^\d{4}-\d{2}-\d{2}$/.test(ymd)) return undefined;
-  const d = new Date(`${ymd}T00:00:00`);
-  return Number.isNaN(d.getTime()) ? undefined : d;
-}
-
-function formatYmdDate(d: Date): string {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
-
-function formatDisplayDate(ymd?: string): string {
-  const d = parseYmdDate(ymd);
-  if (!d) return "";
-  return d.toLocaleDateString("en-US", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  });
-}
-
 function DatePickerField({
   value,
   onChange,
@@ -870,7 +850,6 @@ function EmployeeDrawerContent({
               sourceApp="employees"
               entityType="employee"
               entityId={teamId}
-              entityName={displayName}
               defaultCriteria={["Quality", "Communication", "Punctuality"]}
               allowEdit={
                 employeesPermission.has("reviews") ||

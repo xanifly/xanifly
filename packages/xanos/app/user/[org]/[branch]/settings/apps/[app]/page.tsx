@@ -34,7 +34,6 @@ import {
 } from "@/partials/user/settings/appsCatalog";
 import {
   getRequiredAppsForSolutions,
-  getSolutionsByApp,
 } from "@/config/solutions";
 import { OrganizationAppModel, OrganizationSolutionModel } from "xanos/db";
 
@@ -66,11 +65,6 @@ export default function AppDetailPage() {
         new Set((solutionsState.data ?? []).map((r: any) => String(r.solution))),
       ),
     [solutionsState.data],
-  );
-
-  const solutionsByApp = useMemo(
-    () => getSolutionsByApp(installedSolutionKeys),
-    [installedSolutionKeys],
   );
 
   const requiredSet = useMemo(

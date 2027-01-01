@@ -130,22 +130,31 @@ export default function WarrantyOverviewPage() {
     const [warranties, claims, customers, suppliers] = await Promise.all([
       WarrantyModel.find({
         where: { organization: orgId },
+        select: {
+          entityType: true,
+          warrantyType: true,
+          expiresAt: true,
+        },
         limit: { take: 2000 },
+        cache: true,
       }).catch(() => []),
       WarrantyClaimModel.find({
         where: { organization: orgId, branch: branchId },
         order: { id: "desc" },
         limit: { take: 1000 },
+        cache: true,
       }).catch(() => []),
       CustomerModel.find({
         where: { organization: orgId },
         select: { id: true, name: true },
         limit: { take: 500 },
+        cache: true,
       }).catch(() => []),
       SupplierModel.find({
         where: { organization: orgId },
         select: { id: true, name: true },
         limit: { take: 500 },
+        cache: true,
       }).catch(() => []),
     ]);
 

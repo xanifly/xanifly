@@ -158,7 +158,6 @@ export function TasksListView({
 
   const {
     data: metaRaw,
-    isLoading: isMetaLoading,
     reload: reloadMeta,
   } = useSync(
     () =>
@@ -228,7 +227,6 @@ export function TasksListView({
 
   const meta = metaRaw ?? EMPTY_TASKS_META;
   const paged = pagedRaw ?? EMPTY_PAGINATED_TASKS;
-  const isInitialMetaLoading = isMetaLoading && !metaRaw;
   const isTableLoading = isPageLoading && !pagedRaw;
 
   const reloadAll = () => {

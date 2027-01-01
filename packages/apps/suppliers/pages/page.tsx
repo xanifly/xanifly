@@ -12,7 +12,7 @@ import {
 } from "lucide-react";
 import { navigate } from "xanix";
 import { useSync } from "xansync";
-import { Auth, Drawer, orgBranchHref } from "xanos";
+import { Drawer, orgBranchHref } from "xanos";
 import { useUserBranchWorkspace } from "xanos/hooks";
 import {
   Badge,
@@ -97,7 +97,6 @@ function buildBuckets(values: number[], size = 8): number[] {
 }
 
 export default function SuppliersOverviewPage() {
-  const user = Auth.data()!;
   const workspace = useUserBranchWorkspace();
   const orgId = workspace?.org.id ?? 0;
   const branchId = workspace?.branch.id ?? 0;

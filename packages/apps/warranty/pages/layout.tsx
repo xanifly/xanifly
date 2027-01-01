@@ -4,7 +4,6 @@ import {
   LayoutDashboard,
   ListTodo,
   ShieldCheck,
-  Truck,
 } from "lucide-react";
 import { orgBranchHref } from "xanos";
 import { useUserBranchWorkspace } from "xanos/hooks";
@@ -35,14 +34,6 @@ export default function WarrantyLayout({ children }: { children: ReactNode }) {
           description: "Track customer & supplier warranties",
           href: baseHref,
           icon: ShieldCheck,
-          exact: true,
-        },
-        {
-          label: "With Suppliers",
-          title: "With Suppliers",
-          description: "Items sent to suppliers / service centers",
-          href: `${baseHref}/suppliers`,
-          icon: Truck,
           exact: true,
         },
         {

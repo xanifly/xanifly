@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSync } from "xansync";
 import { Drawer } from "xanos";
-import { useUserBranchWorkspace } from "xanos/hooks";
 import { Finance } from "@xanos/finance/ledger";
 import {
   ArrowLeft,
@@ -131,10 +130,6 @@ export function OrderDrawer({
   const [optDiscountValue, setOptDiscountValue] = useState("");
   const [optSerials, setOptSerials] = useState<string[]>([]);
   const [optNote, setOptNote] = useState("");
-  const workspace = useUserBranchWorkspace();
-  const hasWarrantyApp = Boolean(
-    workspace?.org.installedApps.includes("warranty"),
-  );
 
   // Totals & discounts
   const [discountType, setDiscountType] = useState<"flat" | "percent">("flat");

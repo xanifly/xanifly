@@ -15,7 +15,13 @@ function WarrantySummaryWidget({ context }: { context: AppWidgetContext }) {
         organization: context.orgId,
         ...(context.branchId ? { branch: context.branchId } : {}),
       },
+      select: {
+        status: true,
+        direction: true,
+        expectedReturnDate: true,
+      },
       limit: { take: 500 },
+      cache: true,
     }).catch(() => [])) as any[];
 
     let active = 0;

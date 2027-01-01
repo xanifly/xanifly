@@ -58,6 +58,7 @@ function PendingLeavesWidget({ context }: { context: AppWidgetContext }) {
         where: { organization: context.orgId, status: "pending" },
         order: { id: "desc" },
         limit: { take: 6 },
+        cache: true,
       }).catch(() => []),
     ]);
     const staffMap = new Map<number, string>();

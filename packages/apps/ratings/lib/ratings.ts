@@ -15,7 +15,6 @@ export interface CreateRatingInput {
   sourceApp?: string;
   entityType?: string | null;
   entityId?: number | null;
-  entityName?: string | null;
   status?: RatingStatus;
   ratedBy?: number | null;
   ratedByName?: string | null;
@@ -46,7 +45,6 @@ export const Ratings = {
         sourceApp: input.sourceApp?.trim() || "ratings",
         entityType: input.entityType?.trim() || null,
         entityId: input.entityId ?? null,
-        entityName: input.entityName?.trim() || null,
         status: input.status ?? (score <= 2 ? "flagged" : "published"),
         ratedBy: input.ratedBy ?? null,
         ratedByName: input.ratedByName?.trim() || null,

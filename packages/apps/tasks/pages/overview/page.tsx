@@ -101,6 +101,7 @@ export default function TasksOverviewPage() {
       },
       order: { id: "desc" },
       limit: { take: 2000 },
+      cache: true,
     }).catch(() => [])) as any[];
     return rows ?? [];
   }, [orgId]);

@@ -504,7 +504,6 @@ export default function AttendanceDailyLogPage() {
 
   if (!workspace) return null;
 
-  const selectedDateObj = new Date(`${date}T00:00:00`);
   const activeTimeEditEmp = timeEditId
     ? employees.find((e: any) => Number(e.id) === timeEditId)
     : null;

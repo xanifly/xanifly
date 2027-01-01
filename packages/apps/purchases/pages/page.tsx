@@ -23,6 +23,7 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
+  KpiCard,
   SectionPageHeader,
   Select,
   SelectContent,
@@ -136,64 +137,40 @@ export default function PurchasesOverviewPage() {
       />
 
       <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
-        <Card className="py-0">
-          <CardContent className="flex flex-col gap-2 p-4">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-muted-foreground">
-                Total Purchases
-              </span>
-              <ClipboardList className="size-4 text-muted-foreground" />
-            </div>
-            {state.isLoading ? (
-              <Skeleton className="h-7 w-24" />
-            ) : (
-              <div className="font-mono text-xl font-bold">
-                {formatMoney(totalSpend, currency)}
-              </div>
-            )}
-          </CardContent>
-        </Card>
-
-        <Card className="py-0">
-          <CardContent className="flex flex-col gap-2 p-4">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-muted-foreground">
-                Unpaid Balance
-              </span>
-              <Wallet className="size-4 text-rose-500" />
-            </div>
-            {state.isLoading ? (
-              <Skeleton className="h-7 w-24" />
-            ) : (
-              <div className="font-mono text-xl font-bold text-rose-500">
-                {formatMoney(totalDue, currency)}
-              </div>
-            )}
-          </CardContent>
-        </Card>
-
-        <Card className="py-0">
-          <CardContent className="flex flex-col gap-2 p-4">
-            <span className="text-xs font-medium text-muted-foreground">
-              Awaiting Receipt
-            </span>
-            <div className="font-mono text-xl font-bold">{openCount}</div>
-          </CardContent>
-        </Card>
-
-        <Card className="py-0">
-          <CardContent className="flex flex-col gap-2 p-4">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-muted-foreground">
-                Received POs
-              </span>
-              <CheckCircle2 className="size-4 text-emerald-500" />
-            </div>
-            <div className="font-mono text-xl font-bold text-emerald-500">
-              {receivedCount}
-            </div>
-          </CardContent>
-        </Card>
+        <KpiCard
+          title="Total Purchases"
+          value={formatMoney(totalSpend, currency)}
+          icon={ClipboardList}
+          tone="sky"
+          isLoading={state.isLoading}
+          onClick={() => navigate(`${baseHref}/list`)}
+        />
+        <KpiCard
+          title="Unpaid Balance"
+          value={formatMoney(totalDue, currency)}
+          icon={Wallet}
+          tone="rose"
+          tintValue={totalDue > 0}
+          isLoading={state.isLoading}
+          onClick={() => navigate(`${baseHref}/list`)}
+        />
+        <KpiCard
+          title="Awaiting Receipt"
+          value={openCount}
+          icon={ClipboardList}
+          tone="amber"
+          isLoading={state.isLoading}
+          onClick={() => navigate(`${baseHref}/list?status=ordered`)}
+        />
+        <KpiCard
+          title="Received POs"
+          value={receivedCount}
+          icon={CheckCircle2}
+          tone="emerald"
+          tintValue
+          isLoading={state.isLoading}
+          onClick={() => navigate(`${baseHref}/list?status=received`)}
+        />
       </div>
 
       <Card>

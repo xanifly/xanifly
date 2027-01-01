@@ -34,6 +34,7 @@ import {
   ChartContainer,
   ChartTooltip,
   ChartTooltipContent,
+  KpiCard,
   SectionPageHeader,
   Select,
   SelectContent,
@@ -522,210 +523,73 @@ export default function FinanceOverviewPage() {
 
       {/* 5 Balanced KPI Cards (100% live from finance_transactions) */}
       <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-        {/* 1. Cash & Bank Balance */}
-        <Card className="group relative overflow-hidden border bg-card py-0 transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-500/40 hover:shadow-md">
-          <div className="pointer-events-none absolute -right-6 -top-6 size-20 rounded-full bg-emerald-500/10 blur-xl" />
-          <CardContent className="relative flex h-full flex-col justify-between p-0">
-            <div className="flex flex-col gap-2.5 px-4 pt-4">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-                  Balance
-                </span>
-                <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-emerald-500/12 text-emerald-600 dark:text-emerald-400">
-                  <Landmark className="size-3.5" />
-                </span>
-              </div>
-              {metaState.isLoading ? (
-                <Skeleton className="h-7 w-28" />
-              ) : (
-                <div>
-                  <div className="truncate font-mono text-lg font-bold tracking-tight tabular-nums">
-                    {formatMoney(totalBalance, currency)}
-                  </div>
-                  <p className="mt-1 truncate text-[11px] text-muted-foreground">
-                    {activeAccounts.length} active account
-                    {activeAccounts.length === 1 ? "" : "s"} · 14d
-                  </p>
-                </div>
-              )}
-            </div>
-            <div className="mt-2">
-              <KpiSparkline
-                id="balance"
-                color="#10b981"
-                points={balanceSparkline}
-              />
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* 2. Total Income */}
-        <Card className="group relative overflow-hidden border bg-card py-0 transition-all duration-200 hover:-translate-y-0.5 hover:border-blue-500/40 hover:shadow-md">
-          <div className="pointer-events-none absolute -right-6 -top-6 size-20 rounded-full bg-blue-500/10 blur-xl" />
-          <CardContent className="relative flex h-full flex-col justify-between p-0">
-            <div className="flex flex-col gap-2.5 px-4 pt-4">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-                  Total Income
-                </span>
-                <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-blue-500/12 text-blue-600 dark:text-blue-400">
-                  <ArrowUpRight className="size-3.5" />
-                </span>
-              </div>
-              {pnlState.isLoading ? (
-                <Skeleton className="h-7 w-28" />
-              ) : (
-                <div>
-                  <div className="truncate font-mono text-lg font-bold tracking-tight tabular-nums">
-                    {formatMoney(totalRevenue, currency)}
-                  </div>
-                  <p className="mt-1 truncate text-[11px] text-muted-foreground">
-                    {txs.filter((t) => t.type === "income").length} income
-                    entries
-                  </p>
-                </div>
-              )}
-            </div>
-            <div className="mt-2">
-              <KpiSparkline
-                id="income"
-                color="#3b82f6"
-                points={incomeSparkline}
-              />
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* 3. Total Expenses */}
-        <Card className="group relative overflow-hidden border bg-card py-0 transition-all duration-200 hover:-translate-y-0.5 hover:border-rose-500/40 hover:shadow-md">
-          <div className="pointer-events-none absolute -right-6 -top-6 size-20 rounded-full bg-rose-500/10 blur-xl" />
-          <CardContent className="relative flex h-full flex-col justify-between p-0">
-            <div className="flex flex-col gap-2.5 px-4 pt-4">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-                  Expenses
-                </span>
-                <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-rose-500/12 text-rose-600 dark:text-rose-400">
-                  <ArrowDownRight className="size-3.5" />
-                </span>
-              </div>
-              {pnlState.isLoading ? (
-                <Skeleton className="h-7 w-28" />
-              ) : (
-                <div>
-                  <div className="truncate font-mono text-lg font-bold tracking-tight tabular-nums text-rose-500">
-                    {formatMoney(totalExpenses, currency)}
-                  </div>
-                  <p className="mt-1 truncate text-[11px] text-muted-foreground">
-                    {txs.filter((t) => t.type === "expense").length} expense
-                    entries
-                  </p>
-                </div>
-              )}
-            </div>
-            <div className="mt-2">
-              <KpiSparkline
-                id="expense"
-                color="#f43f5e"
-                points={expenseSparkline}
-              />
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* 4. Internal Transfers */}
-        <Card className="group relative overflow-hidden border bg-card py-0 transition-all duration-200 hover:-translate-y-0.5 hover:border-violet-500/40 hover:shadow-md">
-          <div className="pointer-events-none absolute -right-6 -top-6 size-20 rounded-full bg-violet-500/10 blur-xl" />
-          <CardContent className="relative flex h-full flex-col justify-between p-0">
-            <div className="flex flex-col gap-2.5 px-4 pt-4">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-                  Transfers
-                </span>
-                <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-violet-500/12 text-violet-600 dark:text-violet-400">
-                  <ArrowLeftRight className="size-3.5" />
-                </span>
-              </div>
-              {txState.isLoading ? (
-                <Skeleton className="h-7 w-28" />
-              ) : (
-                <div>
-                  <div className="truncate font-mono text-lg font-bold tracking-tight tabular-nums">
-                    {formatMoney(totalTransfers, currency)}
-                  </div>
-                  <p className="mt-1 truncate text-[11px] text-muted-foreground">
-                    {transferCount} internal move
-                    {transferCount === 1 ? "" : "s"}
-                  </p>
-                </div>
-              )}
-            </div>
-            <div className="mt-2">
-              <KpiSparkline
-                id="transfers"
-                color="#8b5cf6"
-                points={transferSparkline}
-              />
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* 5. Net Cashflow */}
-        <Card
-          className={`group relative overflow-hidden border bg-card py-0 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md ${
-            netCashflow >= 0
-              ? "hover:border-emerald-500/40"
-              : "hover:border-rose-500/40"
-          }`}
-        >
-          <div
-            className={`pointer-events-none absolute -right-6 -top-6 size-20 rounded-full blur-xl ${
-              netCashflow >= 0 ? "bg-emerald-500/10" : "bg-rose-500/10"
-            }`}
-          />
-          <CardContent className="relative flex h-full flex-col justify-between p-0">
-            <div className="flex flex-col gap-2.5 px-4 pt-4">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-                  Net Cashflow
-                </span>
-                <span
-                  className={`flex size-7 shrink-0 items-center justify-center rounded-lg ${
-                    netCashflow >= 0
-                      ? "bg-emerald-500/12 text-emerald-600 dark:text-emerald-400"
-                      : "bg-rose-500/12 text-rose-600 dark:text-rose-400"
-                  }`}
-                >
-                  <TrendingUp className="size-3.5" />
-                </span>
-              </div>
-              {pnlState.isLoading ? (
-                <Skeleton className="h-7 w-28" />
-              ) : (
-                <div>
-                  <div
-                    className={`truncate font-mono text-lg font-bold tracking-tight tabular-nums ${
-                      netCashflow >= 0 ? "text-emerald-500" : "text-rose-500"
-                    }`}
-                  >
-                    {netCashflow >= 0 ? "+" : ""}
-                    {formatMoney(netCashflow, currency)}
-                  </div>
-                  <p className="mt-1 truncate text-[11px] text-muted-foreground">
-                    Margin: {savingsMargin}%
-                  </p>
-                </div>
-              )}
-            </div>
-            <div className="mt-2">
-              <KpiSparkline
-                id="cashflow"
-                color={netCashflow >= 0 ? "#10b981" : "#f43f5e"}
-                points={netCashSparkline}
-              />
-            </div>
-          </CardContent>
-        </Card>
+        <KpiCard
+          title="Balance"
+          value={formatMoney(totalBalance, currency)}
+          subtitle={`${activeAccounts.length} active account${activeAccounts.length === 1 ? "" : "s"} · 14d`}
+          icon={Landmark}
+          tone="emerald"
+          sparkline={balanceSparkline}
+          isLoading={metaState.isLoading}
+          onClick={() => navigate(`${baseHref}/accounts`)}
+        />
+        <KpiCard
+          title="Total Income"
+          value={formatMoney(totalRevenue, currency)}
+          subtitle={`${txs.filter((t) => t.type === "income").length} income entries`}
+          icon={ArrowUpRight}
+          tone="sky"
+          sparkline={incomeSparkline}
+          isLoading={pnlState.isLoading}
+          onClick={() => {
+            const p = new URLSearchParams({ type: "income" });
+            if (dateRange.from) p.set("from", dateRange.from);
+            if (dateRange.to) p.set("to", dateRange.to);
+            navigate(`${baseHref}/transactions?${p.toString()}`);
+          }}
+        />
+        <KpiCard
+          title="Expenses"
+          value={formatMoney(totalExpenses, currency)}
+          subtitle={`${txs.filter((t) => t.type === "expense").length} expense entries`}
+          icon={ArrowDownRight}
+          tone="rose"
+          tintValue
+          sparkline={expenseSparkline}
+          isLoading={pnlState.isLoading}
+          onClick={() => {
+            const p = new URLSearchParams({ type: "expense" });
+            if (dateRange.from) p.set("from", dateRange.from);
+            if (dateRange.to) p.set("to", dateRange.to);
+            navigate(`${baseHref}/transactions?${p.toString()}`);
+          }}
+        />
+        <KpiCard
+          title="Transfers"
+          value={formatMoney(totalTransfers, currency)}
+          subtitle={`${transferCount} internal move${transferCount === 1 ? "" : "s"}`}
+          icon={ArrowLeftRight}
+          tone="violet"
+          sparkline={transferSparkline}
+          isLoading={txState.isLoading}
+          onClick={() => {
+            const p = new URLSearchParams({ type: "transfer" });
+            if (dateRange.from) p.set("from", dateRange.from);
+            if (dateRange.to) p.set("to", dateRange.to);
+            navigate(`${baseHref}/transactions?${p.toString()}`);
+          }}
+        />
+        <KpiCard
+          title="Net Cashflow"
+          value={`${netCashflow >= 0 ? "+" : ""}${formatMoney(netCashflow, currency)}`}
+          subtitle={`Margin: ${savingsMargin}%`}
+          icon={TrendingUp}
+          tone={netCashflow >= 0 ? "emerald" : "rose"}
+          tintValue
+          sparkline={netCashSparkline}
+          isLoading={pnlState.isLoading}
+          onClick={() => navigate(`${baseHref}/reports`)}
+        />
       </div>
 
       {/* Chart + Accounts */}

@@ -14,7 +14,7 @@ import {
   Users,
 } from "lucide-react";
 import { useSync } from "xansync";
-import { Auth, Drawer } from "xanos";
+import { Drawer } from "xanos";
 import { useDataTable, useUserBranchWorkspace } from "xanos/hooks";
 import {
   Avatar,
@@ -50,7 +50,6 @@ import {
   TabsTrigger,
   toast,
   type ColumnDef,
-  type SortingState,
 } from "xanos/ui";
 import { CustomerModel } from "../../db";
 import {
@@ -115,7 +114,6 @@ const EXPORT_FORMATS: ReadonlyArray<{
 ];
 
 export default function CustomersPage() {
-  const user = Auth.data()!;
   const workspace = useUserBranchWorkspace();
   const orgId = workspace?.org.id ?? 0;
   const branchId = workspace?.branch.id ?? 0;

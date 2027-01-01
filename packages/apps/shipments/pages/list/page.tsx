@@ -10,7 +10,7 @@ import {
   Truck,
 } from "lucide-react";
 import { useSync } from "xansync";
-import { Auth, Drawer } from "xanos";
+import { Drawer } from "xanos";
 import { useDataTable, useUserBranchWorkspace } from "xanos/hooks";
 import {
   Badge,
@@ -49,7 +49,6 @@ import {
   TabsTrigger,
   toast,
   type ColumnDef,
-  type SortingState,
 } from "xanos/ui";
 import { ShipmentModel } from "../../db";
 import {
@@ -135,7 +134,6 @@ function downloadShipmentsFile(
 }
 
 export default function ShipmentsListPage() {
-  const user = Auth.data()!;
   const workspace = useUserBranchWorkspace();
   const orgId = workspace?.org.id ?? 0;
   const branchId = workspace?.branch.id ?? 0;

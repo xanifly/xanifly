@@ -18,7 +18,6 @@ import {
   SectionPageHeader,
   toast,
   type ColumnDef,
-  type SortingState,
 } from "xanos/ui";
 import { ProductBrandModel } from "../../db";
 import { mapBrandRow, type ProductBrandRow } from "../../lib/productUtils";

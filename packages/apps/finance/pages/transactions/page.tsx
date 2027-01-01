@@ -1,14 +1,13 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import {
   ArrowLeftRight,
   Download,
   Plus,
-  Search,
   Trash2,
 } from "lucide-react";
 import { useSync } from "xansync";
 import { Confirm, Drawer } from "xanos";
-import { useUserBranchWorkspace } from "xanos/hooks";
+import { useDataTable, useUserBranchWorkspace } from "xanos/hooks";
 import {
   DateRangeFilter,
   makeDateRangePreset,
@@ -17,30 +16,10 @@ import {
 import {
   Badge,
   Button,
-  Card,
-  Empty,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-  Input,
+  DataTable,
   SectionPageHeader,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-  Table,
-  TableBody,
-  TableCell,
-  TableFooter,
-  TableHead,
-  TableHeader,
-  TableRow,
-  Tabs,
-  TabsList,
-  TabsTrigger,
   toast,
+  type ColumnDef,
 } from "xanos/ui";
 import type { FinanceTransactionType } from "../../db";
 import {
@@ -66,14 +45,47 @@ export default function FinanceTransactionsPage() {
   const canCreate = financePermission.has("create");
   const canDelete = financePermission.has("delete");
 
-  const [tab, setTab] = useState<"all" | FinanceTransactionType>("all");
-  const [search, setSearch] = useState("");
-  const [branchFilter, setBranchFilter] = useState<string>(
-    isOwner ? "all" : String(workspace?.branch.id ?? ""),
+  const table = useDataTable(
+    {
+      type: "all",
+      q: "",
+      branch: isOwner ? "all" : String(workspace?.branch.id ?? "all"),
+      from: "",
+      to: "",
+      page: 1,
+      pageSize: 15,
+    },
+    { tabKey: "type" },
   );
-  const [dateRange, setDateRange] = useState<DateRangeValue>(() =>
-    makeDateRangePreset("month"),
-  );
+
+  const tab = (table.filters.type || "all") as "all" | FinanceTransactionType;
+  const search = table.search;
+  const branchFilter = table.filters.branch;
+  const page = table.page;
+  const pageSize = table.pageSize;
+
+  const dateRange: DateRangeValue = useMemo(() => {
+    const from = table.filters.from;
+    const to = table.filters.to;
+    if (!from && !to) return { preset: "all", from: "", to: "" };
+    const presets: DateRangeValue["preset"][] = [
+      "today",
+      "yesterday",
+      "7d",
+      "30d",
+      "month",
+      "last_month",
+    ];
+    const matched = presets.find((p) => {
+      const r = makeDateRangePreset(p);
+      return r.from === from && r.to === to;
+    });
+    return { preset: matched ?? "custom", from, to };
+  }, [table.filters.from, table.filters.to]);
+
+  const setDateRange = (next: DateRangeValue) => {
+    table.setFilters({ from: next.from, to: next.to });
+  };
 
   const effectiveBranchId = !isOwner
     ? (workspace?.branch.id ?? null)
@@ -88,8 +100,8 @@ export default function FinanceTransactionsPage() {
         orgId,
         branchId: effectiveBranchId,
         type: tab,
-        from: dateRange.from,
-        to: dateRange.to,
+        from: dateRange.from || undefined,
+        to: dateRange.to || undefined,
       }),
     [orgId, effectiveBranchId, tab, dateRange.from, dateRange.to],
   );
@@ -115,19 +127,25 @@ export default function FinanceTransactionsPage() {
     return m;
   }, [workspace?.branches]);
 
-  const q = search.trim().toLowerCase();
-  const rows = q
-    ? allRows.filter((tx) => {
-        const catName = catMap.get(tx.categoryId ?? 0) ?? "";
-        const accName = accMap.get(tx.accountId) ?? "";
-        return (
-          catName.toLowerCase().includes(q) ||
-          accName.toLowerCase().includes(q) ||
-          (tx.reference?.toLowerCase().includes(q) ?? false) ||
-          (tx.note?.toLowerCase().includes(q) ?? false)
-        );
-      })
-    : allRows;
+  const rows = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return allRows;
+    return allRows.filter((tx) => {
+      const catName = catMap.get(tx.categoryId ?? 0) ?? "";
+      const accName = accMap.get(tx.accountId) ?? "";
+      return (
+        catName.toLowerCase().includes(q) ||
+        accName.toLowerCase().includes(q) ||
+        (tx.reference?.toLowerCase().includes(q) ?? false) ||
+        (tx.note?.toLowerCase().includes(q) ?? false)
+      );
+    });
+  }, [allRows, search, catMap, accMap]);
+
+  const pagedRows = useMemo(() => {
+    const start = (page - 1) * pageSize;
+    return rows.slice(start, start + pageSize);
+  }, [rows, page, pageSize]);
 
   const totalIncome = rows
     .filter((r) => r.type === "income")
@@ -136,9 +154,8 @@ export default function FinanceTransactionsPage() {
     .filter((r) => r.type === "expense")
     .reduce((sum, r) => sum + r.amount, 0);
 
-  if (!workspace) return null;
-
   const openAdd = (type: FinanceTransactionType) => {
+    if (!workspace) return;
     Drawer.open(
       "finance:transaction",
       {
@@ -175,7 +192,7 @@ export default function FinanceTransactionsPage() {
 
   const handleExport = () => {
     exportRowsToCsv(
-      `finance-transactions-${dateRange.from}-to-${dateRange.to}.csv`,
+      `finance-transactions-${dateRange.from || "all"}-to-${dateRange.to || "all"}.csv`,
       ["Date", "Type", "Category", "Account", "Branch", "Reference", "Note", "Amount"],
       rows.map((tx) => [
         tx.occurredAt.slice(0, 10),
@@ -192,6 +209,119 @@ export default function FinanceTransactionsPage() {
     );
   };
 
+  const columns = useMemo<ColumnDef<FinanceTransactionRow>[]>(
+    () => [
+      {
+        accessorKey: "occurredAt",
+        header: "Date",
+        cell: ({ row }) => (
+          <span className="text-xs whitespace-nowrap">
+            {formatShortDate(row.original.occurredAt)}
+          </span>
+        ),
+      },
+      {
+        accessorKey: "type",
+        header: "Type",
+        cell: ({ row }) => {
+          const info = FINANCE_TX_TYPE_META[row.original.type];
+          return (
+            <Badge variant={info.badgeVariant} className="text-[10px]">
+              {info.label}
+            </Badge>
+          );
+        },
+      },
+      {
+        id: "details",
+        header: "Category / Details",
+        cell: ({ row }) => {
+          const tx = row.original;
+          return (
+            <div className="max-w-[260px]">
+              <div className="truncate text-xs font-medium">
+                {tx.type === "transfer"
+                  ? `Transfer → ${accMap.get(tx.toAccountId ?? 0) ?? "Account"}`
+                  : (catMap.get(tx.categoryId ?? 0) ?? "Uncategorized")}
+              </div>
+              {(tx.note || tx.reference) && (
+                <div className="truncate text-[11px] text-muted-foreground">
+                  {[tx.reference, tx.note].filter(Boolean).join(" · ")}
+                </div>
+              )}
+            </div>
+          );
+        },
+      },
+      {
+        id: "account",
+        header: "Account",
+        cell: ({ row }) => (
+          <span className="text-xs">
+            {accMap.get(row.original.accountId) ?? "—"}
+          </span>
+        ),
+      },
+      {
+        id: "branch",
+        header: "Branch",
+        cell: ({ row }) => (
+          <span className="text-xs text-muted-foreground">
+            {branchMap.get(row.original.branchId) ?? "—"}
+          </span>
+        ),
+      },
+      {
+        accessorKey: "amount",
+        header: () => <div className="text-right">Amount</div>,
+        cell: ({ row }) => {
+          const tx = row.original;
+          return (
+            <div
+              className={`text-right font-mono text-xs font-semibold whitespace-nowrap ${
+                tx.type === "income"
+                  ? "text-emerald-500"
+                  : tx.type === "expense"
+                    ? "text-rose-500"
+                    : ""
+              }`}
+            >
+              {tx.type === "income" ? "+" : tx.type === "expense" ? "-" : ""}
+              {formatMoney(tx.amount, currency)}
+            </div>
+          );
+        },
+      },
+      ...(canDelete
+        ? [
+            {
+              id: "actions",
+              enableHiding: false,
+              meta: {
+                headerClassName: "w-12 text-right",
+                cellClassName: "text-right",
+              },
+              header: () => null,
+              cell: ({ row }: { row: { original: FinanceTransactionRow } }) => (
+                <Button
+                  variant="ghost"
+                  size="icon-xs"
+                  className="text-muted-foreground hover:text-destructive"
+                  onClick={() => void handleDelete(row.original)}
+                  aria-label="Delete transaction"
+                >
+                  <Trash2 className="size-3.5" />
+                </Button>
+              ),
+            } satisfies ColumnDef<FinanceTransactionRow>,
+          ]
+        : []),
+    ],
+    [accMap, catMap, branchMap, currency, canDelete],
+  );
+
+  if (!workspace) return null;
+
   return (
     <div className="flex flex-col gap-4">
       <SectionPageHeader
@@ -199,6 +329,7 @@ export default function FinanceTransactionsPage() {
         description="Manage expenses, other income, and internal account transfers"
         actions={
           <div className="flex flex-wrap items-center gap-2">
+            <DateRangeFilter value={dateRange} onChange={setDateRange} />
             <Button
               variant="outline"
               size="sm"
@@ -243,174 +374,71 @@ export default function FinanceTransactionsPage() {
         }
       />
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <Tabs
-          value={tab}
-          onValueChange={(v) => setTab(v as "all" | FinanceTransactionType)}
-        >
-          <TabsList>
-            <TabsTrigger value="all">All</TabsTrigger>
-            <TabsTrigger value="expense">Expenses</TabsTrigger>
-            <TabsTrigger value="income">Income</TabsTrigger>
-            <TabsTrigger value="transfer">Transfers</TabsTrigger>
-          </TabsList>
-        </Tabs>
+      <DataTable
+        table={table}
+        columns={columns}
+        data={pagedRows}
+        totalItems={rows.length}
+        getRowId={(r) => String(r.id)}
+        isLoading={txState.isLoading && !txState.data}
+        tabs={{
+          items: [
+            { value: "all", label: "All" },
+            { value: "expense", label: "Expenses" },
+            { value: "income", label: "Income" },
+            { value: "transfer", label: "Transfers" },
+          ],
+        }}
+        search={{
+          placeholder: "Search note, ref, account...",
+        }}
+        filters={
+          isOwner && workspace.branches.length > 1
+            ? [
+                {
+                  key: "branch",
+                  placeholder: "All Branches",
+                  options: [
+                    { value: "all", label: "All Branches" },
+                    ...workspace.branches.map((b) => ({
+                      value: String(b.id),
+                      label: b.name,
+                    })),
+                  ],
+                },
+              ]
+            : undefined
+        }
+        empty={{
+          icon: ArrowLeftRight,
+          title: "No transactions found",
+          description:
+            "Try adjusting your filters or record a new expense, income, or transfer.",
+        }}
+      />
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative w-56">
-            <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search note, ref, account..."
-              className="h-9 pl-8 text-xs"
-            />
-          </div>
-
-          {isOwner && workspace.branches.length > 1 && (
-            <Select
-              value={branchFilter}
-              onValueChange={(v) => setBranchFilter(v ?? "all")}
-            >
-              <SelectTrigger className="h-9 w-36">
-                <SelectValue>
-                  {branchFilter === "all"
-                    ? "All Branches"
-                    : (branchMap.get(Number(branchFilter)) ?? "Branch")}
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Branches</SelectItem>
-                {workspace.branches.map((b) => (
-                  <SelectItem key={b.id} value={String(b.id)}>
-                    {b.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          )}
-
-          <DateRangeFilter value={dateRange} onChange={setDateRange} />
+      {rows.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/40 px-4 py-2.5 text-xs">
+          <span className="text-muted-foreground">
+            Summary ({rows.length} entries) · Income:{" "}
+            <span className="font-mono font-semibold text-emerald-600 dark:text-emerald-400">
+              +{formatMoney(totalIncome, currency)}
+            </span>{" "}
+            · Expenses:{" "}
+            <span className="font-mono font-semibold text-rose-600 dark:text-rose-400">
+              -{formatMoney(totalExpense, currency)}
+            </span>
+          </span>
+          <span
+            className={`font-mono font-semibold ${
+              totalIncome - totalExpense >= 0
+                ? "text-emerald-600 dark:text-emerald-400"
+                : "text-rose-600 dark:text-rose-400"
+            }`}
+          >
+            Net: {formatMoney(totalIncome - totalExpense, currency)}
+          </span>
         </div>
-      </div>
-
-      {rows.length === 0 ? (
-        <Empty className="border bg-card py-14">
-          <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <ArrowLeftRight />
-            </EmptyMedia>
-            <EmptyTitle>No transactions found</EmptyTitle>
-            <EmptyDescription>
-              Try adjusting your filters or record a new expense, income, or
-              transfer.
-            </EmptyDescription>
-          </EmptyHeader>
-        </Empty>
-      ) : (
-        <Card className="gap-0 overflow-hidden py-0">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Date</TableHead>
-                <TableHead>Type</TableHead>
-                <TableHead>Category / Details</TableHead>
-                <TableHead>Account</TableHead>
-                <TableHead className="hidden md:table-cell">Branch</TableHead>
-                <TableHead className="text-right">Amount</TableHead>
-                {canDelete && <TableHead className="w-12" />}
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {rows.map((tx) => {
-                const info = FINANCE_TX_TYPE_META[tx.type];
-                return (
-                  <TableRow key={tx.id}>
-                    <TableCell className="whitespace-nowrap text-xs">
-                      {formatShortDate(tx.occurredAt)}
-                    </TableCell>
-                    <TableCell>
-                      <Badge variant={info.badgeVariant} className="text-[10px]">
-                        {info.label}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="max-w-[260px]">
-                      <div className="truncate text-xs font-medium">
-                        {tx.type === "transfer"
-                          ? `Transfer → ${accMap.get(tx.toAccountId ?? 0) ?? "Account"}`
-                          : (catMap.get(tx.categoryId ?? 0) ?? "Uncategorized")}
-                      </div>
-                      {(tx.note || tx.reference) && (
-                        <div className="truncate text-[11px] text-muted-foreground">
-                          {[tx.reference, tx.note].filter(Boolean).join(" · ")}
-                        </div>
-                      )}
-                    </TableCell>
-                    <TableCell className="text-xs">
-                      {accMap.get(tx.accountId) ?? "—"}
-                    </TableCell>
-                    <TableCell className="hidden text-xs text-muted-foreground md:table-cell">
-                      {branchMap.get(tx.branchId) ?? "—"}
-                    </TableCell>
-                    <TableCell
-                      className={`text-right font-mono text-xs font-semibold whitespace-nowrap ${
-                        tx.type === "income"
-                          ? "text-emerald-500"
-                          : tx.type === "expense"
-                            ? "text-rose-500"
-                            : ""
-                      }`}
-                    >
-                      {tx.type === "income"
-                        ? "+"
-                        : tx.type === "expense"
-                          ? "-"
-                          : ""}
-                      {formatMoney(tx.amount, currency)}
-                    </TableCell>
-                    {canDelete && (
-                      <TableCell className="text-right">
-                        <Button
-                          variant="ghost"
-                          size="icon-xs"
-                          className="text-muted-foreground hover:text-destructive"
-                          onClick={() => void handleDelete(tx)}
-                          aria-label="Delete transaction"
-                        >
-                          <Trash2 className="size-3.5" />
-                        </Button>
-                      </TableCell>
-                    )}
-                  </TableRow>
-                );
-              })}
-            </TableBody>
-            <TableFooter className="bg-muted/60 font-semibold">
-              <TableRow>
-                <TableCell colSpan={5} className="text-xs">
-                  Summary ({rows.length} entries) · Income:{" "}
-                  <span className="font-mono text-emerald-500">
-                    +{formatMoney(totalIncome, currency)}
-                  </span>{" "}
-                  · Expenses:{" "}
-                  <span className="font-mono text-rose-500">
-                    -{formatMoney(totalExpense, currency)}
-                  </span>
-                </TableCell>
-                <TableCell
-                  className={`text-right font-mono text-xs ${
-                    totalIncome - totalExpense >= 0
-                      ? "text-emerald-500"
-                      : "text-rose-500"
-                  }`}
-                >
-                  {formatMoney(totalIncome - totalExpense, currency)}
-                </TableCell>
-                {canDelete && <TableCell />}
-              </TableRow>
-            </TableFooter>
-          </Table>
-        </Card>
       )}
     </div>
   );

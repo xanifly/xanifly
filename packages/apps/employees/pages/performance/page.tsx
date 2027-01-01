@@ -194,7 +194,7 @@ export default function HrmPerformancePage() {
                 const st = (r.status as RatingStatus) || "published";
                 const stMeta = RATING_STATUS_META[st];
                 const emp = state.data?.staffMap.get(Number(r.entityId ?? 0));
-                const empName = emp?.name ?? r.entityName ?? "Employee";
+                const empName = emp?.name ?? "Employee";
                 return (
                   <TableRow
                     key={r.id}

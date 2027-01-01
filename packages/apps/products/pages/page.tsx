@@ -16,7 +16,7 @@ import {
   Warehouse,
 } from "lucide-react";
 import { navigate } from "xanix";
-import { Auth, Drawer, extractRelationId, orgBranchHref } from "xanos";
+import { Drawer, extractRelationId, orgBranchHref } from "xanos";
 import { useSync } from "xansync";
 import { InventoryStockModel } from "@xanos/inventory/db";
 import { useUserBranchWorkspace } from "xanos/hooks";
@@ -158,7 +158,6 @@ function buildBuckets(values: readonly number[], bucketCount = 8): number[] {
 }
 
 export default function ProductsOverviewPage() {
-  const user = Auth.data()!;
   const workspace = useUserBranchWorkspace();
   const orgId = workspace?.org.id ?? 0;
   const branchId = workspace?.branch.id ?? 0;
@@ -214,7 +213,6 @@ export default function ProductsOverviewPage() {
   }, [orgId, branchId]);
 
   const bundle = bundleRaw ?? EMPTY_CATALOG_BUNDLE;
-  const meta = metaRaw ?? EMPTY_PRODUCT_META;
   const isLoading = isBundleLoading || isStockLoading;
 
   const scopedBundle = useMemo<CatalogBundle>(() => {

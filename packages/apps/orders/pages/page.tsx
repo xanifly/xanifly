@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 import { navigate } from "xanix";
 import { useSync } from "xansync";
-import { Auth, Drawer, orgBranchHref } from "xanos";
+import { Drawer, orgBranchHref } from "xanos";
 import { useUrlFilters, useUserBranchWorkspace } from "xanos/hooks";
 import {
   DateRangeFilter,
@@ -125,11 +125,9 @@ function buildBuckets(values: number[], size = 8): number[] {
 }
 
 export default function OrdersOverviewPage() {
-  const user = Auth.data()!;
   const workspace = useUserBranchWorkspace();
   const orgId = workspace?.org.id ?? 0;
   const activeBranchId = workspace?.branch.id ?? 0;
-  const orgName = workspace?.org.name ?? "Store";
   const branchName = workspace?.branch.name ?? "Main Branch";
   const currency = workspace?.org.currency || "BDT";
   const baseHref = workspace
@@ -137,9 +135,6 @@ export default function OrdersOverviewPage() {
     : "/orders";
 
   const canCreate = ordersPermission.has("create");
-  const canManage = ordersPermission.has("manage");
-  const canCancel = ordersPermission.has("cancel");
-  const canDelete = ordersPermission.has("delete");
 
   const isOwner = Boolean(workspace?.org.isOwner);
   const allowedBranches = useMemo(

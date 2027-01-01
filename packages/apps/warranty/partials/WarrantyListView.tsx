@@ -3,6 +3,7 @@ import {
   CheckCircle2,
   Download,
   ListTodo,
+  MoreHorizontal,
   Pencil,
   Plus,
   Printer,
@@ -16,6 +17,11 @@ import {
   Badge,
   Button,
   DataTable,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
   SectionPageHeader,
   Skeleton,
   toast,
@@ -645,23 +651,20 @@ export function WarrantyListView({
       {
         accessorKey: "claimNo",
         meta: {
-          label: "Claim",
+          label: "Claim #",
           skeleton: () => <Skeleton className="h-4 w-28" />,
         },
-        header: "Claim",
+        header: "Claim #",
         cell: ({ row }) => {
           const r = row.original;
           const dir = r.direction as WarrantyDirection;
           const dirMeta = WARRANTY_DIRECTION_META[dir];
           return (
-            <div className="flex flex-col items-start gap-1">
-              <span className="font-mono text-xs font-medium">{r.claimNo}</span>
-              <Badge
-                variant="outline"
-                className={`text-[10px] ${dirMeta?.className ?? ""}`}
-              >
+            <div className="min-w-28">
+              <div className="font-mono text-xs font-medium">{r.claimNo}</div>
+              <div className="text-[11px] text-muted-foreground">
                 {dirMeta?.shortLabel ?? dir}
-              </Badge>
+              </div>
             </div>
           );
         },
@@ -669,25 +672,25 @@ export function WarrantyListView({
       {
         accessorKey: "productName",
         meta: {
-          label: "Product",
-          skeleton: () => <Skeleton className="h-4 w-36" />,
+          label: "Item",
+          skeleton: () => <Skeleton className="h-4 w-40" />,
         },
-        header: "Product",
+        header: "Item",
         cell: ({ row }) => {
           const r = row.original;
           return (
-            <div>
-              <div className="text-sm font-medium">
+            <div className="max-w-xs min-w-40">
+              <div className="truncate text-sm font-medium">
                 {r.productName}
                 {Number(r.quantity) > 1 && (
-                  <span className="ml-1.5 text-xs text-muted-foreground">
+                  <span className="ml-1.5 font-mono text-xs font-normal text-muted-foreground">
                     ×{r.quantity}
                   </span>
                 )}
               </div>
               {r.serialNumber && (
-                <div className="font-mono text-[11px] text-muted-foreground">
-                  SN: {r.serialNumber}
+                <div className="truncate font-mono text-[11px] text-muted-foreground">
+                  {r.serialNumber}
                 </div>
               )}
             </div>
@@ -698,55 +701,32 @@ export function WarrantyListView({
         id: "party",
         enableSorting: false,
         meta: {
-          label: "Party",
-          skeleton: () => <Skeleton className="h-4 w-28" />,
+          label: "Customer / Supplier",
+          skeleton: () => <Skeleton className="h-4 w-32" />,
         },
-        header: "Party",
+        header: "Customer / Supplier",
         cell: ({ row }) => {
           const r = row.original;
           const custId = extractRelationId(r.customer);
           const suppId = extractRelationId(r.supplier);
           const customer = custId ? customerMap.get(custId) : undefined;
           const supplier = suppId ? supplierMap.get(suppId) : undefined;
+          const primary =
+            r.direction === "supplier_send"
+              ? (supplier ?? customer)
+              : (customer ?? supplier);
 
-          if (!supplier && !customer) {
+          if (!primary) {
             return <span className="text-muted-foreground">—</span>;
           }
           return (
-            <div className="text-xs">
-              {supplier && (
-                <div className="truncate">
-                  <span className="text-muted-foreground">Sup: </span>
-                  {supplier.name}
+            <div className="max-w-44 min-w-28">
+              <div className="truncate text-sm">{primary.name}</div>
+              {primary.phone && (
+                <div className="truncate font-mono text-[11px] text-muted-foreground">
+                  {primary.phone}
                 </div>
               )}
-              {customer && (
-                <div className="truncate">
-                  <span className="text-muted-foreground">Cust: </span>
-                  {customer.name}
-                </div>
-              )}
-            </div>
-          );
-        },
-      },
-      {
-        accessorKey: "givenDate",
-        meta: {
-          label: "Given / Duration",
-          skeleton: () => <Skeleton className="h-4 w-24" />,
-        },
-        header: "Given / Duration",
-        cell: ({ row }) => {
-          const r = row.original;
-          return (
-            <div className="text-xs whitespace-nowrap">
-              <div>{formatShortDate(r.givenDate)}</div>
-              <div className="text-muted-foreground">
-                {Number(r.durationDays) === 30
-                  ? "1 month (30d)"
-                  : `${r.durationDays ?? 0} days`}
-              </div>
             </div>
           );
         },
@@ -754,10 +734,10 @@ export function WarrantyListView({
       {
         accessorKey: "expectedReturnDate",
         meta: {
-          label: "Expected Return",
-          skeleton: () => <Skeleton className="h-4 w-24" />,
+          label: "Return",
+          skeleton: () => <Skeleton className="h-4 w-28" />,
         },
-        header: "Expected Return",
+        header: "Return",
         cell: ({ row }) => {
           const r = row.original;
           const status = r.status as WarrantyStatus;
@@ -772,33 +752,32 @@ export function WarrantyListView({
                 className={
                   overdue
                     ? "font-medium text-rose-600 dark:text-rose-400"
-                    : ""
+                    : "font-medium"
                 }
               >
-                {formatShortDate(expected)}
+                {expected ? formatShortDate(expected) : formatShortDate(r.givenDate)}
               </div>
-              {!closed && expected && (
-                <div
-                  className={`text-[11px] ${
-                    overdue
-                      ? "font-medium text-rose-600 dark:text-rose-400"
-                      : daysLeft <= 3
+              <div
+                className={`text-[11px] ${
+                  overdue
+                    ? "font-medium text-rose-600 dark:text-rose-400"
+                    : closed
+                      ? "text-emerald-600 dark:text-emerald-400"
+                      : daysLeft <= 3 && expected
                         ? "text-amber-600 dark:text-amber-400"
                         : "text-muted-foreground"
-                  }`}
-                >
-                  {overdue
+                }`}
+              >
+                {closed && r.returnedDate
+                  ? `Done ${formatShortDate(r.returnedDate)}`
+                  : overdue
                     ? `${Math.abs(daysLeft)}d overdue`
-                    : daysLeft === 0
-                      ? "Due today"
-                      : `${daysLeft}d left`}
-                </div>
-              )}
-              {closed && r.returnedDate && (
-                <div className="text-[11px] text-emerald-600 dark:text-emerald-400">
-                  Completed {formatShortDate(r.returnedDate)}
-                </div>
-              )}
+                    : expected
+                      ? daysLeft === 0
+                        ? "Due today"
+                        : `${daysLeft}d left`
+                      : `Given ${formatShortDate(r.givenDate)}`}
+              </div>
             </div>
           );
         },
@@ -828,13 +807,14 @@ export function WarrantyListView({
         enableSorting: false,
         enableHiding: false,
         meta: {
-          headerClassName: "w-48 text-right",
+          headerClassName: "w-32 text-right",
           cellClassName: "text-right",
         },
         header: () => null,
         cell: ({ row }) => {
           const r = row.original;
           const closed = isWarrantyClosed(r.status as WarrantyStatus);
+          const hasTask = hasTasksApp && taskByClaimId.has(Number(r.id));
           return (
             <div className="inline-flex items-center justify-end gap-1">
               {canManage && !closed && (
@@ -844,70 +824,59 @@ export function WarrantyListView({
                   variant="outline"
                   className="h-7 px-2 text-xs"
                   onClick={() => handleMarkCompleted(r)}
-                  title="Mark as Complete"
                 >
                   <CheckCircle2 className="mr-1 size-3.5 text-emerald-600" />
                   Complete
                 </Button>
               )}
-              <Button
-                type="button"
-                size="icon-sm"
-                variant="ghost"
-                onClick={() => handlePrintSlip(r)}
-                title="Print Claim Invoice"
-              >
-                <Printer className="size-3.5" />
-              </Button>
-              <Button
-                type="button"
-                size="icon-sm"
-                variant="ghost"
-                onClick={() => void handleDownloadInvoice(r)}
-                title="Download PDF Invoice"
-              >
-                <Download className="size-3.5" />
-              </Button>
-              {hasTasksApp && !closed && (() => {
-                const hasTask = taskByClaimId.has(Number(r.id));
-                return (
-                  <Button
-                    type="button"
-                    size="icon-sm"
-                    variant="ghost"
-                    className={hasTask ? "text-primary hover:text-primary" : ""}
-                    onClick={() => handleOpenTask(r)}
-                    title={
-                      hasTask ? "View Follow-up Task" : "Create Follow-up Task"
-                    }
-                  >
-                    <ListTodo className="size-3.5" />
-                  </Button>
-                );
-              })()}
-              {canManage && (
-                <Button
-                  type="button"
-                  size="icon-sm"
-                  variant="ghost"
-                  onClick={() => openEdit(r)}
-                  title="Edit"
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  render={
+                    <Button
+                      type="button"
+                      size="icon-sm"
+                      variant="ghost"
+                      aria-label="Actions"
+                    />
+                  }
                 >
-                  <Pencil className="size-3.5" />
-                </Button>
-              )}
-              {canDelete && (
-                <Button
-                  type="button"
-                  size="icon-sm"
-                  variant="ghost"
-                  className="text-destructive hover:text-destructive"
-                  onClick={() => handleDelete(r)}
-                  title="Delete"
-                >
-                  <Trash2 className="size-3.5" />
-                </Button>
-              )}
+                  <MoreHorizontal className="size-4" />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-44">
+                  {canManage && (
+                    <DropdownMenuItem onClick={() => openEdit(r)}>
+                      <Pencil className="mr-2 size-3.5" />
+                      Edit
+                    </DropdownMenuItem>
+                  )}
+                  {hasTasksApp && !closed && (
+                    <DropdownMenuItem onClick={() => handleOpenTask(r)}>
+                      <ListTodo className="mr-2 size-3.5" />
+                      {hasTask ? "View Task" : "Add Task"}
+                    </DropdownMenuItem>
+                  )}
+                  <DropdownMenuItem onClick={() => handlePrintSlip(r)}>
+                    <Printer className="mr-2 size-3.5" />
+                    Print Invoice
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => void handleDownloadInvoice(r)}>
+                    <Download className="mr-2 size-3.5" />
+                    Download PDF
+                  </DropdownMenuItem>
+                  {canDelete && (
+                    <>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem
+                        variant="destructive"
+                        onClick={() => handleDelete(r)}
+                      >
+                        <Trash2 className="mr-2 size-3.5" />
+                        Delete
+                      </DropdownMenuItem>
+                    </>
+                  )}
+                </DropdownMenuContent>
+              </DropdownMenu>
             </div>
           );
         },

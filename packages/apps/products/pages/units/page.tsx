@@ -25,7 +25,6 @@ import {
   SectionPageHeader,
   toast,
   type ColumnDef,
-  type SortingState,
 } from "xanos/ui";
 import { ProductUnitModel } from "../../db";
 import { mapUnitRow, type ProductUnitRow } from "../../lib/productUtils";

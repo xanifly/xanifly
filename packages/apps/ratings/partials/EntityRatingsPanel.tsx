@@ -12,7 +12,6 @@ export interface EntityRatingsPanelProps {
   sourceApp: string;
   entityType: string;
   entityId: number;
-  entityName?: string;
   defaultCriteria?: string[];
   allowEdit?: boolean;
   title?: string;
@@ -22,7 +21,6 @@ export function EntityRatingsPanel({
   sourceApp,
   entityType,
   entityId,
-  entityName,
   defaultCriteria,
   allowEdit,
   title = "Ratings & Feedback",
@@ -60,7 +58,6 @@ export function EntityRatingsPanel({
         sourceApp,
         entityType,
         entityId,
-        entityName,
         defaultCriteria,
         allowEdit,
         onChanged: () => void state.reload(),

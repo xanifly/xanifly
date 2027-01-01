@@ -47,9 +47,6 @@ class RatingSchema extends Model {
       .nullable()
       .index()
       .comment("Optional sub-group key within the target entity"),
-    entityName: XQL.string(160)
-      .nullable()
-      .comment("Cached display name of the rated entity for fast listing"),
     status: XQL.enum(["published", "flagged", "resolved"])
       .default("published")
       .index()

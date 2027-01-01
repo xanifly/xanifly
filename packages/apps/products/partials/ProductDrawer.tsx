@@ -230,11 +230,11 @@ function ProductTypeSelectField({
               ? "Digital Product"
               : value === "service"
                 ? "Service"
-                : "Physical (Shippable)"}
+                : "Physical"}
           </SelectValue>
         </SelectTrigger>
         <SelectContent>
-          <SelectItem value="physical">Physical (Shippable)</SelectItem>
+          <SelectItem value="physical">Physical</SelectItem>
           <SelectItem value="digital">Digital Product</SelectItem>
           <SelectItem value="service">Service</SelectItem>
         </SelectContent>

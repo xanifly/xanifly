@@ -33,7 +33,36 @@ export default function SocialOverviewPage() {
 
   const statsState = useSync(async () => {
     if (!orgId) return null;
-    const [
+    const [pages, postRows, commentRows] = await Promise.all([
+      listConnectedSocialPages({ orgId }),
+      SocialPostModel.find({
+        where: { organization: orgId },
+        select: { status: true },
+        cache: true,
+      }) as Promise<Array<{ status?: string }>>,
+      SocialCommentModel.find({
+        where: { organization: orgId },
+        select: { status: true },
+        cache: true,
+      }) as Promise<Array<{ status?: string }>>,
+    ]);
+    let published = 0;
+    let scheduled = 0;
+    let drafts = 0;
+    for (const p of postRows ?? []) {
+      if (p.status === "published") published += 1;
+      else if (p.status === "scheduled") scheduled += 1;
+      else if (p.status === "draft") drafts += 1;
+    }
+    let pendingComments = 0;
+    let repliedComments = 0;
+    let hiddenComments = 0;
+    for (const c of commentRows ?? []) {
+      if (c.status === "pending") pendingComments += 1;
+      else if (c.status === "replied") repliedComments += 1;
+      else if (c.status === "hidden") hiddenComments += 1;
+    }
+    return {
       pages,
       published,
       scheduled,
@@ -41,23 +70,6 @@ export default function SocialOverviewPage() {
       pendingComments,
       repliedComments,
       hiddenComments,
-    ] = await Promise.all([
-      listConnectedSocialPages({ orgId }),
-      SocialPostModel.count({ organization: orgId, status: "published" }, { cache: true }),
-      SocialPostModel.count({ organization: orgId, status: "scheduled" }, { cache: true }),
-      SocialPostModel.count({ organization: orgId, status: "draft" }, { cache: true }),
-      SocialCommentModel.count({ organization: orgId, status: "pending" }, { cache: true }),
-      SocialCommentModel.count({ organization: orgId, status: "replied" }, { cache: true }),
-      SocialCommentModel.count({ organization: orgId, status: "hidden" }, { cache: true }),
-    ]);
-    return {
-      pages,
-      published: Number(published ?? 0),
-      scheduled: Number(scheduled ?? 0),
-      drafts: Number(drafts ?? 0),
-      pendingComments: Number(pendingComments ?? 0),
-      repliedComments: Number(repliedComments ?? 0),
-      hiddenComments: Number(hiddenComments ?? 0),
     };
   }, [orgId]);
 

@@ -1,17 +1,20 @@
 import { useEffect, useMemo, useState } from "react";
+import { useSync } from "xansync";
 import {
   Check,
   ChevronDown,
+  ExternalLink,
   Loader2,
   MapPin,
   Package,
   Pencil,
   Phone,
   Search,
+  ShoppingBag,
   Trash2,
   X,
 } from "lucide-react";
-import { extractRelationId } from "xanos";
+import { Drawer, extractRelationId } from "xanos";
 import { CustomerModel } from "@xanos/customers/db";
 import { OrderModel } from "@xanos/orders/db";
 import {
@@ -44,6 +47,11 @@ import {
   updateShipment,
   type ShipmentMetaBundle,
 } from "../lib/shipmentData";
+import {
+  DEFAULT_SHIPMENT_SETTINGS,
+  getShipmentSettings,
+  getZonesForCourier,
+} from "../lib/shipmentSettings";
 import {
   SHIPMENT_COURIERS,
   SHIPMENT_STATUS_META,
@@ -108,13 +116,95 @@ export function ShipmentDrawer({
   const [address, setAddress] = useState("");
   const [city, setCity] = useState("");
   const [courierName, setCourierName] = useState("Steadfast");
+  const [selectedZone, setSelectedZone] = useState("");
   const [trackingCode, setTrackingCode] = useState("");
   const [shippingFee, setShippingFee] = useState("60");
+
+  const linkedOrderState = useSync(async () => {
+    if (!open || !orgId || !shipment) return null;
+    if (!shipment.orderId && !shipment.orderNumber) return null;
+    try {
+      const raw: any = shipment.orderId
+        ? await OrderModel.findOne({
+            where: { id: shipment.orderId, organization: orgId },
+            select: {
+              id: true,
+              orderNumber: true,
+              status: true,
+              grandTotal: true,
+              paidAmount: true,
+              dueAmount: true,
+              paymentStatus: true,
+              itemsCount: true,
+            },
+          })
+        : await OrderModel.findOne({
+            where: { orderNumber: shipment.orderNumber!, organization: orgId },
+            select: {
+              id: true,
+              orderNumber: true,
+              status: true,
+              grandTotal: true,
+              paidAmount: true,
+              dueAmount: true,
+              paymentStatus: true,
+              itemsCount: true,
+            },
+          });
+      if (!raw) return null;
+      return {
+        id: Number(raw.id),
+        orderNumber: String(raw.orderNumber ?? shipment.orderNumber ?? ""),
+        status: String(raw.status ?? "pending"),
+        grandTotal: Number(raw.grandTotal ?? 0),
+        paidAmount: Number(raw.paidAmount ?? 0),
+        dueAmount: Number(raw.dueAmount ?? 0),
+        paymentStatus: String(raw.paymentStatus ?? "unpaid"),
+        itemsCount: Number(raw.itemsCount ?? 0),
+      };
+    } catch {
+      return null;
+    }
+  }, [open, orgId, shipment?.id, shipment?.orderId, shipment?.orderNumber]);
+  const linkedOrder = linkedOrderState.data ?? null;
+
+  const settingsState = useSync(
+    () =>
+      open && orgId
+        ? getShipmentSettings(orgId)
+        : Promise.resolve(DEFAULT_SHIPMENT_SETTINGS),
+    [open, orgId],
+  );
+  const availableZones = useMemo(
+    () =>
+      getZonesForCourier(
+        settingsState.data?.shippingZones ??
+          DEFAULT_SHIPMENT_SETTINGS.shippingZones,
+        courierName === "none" ? "" : courierName,
+      ),
+    [settingsState.data?.shippingZones, courierName],
+  );
   const [codAmount, setCodAmount] = useState("0");
   const [status, setStatus] = useState<ShipmentStatus>("pending");
   const [note, setNote] = useState("");
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (!open || !shipment || !editMode) return;
+    if (selectedZone) return;
+    if (!settingsState.data?.shippingZones) return;
+    const zones = getZonesForCourier(
+      settingsState.data.shippingZones,
+      courierName === "none" ? "" : courierName,
+    );
+    const matched = zones.find(
+      (z) => Number(z.fee) === Number(shippingFee || 0),
+    );
+    if (matched) {
+      setSelectedZone(matched.name);
+    }
+  }, [open, shipment, editMode, settingsState.data?.shippingZones, courierName]);
 
   useEffect(() => {
     if (!open) return;
@@ -129,6 +219,15 @@ export function ShipmentDrawer({
       setTrackingCode(shipment.trackingCode ?? "");
       setShippingFee(String(shipment.shippingFee ?? 0));
       setCodAmount(String(shipment.codAmount ?? 0));
+      const zonesForShipment = getZonesForCourier(
+        settingsState.data?.shippingZones ??
+          DEFAULT_SHIPMENT_SETTINGS.shippingZones,
+        shipment.courierName || "",
+      );
+      const matchedZone = zonesForShipment.find(
+        (z) => Number(z.fee) === Number(shipment.shippingFee ?? 0),
+      );
+      setSelectedZone(matchedZone ? matchedZone.name : "");
       setStatus(shipment.status);
       setNote(shipment.note ?? "");
     } else {
@@ -440,6 +539,66 @@ export function ShipmentDrawer({
                     )}
                   </div>
 
+                  {/* Linked Order */}
+                  {(linkedOrder || shipment.orderId || shipment.orderNumber) && (
+                    <div className="rounded-lg border bg-muted/30 p-3.5">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0 space-y-1">
+                          <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                            <ShoppingBag className="size-3.5" />
+                            Linked Order
+                          </div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-mono text-sm font-semibold">
+                              {linkedOrder?.orderNumber ||
+                                shipment.orderNumber ||
+                                `#${shipment.orderId}`}
+                            </span>
+                            {linkedOrder && (
+                              <Badge
+                                variant="outline"
+                                className="text-[10px] capitalize"
+                              >
+                                {linkedOrder.status.replace("_", " ")}
+                              </Badge>
+                            )}
+                          </div>
+                          {linkedOrder && (
+                            <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
+                              <span>
+                                {linkedOrder.itemsCount} item(s)
+                              </span>
+                              <span className="font-mono font-medium text-foreground">
+                                {formatMoney(linkedOrder.grandTotal, currency)}
+                              </span>
+                              <span className="capitalize">
+                                {linkedOrder.paymentStatus}
+                              </span>
+                            </div>
+                          )}
+                        </div>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="xs"
+                          className="shrink-0"
+                          onClick={() =>
+                            Drawer.open("orders:view", {
+                              orderId: linkedOrder?.id ?? shipment.orderId ?? undefined,
+                              orderNumber:
+                                linkedOrder?.orderNumber ??
+                                shipment.orderNumber ??
+                                undefined,
+                            })
+                          }
+                        >
+                          <ExternalLink className="mr-1 size-3" />
+                          View Order
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+
                   {/* Recipient */}
                   <div className="space-y-2 border-y py-4">
                     <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
@@ -676,7 +835,12 @@ export function ShipmentDrawer({
                     <div className="grid grid-cols-2 gap-3">
                       <Select
                         value={courierName}
-                        onValueChange={(v) => setCourierName(v ?? "none")}
+                        disabled={Boolean(shipment)}
+                        onValueChange={(v) => {
+                          const nextCourier = v ?? "none";
+                          setCourierName(nextCourier);
+                          setSelectedZone("");
+                        }}
                       >
                         <SelectTrigger className="h-9 w-full">
                           <SelectValue>
@@ -723,6 +887,43 @@ export function ShipmentDrawer({
                     <Label className="text-xs text-muted-foreground">
                       Charges & Note
                     </Label>
+                    {availableZones.length > 0 && (
+                      <div className="space-y-1">
+                        <span className="text-[11px] text-muted-foreground">
+                          Delivery Zone
+                        </span>
+                        <Select
+                          value={selectedZone || "__none__"}
+                          disabled={Boolean(shipment)}
+                          onValueChange={(v) => {
+                            const zoneName = !v || v === "__none__" ? "" : v;
+                            setSelectedZone(zoneName);
+                            const matched = availableZones.find(
+                              (z) => z.name === zoneName,
+                            );
+                            if (matched) {
+                              setShippingFee(String(matched.fee));
+                            }
+                          }}
+                        >
+                          <SelectTrigger className="h-9 w-full">
+                            <SelectValue placeholder="Select zone to auto-fill fee">
+                              {selectedZone || "Select zone to auto-fill fee"}
+                            </SelectValue>
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="__none__">
+                              Manual fee
+                            </SelectItem>
+                            {availableZones.map((zone) => (
+                              <SelectItem key={zone.name} value={zone.name}>
+                                {zone.name} — {formatMoney(zone.fee, currency)}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    )}
                     <div className="grid grid-cols-2 gap-3">
                       <div className="space-y-1">
                         <span className="text-[11px] text-muted-foreground">
@@ -733,9 +934,19 @@ export function ShipmentDrawer({
                           min="0"
                           step="0.01"
                           value={shippingFee}
+                          disabled={Boolean(shipment) || Boolean(selectedZone)}
                           onChange={(e) => setShippingFee(e.target.value)}
                           className="h-9 font-mono"
                         />
+                        {shipment ? (
+                          <p className="text-[10px] text-muted-foreground">
+                            Locked after shipment creation.
+                          </p>
+                        ) : selectedZone ? (
+                          <p className="text-[10px] text-muted-foreground">
+                            Locked to {selectedZone}. Select Manual fee to edit.
+                          </p>
+                        ) : null}
                       </div>
                       <div className="space-y-1">
                         <span className="text-[11px] text-muted-foreground">
@@ -746,6 +957,7 @@ export function ShipmentDrawer({
                           min="0"
                           step="0.01"
                           value={codAmount}
+                          disabled={Boolean(shipment)}
                           onChange={(e) => setCodAmount(e.target.value)}
                           className="h-9 font-mono"
                         />

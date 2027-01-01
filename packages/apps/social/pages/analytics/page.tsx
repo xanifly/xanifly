@@ -12,40 +12,51 @@ export default function SocialAnalyticsPage() {
 
   const state = useSync(async () => {
     if (!orgId) return null;
-    const [
+    const [postRows, commentRows] = await Promise.all([
+      SocialPostModel.find({
+        where: { organization: orgId },
+        select: { status: true },
+        cache: true,
+      }) as Promise<Array<{ status?: string }>>,
+      SocialCommentModel.find({
+        where: { organization: orgId },
+        select: { status: true, aiReplied: true },
+        cache: true,
+      }) as Promise<Array<{ status?: string; aiReplied?: boolean }>>,
+    ]);
+    let published = 0;
+    let scheduled = 0;
+    let draft = 0;
+    let failed = 0;
+    for (const p of postRows ?? []) {
+      if (p.status === "published") published += 1;
+      else if (p.status === "scheduled") scheduled += 1;
+      else if (p.status === "draft") draft += 1;
+      else if (p.status === "failed") failed += 1;
+    }
+    let pendingComments = 0;
+    let repliedComments = 0;
+    let aiRepliedComments = 0;
+    let hiddenComments = 0;
+    for (const c of commentRows ?? []) {
+      if (c.status === "pending") pendingComments += 1;
+      else if (c.status === "replied") repliedComments += 1;
+      else if (c.status === "hidden") hiddenComments += 1;
+      if (c.aiReplied) aiRepliedComments += 1;
+    }
+    const total = (commentRows ?? []).length;
+    const responseRate =
+      total > 0 ? Math.round((repliedComments / total) * 100) : 0;
+    return {
       published,
       scheduled,
       draft,
       failed,
-      totalComments,
+      totalComments: total,
       pendingComments,
       repliedComments,
       aiRepliedComments,
       hiddenComments,
-    ] = await Promise.all([
-      SocialPostModel.count({ organization: orgId, status: "published" }),
-      SocialPostModel.count({ organization: orgId, status: "scheduled" }),
-      SocialPostModel.count({ organization: orgId, status: "draft" }),
-      SocialPostModel.count({ organization: orgId, status: "failed" }),
-      SocialCommentModel.count({ organization: orgId }),
-      SocialCommentModel.count({ organization: orgId, status: "pending" }),
-      SocialCommentModel.count({ organization: orgId, status: "replied" }),
-      SocialCommentModel.count({ organization: orgId, aiReplied: true }),
-      SocialCommentModel.count({ organization: orgId, status: "hidden" }),
-    ]);
-    const total = Number(totalComments ?? 0);
-    const replied = Number(repliedComments ?? 0);
-    const responseRate = total > 0 ? Math.round((replied / total) * 100) : 0;
-    return {
-      published: Number(published ?? 0),
-      scheduled: Number(scheduled ?? 0),
-      draft: Number(draft ?? 0),
-      failed: Number(failed ?? 0),
-      totalComments: total,
-      pendingComments: Number(pendingComments ?? 0),
-      repliedComments: replied,
-      aiRepliedComments: Number(aiRepliedComments ?? 0),
-      hiddenComments: Number(hiddenComments ?? 0),
       responseRate,
     };
   }, [orgId]);

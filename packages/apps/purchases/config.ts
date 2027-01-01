@@ -71,24 +71,50 @@ const config: AppConfig = {
         parameters: { type: "object", properties: {} },
         async execute(_args, ctx) {
           const month = getDhakaMonthRange();
-          const orgWhere = { organization: ctx.orgId };
-          const validStatus = { notIn: ["cancelled"] as const };
-          const [total, orderedCount, receivedCount, monthTotal, allTotal, allDue] =
-            await Promise.all([
-              PurchaseModel.count(orgWhere),
-              PurchaseModel.count({ ...orgWhere, status: "ordered" }),
-              PurchaseModel.count({ ...orgWhere, status: "received" }),
-              PurchaseModel.sum("totalAmount", { ...orgWhere, status: validStatus, createdAt: { between: [month.start, month.end] } }),
-              PurchaseModel.sum("totalAmount", { ...orgWhere, status: validStatus }),
-              PurchaseModel.sum("dueAmount", { ...orgWhere, status: validStatus }),
-            ]);
+          const monthStart = month.start.getTime();
+          const monthEnd = month.end.getTime();
+          const rows = (await PurchaseModel.find({
+            where: { organization: ctx.orgId },
+            select: {
+              status: true,
+              totalAmount: true,
+              dueAmount: true,
+              createdAt: true,
+            },
+          })) as Array<{
+            status?: string;
+            totalAmount?: number;
+            dueAmount?: number;
+            createdAt?: string | Date;
+          }>;
+
+          let orderedCount = 0;
+          let receivedCount = 0;
+          let monthTotal = 0;
+          let allTotal = 0;
+          let allDue = 0;
+
+          for (const row of rows ?? []) {
+            const status = String(row.status ?? "");
+            if (status === "ordered") orderedCount += 1;
+            if (status === "received") receivedCount += 1;
+            if (status === "cancelled") continue;
+            const totalAmount = Number(row.totalAmount ?? 0);
+            allTotal += totalAmount;
+            allDue += Number(row.dueAmount ?? 0);
+            const ts = row.createdAt ? new Date(row.createdAt).getTime() : 0;
+            if (Number.isFinite(ts) && ts >= monthStart && ts <= monthEnd) {
+              monthTotal += totalAmount;
+            }
+          }
+
           const data = {
-            total: Number(total ?? 0),
-            ordered: Number(orderedCount ?? 0),
-            received: Number(receivedCount ?? 0),
-            thisMonth: Number(monthTotal ?? 0),
-            allTimeTotal: Number(allTotal ?? 0),
-            totalDue: Number(allDue ?? 0),
+            total: (rows ?? []).length,
+            ordered: orderedCount,
+            received: receivedCount,
+            thisMonth: monthTotal,
+            allTimeTotal: allTotal,
+            totalDue: allDue,
           };
           return {
             ok: true,

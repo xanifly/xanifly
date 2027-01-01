@@ -41,6 +41,8 @@ import {
   toast,
 } from "xanos/ui";
 import { CustomerModel } from "@xanos/customers/db";
+import { ShipmentModel } from "@xanos/shipments/db";
+import { mapShipmentRow, type ShipmentRow } from "@xanos/shipments/utils";
 import { WarrantyModel, type WarrantyUnit } from "@xanos/warranty/db";
 import {
   formatShortDate,
@@ -169,14 +171,34 @@ export function OrderDetailDrawer({
   const [optSaving, setOptSaving] = useState(false);
 
   const [busy, setBusy] = useState(false);
+  const [existingShipment, setExistingShipment] = useState<ShipmentRow | null>(
+    null,
+  );
 
   useEffect(() => {
     if (!open || !order) return;
     setPaidInput(String(order.paidAmount ?? 0));
     setNoteInput(order.note || "");
     setCustomerDetail(null);
+    setExistingShipment(null);
 
     let active = true;
+    if (hasShipmentsApp && order.id) {
+      ShipmentModel.find({
+        where: { organization: orgId, order: order.id },
+        order: { id: "desc" },
+      })
+        .then((rows) => {
+          if (!active) return;
+          const activeRow = (rows as Array<any>).find(
+            (r) => r.status !== "cancelled",
+          );
+          setExistingShipment(activeRow ? mapShipmentRow(activeRow) : null);
+        })
+        .catch(() => {
+          if (active) setExistingShipment(null);
+        });
+    }
     setLoadingItems(true);
     setItemWarranties(new Map());
     fetchOrderItems(orgId, order.id)
@@ -402,7 +424,7 @@ export function OrderDetailDrawer({
                     </span>
                   )}
 
-                  {showCreateShipment && (
+                  {showCreateShipment && !existingShipment && (
                     <Button
                       size="sm"
                       className="h-9"
@@ -414,7 +436,14 @@ export function OrderDetailDrawer({
                             branchId: order.branchId,
                           },
                           {
-                            onSuccess: () => {
+                            onSuccess: (created: any) => {
+                              if (created?.id) {
+                                setExistingShipment(
+                                  "organizationId" in created
+                                    ? (created as ShipmentRow)
+                                    : mapShipmentRow(created),
+                                );
+                              }
                               toast.add({
                                 title: `Shipment created for ${order.orderNumber}.`,
                                 type: "success",
@@ -427,6 +456,47 @@ export function OrderDetailDrawer({
                     >
                       <Truck className="mr-1.5 size-3.5" />
                       Create Shipment
+                    </Button>
+                  )}
+
+                  {hasShipmentsApp && existingShipment && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="h-9 gap-1.5 border-violet-500/30 bg-violet-500/5 text-xs font-medium text-violet-700 hover:bg-violet-500/15 dark:text-violet-300"
+                      onClick={() =>
+                        Drawer.open(
+                          "shipments:view",
+                          {
+                            shipment: existingShipment,
+                            onDeleted: () => {
+                              setExistingShipment(null);
+                              onUpdated(order);
+                            },
+                          },
+                          {
+                            onSuccess: (updated: any) => {
+                              if (updated?.id) {
+                                setExistingShipment(
+                                  updated.status === "cancelled"
+                                    ? null
+                                    : "organizationId" in updated
+                                      ? (updated as ShipmentRow)
+                                      : mapShipmentRow(updated),
+                                );
+                              }
+                              onUpdated(order);
+                            },
+                          },
+                        )
+                      }
+                    >
+                      <Truck className="size-3.5" />
+                      {existingShipment.shipmentNumber} ·{" "}
+                      <span className="capitalize">
+                        {existingShipment.status.replace("_", " ")}
+                      </span>
                     </Button>
                   )}
                 </div>

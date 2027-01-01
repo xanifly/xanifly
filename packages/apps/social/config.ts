@@ -77,28 +77,29 @@ const config: AppConfig = {
         scope: "workspace",
         parameters: { type: "object", properties: {} },
         async execute(_args, ctx) {
-          const orgWhere = { organization: ctx.orgId };
-          const [published, scheduled, draft, pendingComments, repliedComments, hiddenComments] =
-            await Promise.all([
-              SocialPostModel.count({ ...orgWhere, status: "published" }),
-              SocialPostModel.count({ ...orgWhere, status: "scheduled" }),
-              SocialPostModel.count({ ...orgWhere, status: "draft" }),
-              SocialCommentModel.count({ ...orgWhere, status: "pending" }),
-              SocialCommentModel.count({ ...orgWhere, status: "replied" }),
-              SocialCommentModel.count({ ...orgWhere, status: "hidden" }),
-            ]);
-          const data = {
-            posts: {
-              published: Number(published ?? 0),
-              scheduled: Number(scheduled ?? 0),
-              draft: Number(draft ?? 0),
-            },
-            comments: {
-              pending: Number(pendingComments ?? 0),
-              replied: Number(repliedComments ?? 0),
-              hidden: Number(hiddenComments ?? 0),
-            },
-          };
+          const [postRows, commentRows] = await Promise.all([
+            SocialPostModel.find({
+              where: { organization: ctx.orgId },
+              select: { status: true },
+            }) as Promise<Array<{ status?: string }>>,
+            SocialCommentModel.find({
+              where: { organization: ctx.orgId },
+              select: { status: true },
+            }) as Promise<Array<{ status?: string }>>,
+          ]);
+          const posts = { published: 0, scheduled: 0, draft: 0 };
+          for (const p of postRows ?? []) {
+            if (p.status === "published") posts.published += 1;
+            else if (p.status === "scheduled") posts.scheduled += 1;
+            else if (p.status === "draft") posts.draft += 1;
+          }
+          const comments = { pending: 0, replied: 0, hidden: 0 };
+          for (const c of commentRows ?? []) {
+            if (c.status === "pending") comments.pending += 1;
+            else if (c.status === "replied") comments.replied += 1;
+            else if (c.status === "hidden") comments.hidden += 1;
+          }
+          const data = { posts, comments };
           return {
             ok: true,
             message: `Posts: ${data.posts.published} published, ${data.posts.scheduled} scheduled. Pending comments: ${data.comments.pending}.`,

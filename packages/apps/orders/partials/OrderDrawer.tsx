@@ -3,6 +3,7 @@ import { useSync } from "xansync";
 import { Drawer } from "xanos";
 import { Finance } from "@xanos/finance/ledger";
 import {
+  AlertTriangle,
   ArrowLeft,
   ArrowRight,
   Check,
@@ -52,6 +53,12 @@ import {
   type CreateOrderLineInput,
   type OrderMetaBundle,
 } from "../lib/orderData";
+import {
+  checkDuplicateOrder,
+  checkOrderRateLimit,
+  type DuplicateOrderCheckResult,
+  type OrderRateLimitResult,
+} from "../lib/orderSettings";
 import {
   ORDER_STATUS_META,
   formatMoney,
@@ -134,7 +141,6 @@ export function OrderDrawer({
   // Totals & discounts
   const [discountType, setDiscountType] = useState<"flat" | "percent">("flat");
   const [discountText, setDiscountText] = useState("");
-  const [shippingText, setShippingText] = useState("60");
 
   // Payment & delivery (backed directly by active Finance accounts)
   const financeAccountsState = useSync(
@@ -229,7 +235,6 @@ export function OrderDrawer({
     setLines([]);
     setDiscountType("flat");
     setDiscountText("");
-    setShippingText("60");
     setSelectedFinanceAccountId("");
     setPaidText("0");
     setNote("");
@@ -350,24 +355,22 @@ export function OrderDrawer({
           ? Math.min(subtotal, (subtotal * Math.min(100, safeDisc)) / 100)
           : Math.min(subtotal, safeDisc)
         : 0;
-    const parsedShip = Number(shippingText || "0");
-    const shippingFee = Number.isFinite(parsedShip) ? Math.max(0, parsedShip) : 0;
     const taxRatio =
       subtotal > 0 ? Math.max(0, (subtotal - discountAmount) / subtotal) : 1;
     const taxAmount = Number((rawTax * taxRatio).toFixed(2));
     const grandTotal = Number(
-      Math.max(0, subtotal - discountAmount + shippingFee + taxAmount).toFixed(2),
+      Math.max(0, subtotal - discountAmount + taxAmount).toFixed(2),
     );
 
     return {
       subtotal: Number(subtotal.toFixed(2)),
       discountAmount: Number(discountAmount.toFixed(2)),
-      shippingFee: Number(shippingFee.toFixed(2)),
+      shippingFee: 0,
       taxAmount,
       grandTotal,
       itemCount: Number(itemCount.toFixed(3)),
     };
-  }, [lines, discountText, discountType, shippingText]);
+  }, [lines, discountText, discountType]);
 
   const paidNum = selectedCustomer
     ? Math.max(0, Number(paidText || "0") || 0)
@@ -381,6 +384,61 @@ export function OrderDrawer({
       setPaidText(String(totals.grandTotal));
     }
   }, [selectedCustomer, totals.grandTotal]);
+
+  const [liveDuplicate, setLiveDuplicate] =
+    useState<DuplicateOrderCheckResult | null>(null);
+  const [liveRateLimit, setLiveRateLimit] =
+    useState<OrderRateLimitResult | null>(null);
+  const productNamesKey = useMemo(
+    () =>
+      lines
+        .map((l) => l.item.productName.trim().toLowerCase())
+        .filter(Boolean)
+        .sort()
+        .join("|"),
+    [lines],
+  );
+
+  useEffect(() => {
+    if (!open || !orgId || (!selectedCustomer?.id && !selectedCustomer?.phone)) {
+      setLiveRateLimit(null);
+      return;
+    }
+    let cancelled = false;
+    void checkOrderRateLimit({
+      orgId,
+      customerId: selectedCustomer?.id ?? null,
+      customerPhone: selectedCustomer?.phone ?? null,
+    }).then((res) => {
+      if (!cancelled) {
+        setLiveRateLimit(res.isLimited ? res : null);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, orgId, selectedCustomer?.id, selectedCustomer?.phone]);
+
+  useEffect(() => {
+    if (!open || !orgId || (!selectedCustomer?.id && !selectedCustomer?.phone) || lines.length === 0) {
+      setLiveDuplicate(null);
+      return;
+    }
+    let cancelled = false;
+    void checkDuplicateOrder({
+      orgId,
+      customerId: selectedCustomer?.id ?? null,
+      customerPhone: selectedCustomer?.phone ?? null,
+      productNames: lines.map((l) => l.item.productName),
+    }).then((res) => {
+      if (!cancelled) {
+        setLiveDuplicate(res.isDuplicate ? res : null);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, orgId, selectedCustomer?.id, selectedCustomer?.phone, productNamesKey, lines.length]);
 
   const pickCustomer = (c: OrderCustomerOption | null) => {
     setSelectedCustomer(c);
@@ -434,6 +492,7 @@ export function OrderDrawer({
     const resolvedStatus: OrderStatus =
       !selectedCustomer && status === "pending" ? "confirmed" : status;
     setSaving(true);
+    let duplicateMatch: { orderNumber: string; windowMinutes: number } | null = null;
     try {
       const created = await createOrder({
         orgId,
@@ -451,11 +510,25 @@ export function OrderDrawer({
         shippingFee: totals.shippingFee,
         note,
         lines,
+        onDuplicate: (match) => {
+          duplicateMatch = {
+            orderNumber: match.matchedOrderNumber ?? "a recent order",
+            windowMinutes: match.windowMinutes,
+          };
+        },
       });
-      toast.add({
-        title: `Order ${created.orderNumber} created`,
-        type: "success",
-      });
+      toast.add(
+        duplicateMatch
+          ? {
+              title: "Duplicate order warning",
+              description: `Order ${created.orderNumber} matches ${(duplicateMatch as { orderNumber: string; windowMinutes: number }).orderNumber} placed within ${(duplicateMatch as { orderNumber: string; windowMinutes: number }).windowMinutes} min.`,
+              type: "warning",
+            }
+          : {
+              title: `Order ${created.orderNumber} created`,
+              type: "success",
+            },
+      );
       onSaved(created);
       resetForm();
       onOpenChange(false);
@@ -496,6 +569,46 @@ export function OrderDrawer({
 
             {/* Customer picker */}
             <div className="flex flex-col gap-2 border-b px-4 py-3">
+              {liveRateLimit && (
+                <div className="flex items-start gap-2 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+                  <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
+                  <span>
+                    <strong>Rate limit reached:</strong> {liveRateLimit.count} of{" "}
+                    {liveRateLimit.maxOrders} order(s) used in the last{" "}
+                    {liveRateLimit.windowMinutes} min.
+                  </span>
+                </div>
+              )}
+              {liveDuplicate && (
+                <div
+                  className={
+                    liveDuplicate.action === "block"
+                      ? "flex items-start gap-2 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive"
+                      : "flex items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-300"
+                  }
+                >
+                  <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
+                  <span>
+                    {liveDuplicate.action === "block" ? (
+                      <>
+                        <strong>Duplicate blocked:</strong> Matches{" "}
+                        <span className="font-mono font-semibold">
+                          {liveDuplicate.matchedOrderNumber}
+                        </span>{" "}
+                        placed within {liveDuplicate.windowMinutes} min.
+                      </>
+                    ) : (
+                      <>
+                        <strong>Possible duplicate:</strong> Matches{" "}
+                        <span className="font-mono font-semibold">
+                          {liveDuplicate.matchedOrderNumber}
+                        </span>{" "}
+                        placed within {liveDuplicate.windowMinutes} min.
+                      </>
+                    )}
+                  </span>
+                </div>
+              )}
               <div className="flex items-center justify-between gap-2">
                 <span className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
                   <User className="size-3.5" />
@@ -894,19 +1007,6 @@ export function OrderDrawer({
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-muted-foreground">Shipping</span>
-                  <Input
-                    type="number"
-                    step="1"
-                    min="0"
-                    placeholder="0"
-                    value={shippingText}
-                    onChange={(e) => setShippingText(e.target.value)}
-                    className="h-6 w-20 px-2 text-right font-mono text-xs"
-                  />
-                </div>
-
                 {totals.taxAmount > 0 && (
                   <div className="flex justify-between text-muted-foreground">
                     <span>Tax / VAT</span>
@@ -972,6 +1072,46 @@ export function OrderDrawer({
 
             <ScrollArea className="min-h-0 flex-1 px-4">
               <div className="space-y-5 py-4">
+                {liveRateLimit && (
+                  <div className="flex items-start gap-2 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2.5 text-xs text-destructive">
+                    <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+                    <span>
+                      <strong>Order rate limit reached:</strong> This customer already placed{" "}
+                      {liveRateLimit.count} order(s) within {liveRateLimit.windowMinutes} min (limit:{" "}
+                      {liveRateLimit.maxOrders}). Wait before placing another order.
+                    </span>
+                  </div>
+                )}
+                {liveDuplicate && (
+                  <div
+                    className={
+                      liveDuplicate.action === "block"
+                        ? "flex items-start gap-2 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2.5 text-xs text-destructive"
+                        : "flex items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2.5 text-xs text-amber-800 dark:text-amber-300"
+                    }
+                  >
+                    <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+                    <span>
+                      {liveDuplicate.action === "block" ? (
+                        <>
+                          <strong>Duplicate order blocked:</strong> Matches{" "}
+                          <span className="font-mono font-semibold">
+                            {liveDuplicate.matchedOrderNumber}
+                          </span>{" "}
+                          placed within {liveDuplicate.windowMinutes} min. Remove the matching product or wait before ordering again.
+                        </>
+                      ) : (
+                        <>
+                          <strong>Possible duplicate order:</strong> Matches{" "}
+                          <span className="font-mono font-semibold">
+                            {liveDuplicate.matchedOrderNumber}
+                          </span>{" "}
+                          placed within {liveDuplicate.windowMinutes} min. You can still place this order.
+                        </>
+                      )}
+                    </span>
+                  </div>
+                )}
                 {/* Source & Status (only when a customer is selected; Walk-in auto-uses manual & confirmed) */}
                 {selectedCustomer && (
                   <div className="grid grid-cols-2 gap-3">

@@ -58,27 +58,62 @@ const config: AppConfig = {
         parameters: { type: "object", properties: {} },
         async execute(_args, ctx) {
           const today = getDhakaDayRange(0);
-          const orgWhere = { organization: ctx.orgId };
-          const [openShifts, todaySales, cashSales, cardSales, mobileSales, dueSales, salesCount] =
-            await Promise.all([
-              PosShiftModel.count({ ...orgWhere, status: "open" }),
-              PosShiftModel.sum("totalSales", { ...orgWhere, openedAt: { between: [today.start, today.end] } }),
-              PosShiftModel.sum("cashSales", { ...orgWhere, openedAt: { between: [today.start, today.end] } }),
-              PosShiftModel.sum("cardSales", { ...orgWhere, openedAt: { between: [today.start, today.end] } }),
-              PosShiftModel.sum("mobileSales", { ...orgWhere, openedAt: { between: [today.start, today.end] } }),
-              PosShiftModel.sum("dueSales", { ...orgWhere, openedAt: { between: [today.start, today.end] } }),
-              PosShiftModel.sum("salesCount", { ...orgWhere, openedAt: { between: [today.start, today.end] } }),
-            ]);
+          const todayStart = today.start.getTime();
+          const todayEnd = today.end.getTime();
+          const shifts = (await PosShiftModel.find({
+            where: { organization: ctx.orgId },
+            select: {
+              status: true,
+              openedAt: true,
+              totalSales: true,
+              cashSales: true,
+              cardSales: true,
+              mobileSales: true,
+              dueSales: true,
+              salesCount: true,
+            },
+          })) as Array<{
+            status?: string;
+            openedAt?: string | Date;
+            totalSales?: number;
+            cashSales?: number;
+            cardSales?: number;
+            mobileSales?: number;
+            dueSales?: number;
+            salesCount?: number;
+          }>;
+
+          let openShifts = 0;
+          let todaySales = 0;
+          let cashSales = 0;
+          let cardSales = 0;
+          let mobileSales = 0;
+          let dueSales = 0;
+          let salesCount = 0;
+
+          for (const s of shifts ?? []) {
+            if (s.status === "open") openShifts += 1;
+            const ts = s.openedAt ? new Date(s.openedAt).getTime() : 0;
+            if (Number.isFinite(ts) && ts >= todayStart && ts <= todayEnd) {
+              todaySales += Number(s.totalSales ?? 0);
+              cashSales += Number(s.cashSales ?? 0);
+              cardSales += Number(s.cardSales ?? 0);
+              mobileSales += Number(s.mobileSales ?? 0);
+              dueSales += Number(s.dueSales ?? 0);
+              salesCount += Number(s.salesCount ?? 0);
+            }
+          }
+
           const data = {
             date: today.ymd,
-            openShifts: Number(openShifts ?? 0),
-            salesCount: Number(salesCount ?? 0),
-            totalSales: Number(todaySales ?? 0),
+            openShifts,
+            salesCount,
+            totalSales: todaySales,
             breakdown: {
-              cash: Number(cashSales ?? 0),
-              card: Number(cardSales ?? 0),
-              mobile: Number(mobileSales ?? 0),
-              due: Number(dueSales ?? 0),
+              cash: cashSales,
+              card: cardSales,
+              mobile: mobileSales,
+              due: dueSales,
             },
           };
           return {

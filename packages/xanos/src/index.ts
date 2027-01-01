@@ -34,6 +34,14 @@ export {
   type NotificationType,
 } from "./notifications";
 export {
+  Settings,
+  deleteSetting,
+  getNamespaceSettings,
+  getSetting,
+  setNamespaceSettings,
+  setSetting,
+} from "./settings";
+export {
   Print,
   type PrintMode,
   type PrintPaperWidth,

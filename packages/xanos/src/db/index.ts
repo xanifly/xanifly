@@ -25,6 +25,7 @@ import NotificationSchema from "./schemas/system/NotificationSchema";
 import AiTaskSchema from "./schemas/system/AiTaskSchema";
 import AiMessageSchema from "./schemas/system/AiMessageSchema";
 import AiMemorySchema from "./schemas/system/AiMemorySchema";
+import SettingSchema from "./schemas/system/SettingSchema";
 
 const GLOBAL_DB_KEY = "__XANOS_DB__";
 type GlobalWithDb = typeof globalThis & {
@@ -43,6 +44,7 @@ export {
   OrganizationTeamDepartmentSchema,
   OrganizationTeamDesignationSchema,
   OrganizationOfficeHourSchema,
+  SettingSchema,
 };
 export type {
   OrganizationTeamBloodGroup,
@@ -85,5 +87,6 @@ export const NotificationModel = db.model(NotificationSchema);
 export const AiTaskModel = db.model(AiTaskSchema);
 export const AiMessageModel = db.model(AiMessageSchema);
 export const AiMemoryModel = db.model(AiMemorySchema);
+export const SettingModel = db.model(SettingSchema);
 
 export default db;

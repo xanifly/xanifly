@@ -33,6 +33,11 @@ import {
   type OrderItemRow,
   type OrderRow,
 } from "./orderUtils";
+import {
+  checkDuplicateOrder,
+  checkOrderRateLimit,
+  type DuplicateOrderCheckResult,
+} from "./orderSettings";
 
 export type OrderMetaBundle = {
   branches: { id: number; name: string }[];
@@ -498,6 +503,7 @@ export async function createOrder({
   shippingFee,
   note,
   lines,
+  onDuplicate,
 }: {
   orgId: number;
   branchId: number;
@@ -514,6 +520,7 @@ export async function createOrder({
   shippingFee: number;
   note?: string;
   lines: readonly CreateOrderLineInput[];
+  onDuplicate?: (match: DuplicateOrderCheckResult) => void;
 }): Promise<OrderRow> {
   if (lines.length === 0) {
     throw new Error("Add at least one item to create an order.");
@@ -544,6 +551,32 @@ export async function createOrder({
     1,
     Math.round(lines.reduce((sum, l) => sum + l.quantity, 0)),
   );
+
+  const rateCheck = await checkOrderRateLimit({
+    orgId,
+    customerId: customerId || null,
+    customerPhone: customerPhone?.trim() || null,
+  });
+  if (rateCheck.isLimited) {
+    throw new Error(
+      `Order rate limit reached: maximum ${rateCheck.maxOrders} order(s) allowed per customer every ${rateCheck.windowMinutes} minute(s).`,
+    );
+  }
+
+  const dupCheck = await checkDuplicateOrder({
+    orgId,
+    customerId: customerId || null,
+    customerPhone: customerPhone?.trim() || null,
+    productNames: lines.map((l) => l.item.productName),
+  });
+  if (dupCheck.isDuplicate) {
+    if (dupCheck.action === "block") {
+      throw new Error(
+        `Duplicate order blocked: matches ${dupCheck.matchedOrderNumber ?? "a recent order"} within ${dupCheck.windowMinutes} minute(s).`,
+      );
+    }
+    onDuplicate?.(dupCheck);
+  }
 
   const shouldReserve = status === "confirmed" || status === "processing";
   const shouldDeduct = status === "shipped" || status === "delivered";

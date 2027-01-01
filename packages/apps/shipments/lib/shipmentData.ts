@@ -254,6 +254,26 @@ export async function createShipment({
   status: ShipmentStatus;
   note?: string;
 }): Promise<ShipmentRow> {
+  if (orderId) {
+    const existingRows = (await ShipmentModel.find({
+      where: { organization: orgId, order: orderId },
+      select: { id: true, shipmentNumber: true, status: true },
+      order: { id: "desc" },
+    }).catch(() => [])) as Array<{
+      id: number;
+      shipmentNumber?: string;
+      status?: string;
+    }>;
+    const activeExisting = (existingRows ?? []).find(
+      (s) => s.status !== "cancelled",
+    );
+    if (activeExisting) {
+      throw new Error(
+        `Shipment ${activeExisting.shipmentNumber ?? ""} already exists for this order.`,
+      );
+    }
+  }
+
   const now = new Date();
   const isDispatched =
     status === "dispatched" || status === "in_transit" || status === "delivered";

@@ -84,47 +84,73 @@ const config: AppConfig = {
         scope: "workspace",
         parameters: { type: "object", properties: {} },
         async execute(_args, ctx) {
-          const orgWhere = { organization: ctx.orgId };
           const today = getDhakaDayRange(0);
           const month = getDhakaMonthRange();
+          const todayStart = today.start.getTime();
+          const todayEnd = today.end.getTime();
+          const monthStart = month.start.getTime();
+          const monthEnd = month.end.getTime();
 
-          const [
-            totalBalance,
-            accountsCount,
-            todayIncome,
-            todayExpense,
-            monthIncome,
-            monthExpense,
-            allIncome,
-            allExpense,
-          ] = await Promise.all([
-            FinanceAccountModel.sum("currentBalance", { ...orgWhere, status: "active" }),
-            FinanceAccountModel.count({ ...orgWhere, status: "active" }),
-            FinanceTransactionModel.sum("amount", { ...orgWhere, type: "income", occurredAt: { between: [today.start, today.end] } }),
-            FinanceTransactionModel.sum("amount", { ...orgWhere, type: "expense", occurredAt: { between: [today.start, today.end] } }),
-            FinanceTransactionModel.sum("amount", { ...orgWhere, type: "income", occurredAt: { between: [month.start, month.end] } }),
-            FinanceTransactionModel.sum("amount", { ...orgWhere, type: "expense", occurredAt: { between: [month.start, month.end] } }),
-            FinanceTransactionModel.sum("amount", { ...orgWhere, type: "income" }),
-            FinanceTransactionModel.sum("amount", { ...orgWhere, type: "expense" }),
+          const [accounts, transactions] = await Promise.all([
+            FinanceAccountModel.find({
+              where: { organization: ctx.orgId, status: "active" },
+              select: { currentBalance: true },
+            }) as Promise<Array<{ currentBalance?: number }>>,
+            FinanceTransactionModel.find({
+              where: { organization: ctx.orgId },
+              select: { type: true, amount: true, occurredAt: true },
+            }) as Promise<
+              Array<{ type?: string; amount?: number; occurredAt?: string | Date }>
+            >,
           ]);
 
+          const totalBalance = (accounts ?? []).reduce(
+            (sum, a) => sum + Number(a.currentBalance ?? 0),
+            0,
+          );
+          let todayIncome = 0;
+          let todayExpense = 0;
+          let monthIncome = 0;
+          let monthExpense = 0;
+          let allIncome = 0;
+          let allExpense = 0;
+
+          for (const tx of transactions ?? []) {
+            const type = String(tx.type ?? "");
+            if (type !== "income" && type !== "expense") continue;
+            const amount = Number(tx.amount ?? 0);
+            if (type === "income") allIncome += amount;
+            else allExpense += amount;
+
+            const ts = tx.occurredAt ? new Date(tx.occurredAt).getTime() : 0;
+            if (!Number.isFinite(ts) || ts <= 0) continue;
+            if (ts >= todayStart && ts <= todayEnd) {
+              if (type === "income") todayIncome += amount;
+              else todayExpense += amount;
+            }
+            if (ts >= monthStart && ts <= monthEnd) {
+              if (type === "income") monthIncome += amount;
+              else monthExpense += amount;
+            }
+          }
+
           const data = {
-            accountsCount: Number(accountsCount ?? 0),
-            totalBalance: Number(totalBalance ?? 0),
+            accountsCount: (accounts ?? []).length,
+            totalBalance,
             today: {
-              income: Number(todayIncome ?? 0),
-              expense: Number(todayExpense ?? 0),
-              net: Number(todayIncome ?? 0) - Number(todayExpense ?? 0),
+              income: todayIncome,
+              expense: todayExpense,
+              net: todayIncome - todayExpense,
             },
             thisMonth: {
-              income: Number(monthIncome ?? 0),
-              expense: Number(monthExpense ?? 0),
-              net: Number(monthIncome ?? 0) - Number(monthExpense ?? 0),
+              income: monthIncome,
+              expense: monthExpense,
+              net: monthIncome - monthExpense,
             },
             allTime: {
-              income: Number(allIncome ?? 0),
-              expense: Number(allExpense ?? 0),
-              net: Number(allIncome ?? 0) - Number(allExpense ?? 0),
+              income: allIncome,
+              expense: allExpense,
+              net: allIncome - allExpense,
             },
           };
 

@@ -66,20 +66,6 @@ const COURIER_CHART_CONFIG = {
   },
 } satisfies ChartConfig;
 
-function buildBuckets(values: number[], size = 8): number[] {
-  if (values.length === 0) return [0, 0, 0, 0, 0, 0, 0, 0];
-  if (values.length <= size) return values;
-  const out: number[] = [];
-  const step = values.length / size;
-  for (let i = 0; i < size; i++) {
-    const start = Math.floor(i * step);
-    const end = Math.max(start + 1, Math.floor((i + 1) * step));
-    const slice = values.slice(start, end);
-    out.push(Number(slice.reduce((acc, v) => acc + v, 0).toFixed(2)));
-  }
-  return out;
-}
-
 export default function ShipmentsOverviewPage() {
   const user = Auth.data()!;
   const workspace = useUserBranchWorkspace();
@@ -150,15 +136,46 @@ export default function ShipmentsOverviewPage() {
       .filter((s) => s.status !== "delivered" && s.status !== "returned")
       .reduce((sum, s) => sum + s.codAmount, 0);
 
-    const rev = [...shipments].reverse();
+    const DAY_COUNT = 8;
+    const today = new Date();
+    const dayKeys: string[] = [];
+    for (let i = DAY_COUNT - 1; i >= 0; i--) {
+      const d = new Date(today);
+      d.setDate(d.getDate() - i);
+      dayKeys.push(d.toISOString().slice(0, 10));
+    }
+    const dayIndex = new Map(dayKeys.map((k, i) => [k, i]));
+    const totalSeries = new Array(DAY_COUNT).fill(0);
+    const pendingSeries = new Array(DAY_COUNT).fill(0);
+    const transitSeries = new Array(DAY_COUNT).fill(0);
+    const codSeries = new Array(DAY_COUNT).fill(0);
+
+    for (const s of shipments) {
+      const key = s.createdAt ? new Date(s.createdAt).toISOString().slice(0, 10) : "";
+      const idx = dayIndex.get(key);
+      if (idx === undefined) continue;
+      totalSeries[idx] += 1;
+      if (s.status === "pending" || s.status === "packed") {
+        pendingSeries[idx] += 1;
+      }
+      if (s.status === "dispatched" || s.status === "in_transit") {
+        transitSeries[idx] += 1;
+      }
+      if (s.status !== "delivered" && s.status !== "returned") {
+        codSeries[idx] = Number((codSeries[idx] + s.codAmount).toFixed(2));
+      }
+    }
+
     return {
       total: shipments.length,
       pendingPacked,
       inTransit,
       delivered,
       codPending,
-      countSpark: buildBuckets(rev.map(() => 1)),
-      codSpark: buildBuckets(rev.map((s) => s.codAmount)),
+      totalSpark: totalSeries,
+      pendingSpark: pendingSeries,
+      transitSpark: transitSeries,
+      codSpark: codSeries,
     };
   }, [shipments]);
 
@@ -284,7 +301,7 @@ export default function ShipmentsOverviewPage() {
           subtitle={`${stats.delivered} delivered`}
           icon={PackageCheck}
           tone="sky"
-          sparkline={stats.countSpark}
+          sparkline={stats.totalSpark}
           isLoading={loading}
           onClick={() => navigate(`${baseHref}/list`)}
         />
@@ -294,7 +311,7 @@ export default function ShipmentsOverviewPage() {
           subtitle="Pending & packed parcels"
           icon={Clock}
           tone="amber"
-          sparkline={stats.countSpark}
+          sparkline={stats.pendingSpark}
           sparklineColor="var(--chart-4)"
           isLoading={loading}
           onClick={() => navigate(`${baseHref}/list?status=pending`)}
@@ -305,7 +322,7 @@ export default function ShipmentsOverviewPage() {
           subtitle="With courier riders"
           icon={Truck}
           tone="violet"
-          sparkline={stats.countSpark}
+          sparkline={stats.transitSpark}
           sparklineColor="var(--chart-3)"
           isLoading={loading}
           onClick={() => navigate(`${baseHref}/list?status=in_transit`)}

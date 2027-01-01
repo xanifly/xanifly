@@ -44,6 +44,7 @@ const config: AppConfig = {
       { name: "shipments_overview", url: "/shipments", description: "Shipments overview" },
       { name: "shipments_list", url: "/shipments/list", description: "All courier dispatches and tracking" },
       { name: "shipments_reports", url: "/shipments/reports", description: "Shipment and COD reports" },
+      { name: "shipments_settings", url: "/shipments/settings", description: "Shipment settings, default courier, fees, and alerts" },
     ],
     actions: [
       { name: "create_shipment", description: "Open the New Shipment dispatch drawer.", drawer: "shipments:create" },

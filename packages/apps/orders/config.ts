@@ -7,6 +7,7 @@ import { orderDrawers } from "./drawers";
 import { ordersPermission } from "./permission";
 import { orderWidgets } from "./widgets";
 import { OrderItemModel, OrderModel } from "./db";
+import { checkDuplicateOrder, checkOrderRateLimit } from "./lib/orderSettings";
 
 const config: AppConfig = {
   type: "app",
@@ -137,6 +138,7 @@ const config: AppConfig = {
       { name: "orders_follow_up", url: "/orders/follow-up", description: "Orders needing customer follow-up" },
       { name: "orders_returns", url: "/orders/returns", description: "Returned and refunded orders" },
       { name: "orders_reports", url: "/orders/reports", description: "Order sales and fulfillment reports" },
+      { name: "orders_settings", url: "/orders/settings", description: "Order settings and duplicate order detection rules" },
     ],
     actions: [
       {
@@ -200,62 +202,95 @@ const config: AppConfig = {
           },
         },
         async execute(_args, ctx) {
-          const orgWhere = { organization: ctx.orgId };
-          const validStatus = { notIn: ["cancelled", "returned"] as const };
           const today = getDhakaDayRange(0);
           const yesterday = getDhakaDayRange(-1);
           const month = getDhakaMonthRange();
+          const todayStart = today.start.getTime();
+          const todayEnd = today.end.getTime();
+          const yesterdayStart = yesterday.start.getTime();
+          const yesterdayEnd = yesterday.end.getTime();
+          const monthStart = month.start.getTime();
+          const monthEnd = month.end.getTime();
 
-          const [
-            totalOrders,
-            pendingCount,
-            confirmedCount,
-            processingCount,
-            shippedCount,
-            deliveredCount,
-            cancelledCount,
-            returnedCount,
-            todayCount,
-            todaySales,
-            yesterdayCount,
-            yesterdaySales,
-            monthCount,
-            monthSales,
-            allTimeSales,
-            allTimeDue,
-          ] = await Promise.all([
-            OrderModel.count(orgWhere),
-            OrderModel.count({ ...orgWhere, status: "pending" }),
-            OrderModel.count({ ...orgWhere, status: "confirmed" }),
-            OrderModel.count({ ...orgWhere, status: "processing" }),
-            OrderModel.count({ ...orgWhere, status: "shipped" }),
-            OrderModel.count({ ...orgWhere, status: "delivered" }),
-            OrderModel.count({ ...orgWhere, status: "cancelled" }),
-            OrderModel.count({ ...orgWhere, status: "returned" }),
-            OrderModel.count({ ...orgWhere, status: validStatus, createdAt: { between: [today.start, today.end] } }),
-            OrderModel.sum("grandTotal", { ...orgWhere, status: validStatus, createdAt: { between: [today.start, today.end] } }),
-            OrderModel.count({ ...orgWhere, status: validStatus, createdAt: { between: [yesterday.start, yesterday.end] } }),
-            OrderModel.sum("grandTotal", { ...orgWhere, status: validStatus, createdAt: { between: [yesterday.start, yesterday.end] } }),
-            OrderModel.count({ ...orgWhere, status: validStatus, createdAt: { between: [month.start, month.end] } }),
-            OrderModel.sum("grandTotal", { ...orgWhere, status: validStatus, createdAt: { between: [month.start, month.end] } }),
-            OrderModel.sum("grandTotal", { ...orgWhere, status: validStatus }),
-            OrderModel.sum("dueAmount", { ...orgWhere, status: validStatus }),
-          ]);
+          const rows = (await OrderModel.find({
+            where: { organization: ctx.orgId },
+            select: {
+              status: true,
+              grandTotal: true,
+              dueAmount: true,
+              createdAt: true,
+            },
+          })) as Array<{
+            status?: string;
+            grandTotal?: number;
+            dueAmount?: number;
+            createdAt?: string | Date;
+          }>;
+
+          const byStatus = {
+            pending: 0,
+            confirmed: 0,
+            processing: 0,
+            shipped: 0,
+            delivered: 0,
+            cancelled: 0,
+            returned: 0,
+          };
+          let todayOrders = 0;
+          let todaySales = 0;
+          let yesterdayOrders = 0;
+          let yesterdaySales = 0;
+          let monthOrders = 0;
+          let monthSales = 0;
+          let allTimeSales = 0;
+          let allTimeDue = 0;
+
+          for (const row of rows ?? []) {
+            const status = String(row.status ?? "");
+            if (status in byStatus) {
+              byStatus[status as keyof typeof byStatus] += 1;
+            }
+            if (status === "cancelled" || status === "returned") continue;
+
+            const grandTotal = Number(row.grandTotal ?? 0);
+            const dueAmount = Number(row.dueAmount ?? 0);
+            allTimeSales += grandTotal;
+            allTimeDue += dueAmount;
+
+            const ts = row.createdAt ? new Date(row.createdAt).getTime() : 0;
+            if (!Number.isFinite(ts) || ts <= 0) continue;
+            if (ts >= todayStart && ts <= todayEnd) {
+              todayOrders += 1;
+              todaySales += grandTotal;
+            }
+            if (ts >= yesterdayStart && ts <= yesterdayEnd) {
+              yesterdayOrders += 1;
+              yesterdaySales += grandTotal;
+            }
+            if (ts >= monthStart && ts <= monthEnd) {
+              monthOrders += 1;
+              monthSales += grandTotal;
+            }
+          }
 
           const data = {
-            today: { date: today.ymd, orders: Number(todayCount ?? 0), sales: Number(todaySales ?? 0) },
-            yesterday: { date: yesterday.ymd, orders: Number(yesterdayCount ?? 0), sales: Number(yesterdaySales ?? 0) },
-            thisMonth: { month: month.ym, orders: Number(monthCount ?? 0), sales: Number(monthSales ?? 0) },
-            allTime: { totalOrders: Number(totalOrders ?? 0), sales: Number(allTimeSales ?? 0), due: Number(allTimeDue ?? 0) },
-            byStatus: {
-              pending: Number(pendingCount ?? 0),
-              confirmed: Number(confirmedCount ?? 0),
-              processing: Number(processingCount ?? 0),
-              shipped: Number(shippedCount ?? 0),
-              delivered: Number(deliveredCount ?? 0),
-              cancelled: Number(cancelledCount ?? 0),
-              returned: Number(returnedCount ?? 0),
+            today: { date: today.ymd, orders: todayOrders, sales: todaySales },
+            yesterday: {
+              date: yesterday.ymd,
+              orders: yesterdayOrders,
+              sales: yesterdaySales,
             },
+            thisMonth: {
+              month: month.ym,
+              orders: monthOrders,
+              sales: monthSales,
+            },
+            allTime: {
+              totalOrders: (rows ?? []).length,
+              sales: allTimeSales,
+              due: allTimeDue,
+            },
+            byStatus,
           };
 
           return {
@@ -516,6 +551,31 @@ const config: AppConfig = {
             // customers app may not be installed for this org — safe to continue with order only
           }
 
+          const rateCheck = await checkOrderRateLimit({
+            orgId: ctx.orgId,
+            customerId,
+            customerPhone: resolvedPhone,
+          });
+          if (rateCheck.isLimited) {
+            return {
+              ok: false,
+              message: `Order rate limit reached: this customer has already placed ${rateCheck.count} order(s) within the last ${rateCheck.windowMinutes} minute(s) (limit: ${rateCheck.maxOrders}). Ask them to wait before placing another order.`,
+            };
+          }
+
+          const dupCheck = await checkDuplicateOrder({
+            orgId: ctx.orgId,
+            customerId,
+            customerPhone: resolvedPhone,
+            productNames: [productName],
+          });
+          if (dupCheck.isDuplicate && dupCheck.action === "block") {
+            return {
+              ok: false,
+              message: `Duplicate order blocked: matches recent order ${dupCheck.matchedOrderNumber ?? ""} within ${dupCheck.windowMinutes} minute(s). Do not create another duplicate order.`,
+            };
+          }
+
           const created: any = await OrderModel.create({
             data: {
               organization: ctx.orgId,
@@ -577,7 +637,9 @@ const config: AppConfig = {
 
           return {
             ok: true,
-            message: `Order ${orderNumber} created (pending, total ${lineTotal}, ${paymentMethod.toUpperCase()}).`,
+            message: dupCheck.isDuplicate
+              ? `Order ${orderNumber} created (pending, total ${lineTotal}, ${paymentMethod.toUpperCase()}) — flagged as possible duplicate of ${dupCheck.matchedOrderNumber ?? "a recent order"}.`
+              : `Order ${orderNumber} created (pending, total ${lineTotal}, ${paymentMethod.toUpperCase()}).`,
             data: {
               id: orderRow.id,
               orderNumber,

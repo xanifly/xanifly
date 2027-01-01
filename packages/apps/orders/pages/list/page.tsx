@@ -9,9 +9,10 @@ import {
   Plus,
   ShoppingBag,
   Trash2,
+  Truck,
 } from "lucide-react";
 import { useSync } from "xansync";
-import { Drawer } from "xanos";
+import { Drawer, extractRelationId } from "xanos";
 import { useDataTable, useUserBranchWorkspace } from "xanos/hooks";
 import {
   Badge,
@@ -36,6 +37,8 @@ import {
   toast,
   type ColumnDef,
 } from "xanos/ui";
+import { ShipmentModel } from "@xanos/shipments/db";
+import { mapShipmentRow, type ShipmentRow } from "@xanos/shipments/utils";
 import { OrderModel, type OrderSource } from "../../db";
 import {
   EMPTY_ORDER_META,
@@ -264,6 +267,37 @@ export default function OrdersListPage({
   const data = listState.data ?? EMPTY_PAGINATED_ORDERS;
   const rows = data.orders;
   const isPageLoading = listState.isLoading;
+  const hasShipmentsApp = Boolean(
+    workspace?.org.installedApps.includes("shipments"),
+  );
+  const pageOrderIdsKey = useMemo(
+    () =>
+      rows
+        .map((r) => r.id)
+        .filter((id) => id > 0)
+        .join(","),
+    [rows],
+  );
+
+  const shipmentsState = useSync(async () => {
+    if (!hasShipmentsApp || !orgId || !pageOrderIdsKey) {
+      return new Map<number, ShipmentRow>();
+    }
+    const ids = pageOrderIdsKey.split(",").map(Number).filter(Boolean);
+    const list = (await ShipmentModel.find({
+      where: { organization: orgId, order: { in: ids } },
+      order: { id: "desc" },
+    }).catch(() => [])) as Array<any>;
+    const map = new Map<number, ShipmentRow>();
+    for (const s of list ?? []) {
+      if (s.status === "cancelled") continue;
+      const oid = extractRelationId(s.order);
+      if (!oid || map.has(oid)) continue;
+      map.set(oid, mapShipmentRow(s));
+    }
+    return map;
+  }, [hasShipmentsApp, orgId, pageOrderIdsKey]);
+  const shipmentsByOrderId = shipmentsState.data;
 
   useEffect(() => {
     if (initialStatus && STATUS_TABS.some((t) => t.value === initialStatus)) {
@@ -281,12 +315,13 @@ export default function OrdersListPage({
     const onDataChanged = () => {
       listState.reload();
       metaState.reload();
+      shipmentsState.reload();
     };
     window.addEventListener("xanifly:data-changed", onDataChanged);
     return () => {
       window.removeEventListener("xanifly:data-changed", onDataChanged);
     };
-  }, [listState.reload, metaState.reload]);
+  }, [listState.reload, metaState.reload, shipmentsState.reload]);
 
   const branchNameMap = useMemo(() => {
     const map = new Map<number, string>();
@@ -376,8 +411,9 @@ export default function OrdersListPage({
         cell: ({ row }) => {
           const o = row.original;
           const copied = copiedOrderId === o.id;
+          const src = getOrderSourceMeta(o.source);
           return (
-            <div className="flex flex-col">
+            <div className="flex flex-col gap-0.5">
               <div className="inline-flex items-center gap-1">
                 <span className="font-mono text-xs font-semibold text-foreground">
                   {o.orderNumber}
@@ -397,7 +433,7 @@ export default function OrdersListPage({
                 </button>
               </div>
               <span className="text-[11px] text-muted-foreground">
-                {formatDateTime(o.createdAt)}
+                {formatDateTime(o.createdAt)} · {o.itemsCount} pcs · {src.label}
               </span>
             </div>
           );
@@ -433,23 +469,6 @@ export default function OrdersListPage({
           );
         },
       },
-      {
-        id: "source",
-        enableSorting: false,
-        meta: { label: "Source" },
-        header: "Source",
-        cell: ({ row }) => {
-          const src = getOrderSourceMeta(row.original.source);
-          return (
-            <Badge
-              variant="secondary"
-              className={`text-[11px] font-medium ${src.tone}`}
-            >
-              {src.label}
-            </Badge>
-          );
-        },
-      },
       ...(branchFilter === "all" && (metaState.data?.branches.length ?? 0) > 1
         ? ([
             {
@@ -466,17 +485,6 @@ export default function OrdersListPage({
           ] satisfies ColumnDef<OrderRow>[])
         : []),
       {
-        id: "itemsCount",
-        enableSorting: false,
-        meta: { label: "Items" },
-        header: "Items",
-        cell: ({ row }) => (
-          <span className="font-mono text-xs text-muted-foreground">
-            {row.original.itemsCount} pcs
-          </span>
-        ),
-      },
-      {
         accessorKey: "grandTotal",
         meta: { label: "Total" },
         header: ({ column }) => (
@@ -486,14 +494,17 @@ export default function OrdersListPage({
           const o = row.original;
           return (
             <div className="flex flex-col font-mono">
-              <span className="text-xs font-semibold">
+              <span className="text-xs font-semibold text-foreground">
                 {formatMoney(o.grandTotal, currency)}
               </span>
-              {o.dueAmount > 0.01 && (
-                <span className="text-[11px] text-rose-600 dark:text-rose-400">
-                  Due {formatMoney(o.dueAmount, currency)}
-                </span>
-              )}
+              <span className="font-sans text-[11px] text-muted-foreground">
+                {ORDER_PAYMENT_METHOD_LABELS[o.paymentMethod]}
+                {o.dueAmount > 0.01 && (
+                  <span className="ml-1.5 font-mono text-rose-600 dark:text-rose-400">
+                    · Due {formatMoney(o.dueAmount, currency)}
+                  </span>
+                )}
+              </span>
             </div>
           );
         },
@@ -504,20 +515,14 @@ export default function OrdersListPage({
         meta: { label: "Payment" },
         header: "Payment",
         cell: ({ row }) => {
-          const o = row.original;
-          const pay = ORDER_PAYMENT_STATUS_META[o.paymentStatus];
+          const pay = ORDER_PAYMENT_STATUS_META[row.original.paymentStatus];
           return (
-            <div className="flex flex-col items-start gap-0.5">
-              <Badge
-                variant="secondary"
-                className={`text-[11px] font-medium ${pay.tone}`}
-              >
-                {pay.label}
-              </Badge>
-              <span className="text-[10px] text-muted-foreground">
-                {ORDER_PAYMENT_METHOD_LABELS[o.paymentMethod]}
-              </span>
-            </div>
+            <Badge
+              variant="secondary"
+              className={`text-[11px] font-medium ${pay.tone}`}
+            >
+              {pay.label}
+            </Badge>
           );
         },
       },
@@ -539,6 +544,54 @@ export default function OrdersListPage({
           );
         },
       },
+      ...(hasShipmentsApp
+        ? ([
+            {
+              id: "shipment",
+              enableSorting: false,
+              meta: { label: "Shipment" },
+              header: "Shipment",
+              cell: ({ row }) => {
+                const shp = shipmentsByOrderId?.get(row.original.id);
+                if (!shp) {
+                  return (
+                    <span className="text-xs text-muted-foreground">—</span>
+                  );
+                }
+                return (
+                  <div className="flex flex-col items-start gap-0.5">
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        Drawer.open(
+                          "shipments:view",
+                          { shipment: shp },
+                          {
+                            onSuccess: () => {
+                              shipmentsState.reload();
+                              listState.reload();
+                            },
+                          },
+                        );
+                      }}
+                      className="inline-flex cursor-pointer items-center gap-1 rounded bg-violet-500/10 px-1.5 py-0.5 font-mono text-[10px] font-medium text-violet-700 transition-colors hover:bg-violet-500/20 dark:text-violet-300"
+                      title={`View ${shp.shipmentNumber}`}
+                    >
+                      <Truck className="size-2.5 shrink-0" />
+                      {shp.shipmentNumber}
+                    </button>
+                    <span className="text-[10px] capitalize text-muted-foreground">
+                      {[shp.courierName, shp.status.replace("_", " ")]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </span>
+                  </div>
+                );
+              },
+            },
+          ] satisfies ColumnDef<OrderRow>[])
+        : []),
       {
         id: "actions",
         enableSorting: false,
@@ -562,7 +615,15 @@ export default function OrdersListPage({
         ),
       },
     ],
-    [branchFilter, metaState.data?.branches.length, branchNameMap, currency, copiedOrderId],
+    [
+      branchFilter,
+      metaState.data?.branches.length,
+      branchNameMap,
+      currency,
+      copiedOrderId,
+      hasShipmentsApp,
+      shipmentsByOrderId,
+    ],
   );
 
   return (

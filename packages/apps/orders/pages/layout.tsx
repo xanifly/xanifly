@@ -6,6 +6,7 @@ import {
   LayoutDashboard,
   PhoneOff,
   RotateCcw,
+  Settings,
   ShoppingBag,
   Star,
 } from "lucide-react";
@@ -62,6 +63,14 @@ export default function OrdersLayout({ children }: { children: ReactNode }) {
               },
             ]
           : []),
+        {
+          label: "Settings",
+          title: "Order Settings",
+          description: "Duplicate detection & order rules",
+          href: `${baseHref}/settings`,
+          icon: Settings,
+          exact: true,
+        },
       ],
     },
     {

@@ -135,40 +135,52 @@ const config: AppConfig = {
         scope: "workspace",
         parameters: { type: "object", properties: {} },
         async execute(_args, ctx) {
-          const orgWhere = { organization: ctx.orgId, docType: "invoice" as const };
-          const [
-            total,
-            draftCount,
-            sentCount,
-            partialCount,
-            paidCount,
-            overdueCount,
+          const rows = (await InvoiceModel.find({
+            where: { organization: ctx.orgId, docType: "invoice" as const },
+            select: {
+              status: true,
+              totalAmount: true,
+              paidAmount: true,
+              dueAmount: true,
+            },
+          })) as Array<{
+            status?: string;
+            totalAmount?: number;
+            paidAmount?: number;
+            dueAmount?: number;
+          }>;
+
+          const byStatus = {
+            draft: 0,
+            sent: 0,
+            partial: 0,
+            paid: 0,
+            overdue: 0,
+          };
+          let totalBilled = 0;
+          let totalPaid = 0;
+          let totalDue = 0;
+
+          for (const row of rows ?? []) {
+            const status = String(row.status ?? "");
+            if (status in byStatus) {
+              byStatus[status as keyof typeof byStatus] += 1;
+            }
+            if (status !== "cancelled") {
+              totalBilled += Number(row.totalAmount ?? 0);
+              totalPaid += Number(row.paidAmount ?? 0);
+              if (status !== "paid") {
+                totalDue += Number(row.dueAmount ?? 0);
+              }
+            }
+          }
+
+          const data = {
+            total: (rows ?? []).length,
+            byStatus,
             totalBilled,
             totalPaid,
             totalDue,
-          ] = await Promise.all([
-            InvoiceModel.count(orgWhere),
-            InvoiceModel.count({ ...orgWhere, status: "draft" }),
-            InvoiceModel.count({ ...orgWhere, status: "sent" }),
-            InvoiceModel.count({ ...orgWhere, status: "partial" }),
-            InvoiceModel.count({ ...orgWhere, status: "paid" }),
-            InvoiceModel.count({ ...orgWhere, status: "overdue" }),
-            InvoiceModel.sum("totalAmount", { ...orgWhere, status: { notIn: ["cancelled"] } }),
-            InvoiceModel.sum("paidAmount", { ...orgWhere, status: { notIn: ["cancelled"] } }),
-            InvoiceModel.sum("dueAmount", { ...orgWhere, status: { notIn: ["cancelled", "paid"] } }),
-          ]);
-          const data = {
-            total: Number(total ?? 0),
-            byStatus: {
-              draft: Number(draftCount ?? 0),
-              sent: Number(sentCount ?? 0),
-              partial: Number(partialCount ?? 0),
-              paid: Number(paidCount ?? 0),
-              overdue: Number(overdueCount ?? 0),
-            },
-            totalBilled: Number(totalBilled ?? 0),
-            totalPaid: Number(totalPaid ?? 0),
-            totalDue: Number(totalDue ?? 0),
           };
           return {
             ok: true,

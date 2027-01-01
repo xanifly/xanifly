@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { BarChart3, LayoutDashboard, Truck } from "lucide-react";
+import { BarChart3, LayoutDashboard, Settings, Truck } from "lucide-react";
 import { orgBranchHref } from "xanos";
 import { useUserBranchWorkspace } from "xanos/hooks";
 import { SectionSidebarLayout, type SectionSidebarGroup } from "xanos/ui";
@@ -37,6 +37,14 @@ export default function ShipmentsLayout({ children }: { children: ReactNode }) {
           description: "Courier performance, delivery summary & COD reports",
           href: `${baseHref}/reports`,
           icon: BarChart3,
+          exact: true,
+        },
+        {
+          label: "Settings",
+          title: "Shipment Settings",
+          description: "Default courier, shipping fees, automation & alerts",
+          href: `${baseHref}/settings`,
+          icon: Settings,
           exact: true,
         },
       ],

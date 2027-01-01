@@ -308,12 +308,14 @@ export const productDrawers: Record<string, AppDrawerConfig<any, any>> = {
     title: "Category",
     description: "Group products under clear categories and parent collections.",
     size: "md",
+    permission: "create",
     component: GlobalCategoryDrawer,
   },
   brand: {
     title: "Brand",
     description: "Manage manufacturers, labels, and product brands.",
     size: "md",
+    permission: "create",
     component: GlobalBrandDrawer,
   },
   attribute: {
@@ -321,12 +323,14 @@ export const productDrawers: Record<string, AppDrawerConfig<any, any>> = {
     description:
       "Save reusable variant options and preset values for fast product creation.",
     size: "md",
+    permission: "create",
     component: GlobalAttributeDrawer,
   },
   unit: {
     title: "Unit",
     description: "Define measurement units such as pcs, kg, box, or liter.",
     size: "md",
+    permission: "create",
     component: GlobalUnitDrawer,
   },
 };

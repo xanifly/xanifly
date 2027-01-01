@@ -3,6 +3,7 @@ import type { AppConfig } from "xanos";
 import { ProductsDocs } from "./docs";
 import { productDrawers } from "./drawers";
 import { productsPermission } from "./permission";
+import { productWidgets } from "./widgets";
 import {
   ProductAttributeModel,
   ProductBrandModel,
@@ -40,6 +41,7 @@ const config: AppConfig = {
     callback() {},
   },
   permissions: productsPermission,
+  widgets: productWidgets,
   drawers: productDrawers,
   contextMenu: [
     {
@@ -111,6 +113,7 @@ const config: AppConfig = {
       { name: "products_attributes", url: "/products/attributes", description: "Product attributes and variants" },
       { name: "products_units", url: "/products/units", description: "Product measurement units" },
       { name: "products_labels", url: "/products/labels", description: "Barcode labels printing" },
+      { name: "products_settings", url: "/products/settings", description: "Product settings (SKU, tax, alerts, label size)" },
     ],
     actions: [
       {

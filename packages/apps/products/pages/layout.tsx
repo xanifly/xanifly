@@ -5,6 +5,7 @@ import {
   Package,
   Printer,
   Scale,
+  Settings,
   Sliders,
   Star,
   Tag,
@@ -85,6 +86,14 @@ export default function ProductsLayout({
               },
             ]
           : []),
+        {
+          label: "Settings",
+          title: "Product Settings",
+          description: "SKU prefix, default tax, stock alerts & barcode size",
+          href: `${baseHref}/settings`,
+          icon: Settings,
+          exact: true,
+        },
       ],
     },
     {

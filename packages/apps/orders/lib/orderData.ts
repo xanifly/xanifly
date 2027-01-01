@@ -245,6 +245,8 @@ export async function fetchPaginatedOrders({
   statusTab,
   sourceFilter,
   searchQuery,
+  from,
+  to,
   sortField = "id",
   sortDirection = "desc",
 }: {
@@ -256,30 +258,41 @@ export async function fetchPaginatedOrders({
   statusTab: string;
   sourceFilter: string;
   searchQuery: string;
+  from?: string;
+  to?: string;
   sortField?: OrderSortField;
   sortDirection?: "asc" | "desc";
 }): Promise<PaginatedOrdersResult> {
   if (!orgId) return EMPTY_PAGINATED_ORDERS;
-  const where: Record<string, any> = { organization: orgId };
+  const andClauses: Record<string, any>[] = [{ organization: orgId }];
   if (branchId) {
     if (allowedBranchIds && !allowedBranchIds.includes(branchId)) {
       return EMPTY_PAGINATED_ORDERS;
     }
-    where.branch = branchId;
+    andClauses.push({ branch: branchId });
   } else if (allowedBranchIds) {
     if (allowedBranchIds.length === 0) return EMPTY_PAGINATED_ORDERS;
-    where.branch = { in: [...allowedBranchIds] };
+    andClauses.push({ branch: { in: [...allowedBranchIds] } });
   }
-  if (statusTab !== "all") where.status = statusTab;
-  if (sourceFilter !== "all") where.source = sourceFilter;
+  if (statusTab !== "all") andClauses.push({ status: statusTab });
+  if (sourceFilter !== "all") andClauses.push({ source: sourceFilter });
+  if (from) {
+    andClauses.push({ createdAt: { gte: new Date(`${from}T00:00:00.000`) } });
+  }
+  if (to) {
+    andClauses.push({ createdAt: { lte: new Date(`${to}T23:59:59.999`) } });
+  }
   const needle = searchQuery.trim();
   if (needle) {
-    where.OR = [
-      { orderNumber: { contains: needle } },
-      { customerName: { contains: needle } },
-      { customerPhone: { contains: needle } },
-    ];
+    andClauses.push({
+      OR: [
+        { orderNumber: { contains: needle } },
+        { customerName: { contains: needle } },
+        { customerPhone: { contains: needle } },
+      ],
+    });
   }
+  const where = andClauses.length === 1 ? andClauses[0]! : { AND: andClauses };
   const paged = await OrderModel.paginate({
     where,
     order: { [sortField]: sortDirection },

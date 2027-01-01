@@ -208,6 +208,9 @@ export default function TasksOverviewPage() {
           tone="rose"
           tintValue
           isLoading={isLoading}
+          onClick={() =>
+            navigate(`${baseHref}?priority=${stats.urgent > 0 ? "urgent" : "high"}`)
+          }
         />
         <KpiCard
           title="Overdue"
@@ -217,6 +220,7 @@ export default function TasksOverviewPage() {
           tone="orange"
           tintValue
           isLoading={isLoading}
+          onClick={() => navigate(`${baseHref}/overdue`)}
         />
         <KpiCard
           title="Due Today"
@@ -225,6 +229,7 @@ export default function TasksOverviewPage() {
           icon={CalendarClock}
           tone="amber"
           isLoading={isLoading}
+          onClick={() => navigate(`${baseHref}/today`)}
         />
         <KpiCard
           title="Open Tasks"
@@ -233,6 +238,7 @@ export default function TasksOverviewPage() {
           icon={ListTodo}
           tone="sky"
           isLoading={isLoading}
+          onClick={() => navigate(`${baseHref}?tab=open`)}
         />
         <KpiCard
           title="Completed"
@@ -246,6 +252,7 @@ export default function TasksOverviewPage() {
           tone="emerald"
           tintValue
           isLoading={isLoading}
+          onClick={() => navigate(`${baseHref}?tab=closed`)}
           className="col-span-2 lg:col-span-1"
         />
       </div>

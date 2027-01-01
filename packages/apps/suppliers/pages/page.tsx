@@ -348,6 +348,7 @@ export default function SuppliersOverviewPage() {
               tone="teal"
               sparkline={sparklines.active}
               isLoading={isLoading}
+              onClick={() => navigate(`${listHref}?status=active`)}
             />
             <KpiCard
               title="Payable Due"
@@ -357,7 +358,7 @@ export default function SuppliersOverviewPage() {
               tone="amber"
               sparkline={sparklines.payable}
               isLoading={isLoading}
-              onClick={() => setVendorTab("payable")}
+              onClick={() => navigate(`${listHref}?status=payable_due`)}
             />
             <KpiCard
               title="Total Purchased"
@@ -368,6 +369,7 @@ export default function SuppliersOverviewPage() {
               sparkline={sparklines.purchased}
               sparklineColor="var(--chart-4)"
               isLoading={isLoading}
+              onClick={() => navigate(`${ledgerHref}?type=purchase_bill`)}
             />
             <KpiCard
               title="Settled Paid"
@@ -377,7 +379,7 @@ export default function SuppliersOverviewPage() {
               tone="emerald"
               sparkline={sparklines.paid}
               isLoading={isLoading}
-              onClick={() => navigate(ledgerHref)}
+              onClick={() => navigate(`${ledgerHref}?type=payment_made`)}
             />
           </div>
 

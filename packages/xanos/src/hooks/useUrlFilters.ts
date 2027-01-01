@@ -13,8 +13,26 @@ export interface UseUrlFiltersOptions<T extends UrlFilterValues> {
   push?: boolean;
 }
 
+function getXanixDataUrl(): URL | null {
+  if (typeof window === "undefined") return null;
+  const raw = (window as unknown as { __XANIX_DATA__?: { path?: string } })
+    .__XANIX_DATA__?.path;
+  if (!raw || typeof raw !== "string") return null;
+  try {
+    return new URL(raw, window.location.origin);
+  } catch {
+    return null;
+  }
+}
+
 function getInitialParam(key: string): string | null {
   if (typeof window !== "undefined") {
+    // During xanix navigation, render() executes before history.pushState(),
+    // so __XANIX_DATA__.path already holds the target URL while location does not.
+    const dataUrl = getXanixDataUrl();
+    if (dataUrl && dataUrl.pathname !== window.location.pathname) {
+      return dataUrl.searchParams.get(key);
+    }
     return new URLSearchParams(window.location.search).get(key);
   }
   try {
@@ -92,8 +110,26 @@ function ensureHistoryPatched() {
   };
 
   const origPushState = window.history.pushState.bind(window.history);
-  window.history.pushState = (...args) => {
-    origPushState(...args);
+  window.history.pushState = (state, unused, url) => {
+    let nextUrl = url;
+    // xanix calls history.pushState(null, "", ctx.pathname), which strips query params.
+    // Restore the query string from window.__XANIX_DATA__.path when they share the pathname.
+    if (typeof url === "string") {
+      try {
+        const target = new URL(url, window.location.origin);
+        if (!target.search) {
+          const dataUrl = getXanixDataUrl();
+          if (
+            dataUrl &&
+            dataUrl.search &&
+            dataUrl.pathname === target.pathname
+          ) {
+            nextUrl = `${target.pathname}${dataUrl.search}${target.hash}`;
+          }
+        }
+      } catch {}
+    }
+    origPushState(state, unused, nextUrl);
     notify();
   };
 
@@ -166,11 +202,16 @@ export function useUrlFilters<T extends UrlFilterValues>(
       filtersRef.current = next;
       setFiltersState(next);
     };
+    // xanix calls history.pushState AFTER render(), so sync immediately on mount
+    // and again on xanix:navigation:end to catch URL query params on navigation.
+    syncFromUrl();
     window.addEventListener("popstate", syncFromUrl);
     window.addEventListener(URL_CHANGE_EVENT, syncFromUrl);
+    window.addEventListener("xanix:navigation:end", syncFromUrl);
     return () => {
       window.removeEventListener("popstate", syncFromUrl);
       window.removeEventListener(URL_CHANGE_EVENT, syncFromUrl);
+      window.removeEventListener("xanix:navigation:end", syncFromUrl);
     };
   }, []);
 

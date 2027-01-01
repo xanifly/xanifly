@@ -420,6 +420,7 @@ export default function WarrantyOverviewPage() {
           tone="teal"
           sparkline={stats.sparklines.total}
           isLoading={isLoading}
+          onClick={() => navigate(listHref)}
         />
         <KpiCard
           title="Active Claims"
@@ -430,7 +431,7 @@ export default function WarrantyOverviewPage() {
           tintValue
           sparkline={stats.sparklines.active}
           isLoading={isLoading}
-          onClick={() => setTab("active")}
+          onClick={() => navigate(`${listHref}?tab=active`)}
         />
         <KpiCard
           title="Overdue"
@@ -441,7 +442,7 @@ export default function WarrantyOverviewPage() {
           tintValue
           sparkline={stats.sparklines.overdue}
           isLoading={isLoading}
-          onClick={() => setTab("overdue")}
+          onClick={() => navigate(`${listHref}/overdue`)}
         />
         <KpiCard
           title="Completed"
@@ -452,7 +453,7 @@ export default function WarrantyOverviewPage() {
           tintValue
           sparkline={stats.sparklines.closed}
           isLoading={isLoading}
-          onClick={() => setTab("closed")}
+          onClick={() => navigate(`${listHref}?tab=closed`)}
         />
         <KpiCard
           title="Service Cost"
@@ -462,6 +463,7 @@ export default function WarrantyOverviewPage() {
           tone="amber"
           sparkline={stats.sparklines.cost}
           isLoading={isLoading}
+          onClick={() => navigate(listHref)}
           className="col-span-2 lg:col-span-1"
         />
       </div>

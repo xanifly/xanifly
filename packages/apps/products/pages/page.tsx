@@ -719,6 +719,7 @@ export default function ProductsOverviewPage() {
               tone="slate"
               sparkline={sparklines.products}
               isLoading={isLoading}
+              onClick={() => navigate(listHref)}
             />
             <KpiCard
               title="Variants & SKUs"
@@ -728,6 +729,7 @@ export default function ProductsOverviewPage() {
               tone="sky"
               sparkline={sparklines.variants}
               isLoading={isLoading}
+              onClick={() => navigate(listHref)}
             />
             {canViewCost && (
               <KpiCard
@@ -738,6 +740,7 @@ export default function ProductsOverviewPage() {
                 tone="amber"
                 sparkline={sparklines.costValue}
                 isLoading={isLoading}
+                onClick={() => navigate(listHref)}
               />
             )}
             <KpiCard
@@ -752,6 +755,7 @@ export default function ProductsOverviewPage() {
               tone="emerald"
               sparkline={sparklines.retailValue}
               isLoading={isLoading}
+              onClick={() => navigate(`${listHref}?status=active`)}
             />
             <KpiCard
               title="Avg Selling Price"
@@ -765,6 +769,7 @@ export default function ProductsOverviewPage() {
               tone="violet"
               sparkline={sparklines.sellingPrice}
               isLoading={isLoading}
+              onClick={() => navigate(listHref)}
             />
             {canViewCost && (
               <KpiCard
@@ -775,147 +780,51 @@ export default function ProductsOverviewPage() {
                 tone="emerald"
                 sparkline={sparklines.margin}
                 isLoading={isLoading}
+                onClick={() => navigate(listHref)}
               />
             )}
           </div>
 
           {/* Section 1B: 4 Operational & Catalog Health Cards (Click to Inspect) */}
           <div className="grid grid-cols-2 gap-3 sm:gap-3.5 lg:grid-cols-4">
-            <Card
-              role="button"
-              tabIndex={0}
+            <KpiCard
+              title="Needs Attention"
+              value={incompleteProducts.length}
+              subtitle="Missing photo, category, SKU, or price"
+              icon={AlertTriangle}
+              tone="amber"
+              isLoading={isLoading}
               onClick={() => jumpToTab("attention")}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
-                  jumpToTab("attention");
-                }
-              }}
-              className="cursor-pointer gap-1.5 [--card-spacing:--spacing(3.5)] transition-colors hover:ring-foreground/15 sm:gap-2 sm:[--card-spacing:--spacing(5)]"
-            >
-              <CardHeader className="flex flex-row items-center justify-between gap-2 pb-1">
-                <CardTitle className="text-xs font-medium text-muted-foreground">
-                  Needs Attention
-                </CardTitle>
-                <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-amber-500/12 text-amber-600 dark:text-amber-400 sm:size-8">
-                  <AlertTriangle className="size-3.5 sm:size-4" />
-                </span>
-              </CardHeader>
-              <CardContent>
-                {isLoading ? (
-                  <Skeleton className="h-6 w-12 sm:h-7 sm:w-14" />
-                ) : (
-                  <div className="font-mono text-xl font-semibold sm:text-2xl">
-                    {incompleteProducts.length}
-                  </div>
-                )}
-                <p className="mt-1 text-[11px] leading-snug text-muted-foreground sm:text-xs">
-                  Missing photo, category, SKU, or price
-                </p>
-              </CardContent>
-            </Card>
-
-            <Card
-              role="button"
-              tabIndex={0}
+            />
+            <KpiCard
+              title="Missing Photos"
+              value={stats.missingThumbnailCount}
+              subtitle="Products without thumbnail image"
+              icon={ImageOff}
+              tone="rose"
+              tintValue={stats.missingThumbnailCount > 0}
+              isLoading={isLoading}
               onClick={() => jumpToTab("attention")}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
-                  jumpToTab("attention");
-                }
-              }}
-              className="cursor-pointer gap-1.5 [--card-spacing:--spacing(3.5)] transition-colors hover:ring-foreground/15 sm:gap-2 sm:[--card-spacing:--spacing(5)]"
-            >
-              <CardHeader className="flex flex-row items-center justify-between gap-2 pb-1">
-                <CardTitle className="text-xs font-medium text-muted-foreground">
-                  Missing Photos
-                </CardTitle>
-                <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-rose-500/12 text-rose-600 dark:text-rose-400 sm:size-8">
-                  <ImageOff className="size-3.5 sm:size-4" />
-                </span>
-              </CardHeader>
-              <CardContent>
-                {isLoading ? (
-                  <Skeleton className="h-6 w-12 sm:h-7 sm:w-14" />
-                ) : (
-                  <div className="font-mono text-xl font-semibold sm:text-2xl">
-                    {stats.missingThumbnailCount}
-                  </div>
-                )}
-                <p className="mt-1 text-[11px] leading-snug text-muted-foreground sm:text-xs">
-                  Products without thumbnail image
-                </p>
-              </CardContent>
-            </Card>
-
-            <Card
-              role="button"
-              tabIndex={0}
+            />
+            <KpiCard
+              title="Zero / Unset Price"
+              value={stats.zeroPriceProductCount}
+              subtitle="Items missing a valid selling price"
+              icon={DollarSign}
+              tone="orange"
+              tintValue={stats.zeroPriceProductCount > 0}
+              isLoading={isLoading}
               onClick={() => jumpToTab("attention")}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
-                  jumpToTab("attention");
-                }
-              }}
-              className="cursor-pointer gap-1.5 [--card-spacing:--spacing(3.5)] transition-colors hover:ring-foreground/15 sm:gap-2 sm:[--card-spacing:--spacing(5)]"
-            >
-              <CardHeader className="flex flex-row items-center justify-between gap-2 pb-1">
-                <CardTitle className="text-xs font-medium text-muted-foreground">
-                  Zero / Unset Price
-                </CardTitle>
-                <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-orange-500/12 text-orange-600 dark:text-orange-400 sm:size-8">
-                  <DollarSign className="size-3.5 sm:size-4" />
-                </span>
-              </CardHeader>
-              <CardContent>
-                {isLoading ? (
-                  <Skeleton className="h-6 w-12 sm:h-7 sm:w-14" />
-                ) : (
-                  <div className="font-mono text-xl font-semibold sm:text-2xl">
-                    {stats.zeroPriceProductCount}
-                  </div>
-                )}
-                <p className="mt-1 text-[11px] leading-snug text-muted-foreground sm:text-xs">
-                  Items missing a valid selling price
-                </p>
-              </CardContent>
-            </Card>
-
-            <Card
-              role="button"
-              tabIndex={0}
-              onClick={() => jumpToTab("draft_archived")}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
-                  jumpToTab("draft_archived");
-                }
-              }}
-              className="cursor-pointer gap-1.5 [--card-spacing:--spacing(3.5)] transition-colors hover:ring-foreground/15 sm:gap-2 sm:[--card-spacing:--spacing(5)]"
-            >
-              <CardHeader className="flex flex-row items-center justify-between gap-2 pb-1">
-                <CardTitle className="text-xs font-medium text-muted-foreground">
-                  Draft &amp; Archived
-                </CardTitle>
-                <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-purple-500/12 text-purple-600 dark:text-purple-400 sm:size-8">
-                  <Archive className="size-3.5 sm:size-4" />
-                </span>
-              </CardHeader>
-              <CardContent>
-                {isLoading ? (
-                  <Skeleton className="h-6 w-12 sm:h-7 sm:w-14" />
-                ) : (
-                  <div className="font-mono text-xl font-semibold sm:text-2xl">
-                    {stats.draftCount + stats.archivedCount}
-                  </div>
-                )}
-                <p className="mt-1 text-[11px] leading-snug text-muted-foreground sm:text-xs">
-                  {stats.draftCount} draft · {stats.archivedCount} archived
-                </p>
-              </CardContent>
-            </Card>
+            />
+            <KpiCard
+              title="Draft & Archived"
+              value={stats.draftCount + stats.archivedCount}
+              subtitle={`${stats.draftCount} draft · ${stats.archivedCount} archived`}
+              icon={Archive}
+              tone="violet"
+              isLoading={isLoading}
+              onClick={() => navigate(`${listHref}?status=draft`)}
+            />
           </div>
 
           {/* Section 2: 2x2 Grid of 4 Informative Charts */}

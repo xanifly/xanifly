@@ -288,6 +288,7 @@ export default function ShipmentsOverviewPage() {
           tone="sky"
           sparkline={stats.countSpark}
           isLoading={loading}
+          onClick={() => navigate(`${baseHref}/list`)}
         />
         <KpiCard
           title="Ready to Dispatch"
@@ -298,6 +299,7 @@ export default function ShipmentsOverviewPage() {
           sparkline={stats.countSpark}
           sparklineColor="var(--chart-4)"
           isLoading={loading}
+          onClick={() => navigate(`${baseHref}/list?status=pending`)}
         />
         <KpiCard
           title="In Transit"
@@ -308,6 +310,7 @@ export default function ShipmentsOverviewPage() {
           sparkline={stats.countSpark}
           sparklineColor="var(--chart-3)"
           isLoading={loading}
+          onClick={() => navigate(`${baseHref}/list?status=in_transit`)}
         />
         <KpiCard
           title="COD Pending"
@@ -317,6 +320,7 @@ export default function ShipmentsOverviewPage() {
           tone="emerald"
           sparkline={stats.codSpark}
           isLoading={loading}
+          onClick={() => navigate(`${baseHref}/list?status=in_transit`)}
         />
       </div>
 

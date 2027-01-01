@@ -12,7 +12,15 @@ import {
 } from "lucide-react";
 import { orgBranchHref } from "xanos";
 import { useUserBranchWorkspace } from "xanos/hooks";
-import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Skeleton } from "xanos/ui";
+import {
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  KpiCard,
+} from "xanos/ui";
 import {
   listConnectedSocialPages,
   type ConnectedSocialPage,
@@ -86,69 +94,44 @@ export default function SocialOverviewPage() {
         </div>
       </div>
 
-      {statsState.isLoading && !s ? (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {Array.from({ length: 4 }).map((_, i) => (
-            <Skeleton key={i} className="h-28 rounded-xl" />
-          ))}
-        </div>
-      ) : (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between pb-2">
-              <CardTitle className="text-xs font-medium text-muted-foreground">
-                Published Posts
-              </CardTitle>
-              <Send className="size-4 text-emerald-500" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold">{s?.published ?? 0}</div>
-              <p className="text-xs text-muted-foreground">{s?.drafts ?? 0} draft(s)</p>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between pb-2">
-              <CardTitle className="text-xs font-medium text-muted-foreground">
-                Scheduled
-              </CardTitle>
-              <Clock className="size-4 text-sky-500" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold">{s?.scheduled ?? 0}</div>
-              <p className="text-xs text-muted-foreground">Queued for publish</p>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between pb-2">
-              <CardTitle className="text-xs font-medium text-muted-foreground">
-                Pending Comments
-              </CardTitle>
-              <MessageSquareText className="size-4 text-amber-500" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold">{s?.pendingComments ?? 0}</div>
-              <p className="text-xs text-muted-foreground">
-                {s?.repliedComments ?? 0} replied
-              </p>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between pb-2">
-              <CardTitle className="text-xs font-medium text-muted-foreground">
-                Hidden Comments
-              </CardTitle>
-              <EyeOff className="size-4 text-muted-foreground" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold">{s?.hiddenComments ?? 0}</div>
-              <p className="text-xs text-muted-foreground">Moderated / spam</p>
-            </CardContent>
-          </Card>
-        </div>
-      )}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <KpiCard
+          title="Published Posts"
+          value={s?.published ?? 0}
+          subtitle={`${s?.drafts ?? 0} draft(s)`}
+          icon={Send}
+          tone="emerald"
+          isLoading={statsState.isLoading && !s}
+          onClick={() => navigate(`${baseHref}/social/posts`)}
+        />
+        <KpiCard
+          title="Scheduled"
+          value={s?.scheduled ?? 0}
+          subtitle="Queued for publish"
+          icon={Clock}
+          tone="sky"
+          isLoading={statsState.isLoading && !s}
+          onClick={() => navigate(`${baseHref}/social/posts`)}
+        />
+        <KpiCard
+          title="Pending Comments"
+          value={s?.pendingComments ?? 0}
+          subtitle={`${s?.repliedComments ?? 0} replied`}
+          icon={MessageSquareText}
+          tone="amber"
+          isLoading={statsState.isLoading && !s}
+          onClick={() => navigate(`${baseHref}/social/comments`)}
+        />
+        <KpiCard
+          title="Hidden Comments"
+          value={s?.hiddenComments ?? 0}
+          subtitle="Moderated / spam"
+          icon={EyeOff}
+          tone="slate"
+          isLoading={statsState.isLoading && !s}
+          onClick={() => navigate(`${baseHref}/social/comments`)}
+        />
+      </div>
 
       <Card>
         <CardHeader className="flex flex-row items-center justify-between">

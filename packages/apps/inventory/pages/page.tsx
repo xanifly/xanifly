@@ -650,6 +650,7 @@ export default function InventoryDashboardPage() {
           tone="slate"
           sparkline={sparklines.inventoryValue}
           isLoading={isLoading}
+          onClick={() => navigate(`${baseHref}/stock`)}
         />
         <KpiCard
           title="Stock In Value"
@@ -659,6 +660,7 @@ export default function InventoryDashboardPage() {
           tone="emerald"
           sparkline={sparklines.stockIn}
           isLoading={isLoading}
+          onClick={() => navigate(`${baseHref}/movements?tab=in`)}
         />
         <KpiCard
           title="Stock Out Value"
@@ -668,6 +670,7 @@ export default function InventoryDashboardPage() {
           tone="rose"
           sparkline={sparklines.stockOut}
           isLoading={isLoading}
+          onClick={() => navigate(`${baseHref}/movements?tab=out`)}
         />
         <KpiCard
           title="Closing Stock Value"
@@ -677,6 +680,7 @@ export default function InventoryDashboardPage() {
           tone="violet"
           sparkline={sparklines.inventoryValue}
           isLoading={isLoading}
+          onClick={() => navigate(`${baseHref}/stock`)}
         />
         <KpiCard
           title="Adjustment Value"
@@ -686,6 +690,7 @@ export default function InventoryDashboardPage() {
           tone="amber"
           sparkline={sparklines.adjustment}
           isLoading={isLoading}
+          onClick={() => navigate(`${baseHref}/movements?tab=adjustment`)}
         />
         <KpiCard
           title="Damage / Lost Value"
@@ -697,161 +702,53 @@ export default function InventoryDashboardPage() {
           sparkline={sparklines.loss}
           sparklineColor="var(--chart-5)"
           isLoading={isLoading}
+          onClick={() => navigate(`${baseHref}/movements?tab=loss`)}
         />
       </div>
 
       {/* Section 1B: 4 Operational & Risk Alert Cards (Click to Inspect) */}
       <div className="grid grid-cols-2 gap-3 sm:gap-3.5 lg:grid-cols-4">
-        <Card
-          role="button"
-          tabIndex={0}
-          onClick={() => jumpToTab("alerts")}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" || e.key === " ") {
-              e.preventDefault();
-              jumpToTab("alerts");
-            }
-          }}
-          className="cursor-pointer gap-1.5 [--card-spacing:--spacing(3.5)] transition-colors hover:ring-foreground/15 sm:gap-2 sm:[--card-spacing:--spacing(5)]"
-        >
-          <CardHeader className="flex flex-row items-center justify-between gap-2 pb-1">
-            <CardTitle className="text-xs font-medium text-muted-foreground">
-              Low Stock Products
-            </CardTitle>
-            <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-amber-500/12 text-amber-600 dark:text-amber-400 sm:size-8">
-              <AlertTriangle className="size-3.5 sm:size-4" />
-            </span>
-          </CardHeader>
-          <CardContent>
-            {isLoading ? (
-              <Skeleton className="h-6 w-12 sm:h-7 sm:w-14" />
-            ) : (
-              <div className="font-mono text-xl font-semibold sm:text-2xl">
-                {stockStats.lowStockCount}
-              </div>
-            )}
-            <p className="mt-1 text-[11px] leading-snug text-muted-foreground sm:text-xs">
-              At or below alert quantity
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card
-          role="button"
-          tabIndex={0}
-          onClick={() => jumpToTab("alerts")}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" || e.key === " ") {
-              e.preventDefault();
-              jumpToTab("alerts");
-            }
-          }}
-          className="cursor-pointer gap-1.5 [--card-spacing:--spacing(3.5)] transition-colors hover:ring-foreground/15 sm:gap-2 sm:[--card-spacing:--spacing(5)]"
-        >
-          <CardHeader className="flex flex-row items-center justify-between gap-2 pb-1">
-            <CardTitle className="text-xs font-medium text-muted-foreground">
-              Stockout Risk
-            </CardTitle>
-            <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-rose-500/12 text-rose-600 dark:text-rose-400 sm:size-8">
-              <ShieldAlert className="size-3.5 sm:size-4" />
-            </span>
-          </CardHeader>
-          <CardContent>
-            {isLoading ? (
-              <Skeleton className="h-6 w-12 sm:h-7 sm:w-14" />
-            ) : (
-              <div className="font-mono text-xl font-semibold sm:text-2xl">
-                {stockoutRiskCount}
-              </div>
-            )}
-            <p className="mt-1 text-[11px] leading-snug text-muted-foreground sm:text-xs">
-              Out of stock ({stockStats.outOfStockCount}) or selling fast
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card
-          role="button"
-          tabIndex={0}
+        <KpiCard
+          title="Low Stock Products"
+          value={stockStats.lowStockCount}
+          subtitle="At or below alert quantity"
+          icon={AlertTriangle}
+          tone="amber"
+          isLoading={isLoading}
+          onClick={() => navigate(`${baseHref}/stock?status=low_stock`)}
+        />
+        <KpiCard
+          title="Stockout Risk"
+          value={stockoutRiskCount}
+          subtitle={`Out of stock (${stockStats.outOfStockCount}) or selling fast`}
+          icon={ShieldAlert}
+          tone="rose"
+          tintValue={stockoutRiskCount > 0}
+          isLoading={isLoading}
+          onClick={() => navigate(`${baseHref}/stock?status=out_of_stock`)}
+        />
+        <KpiCard
+          title="Fast Moving SKUs"
+          value={movementStats.fastMovingVariantIds.length}
+          subtitle={`10+ units out in range · ${stockStats.inTransitCount} transfers active`}
+          icon={TrendingUp}
+          tone="emerald"
+          isLoading={isLoading}
           onClick={() =>
-            jumpToTab(
-              stockStats.activeTransfers.length > 0 ? "transfers" : "top_value",
-            )
+            stockStats.activeTransfers.length > 0
+              ? navigate(`${baseHref}/transfers`)
+              : navigate(`${baseHref}/stock`)
           }
-          onKeyDown={(e) => {
-            if (e.key === "Enter" || e.key === " ") {
-              e.preventDefault();
-              jumpToTab(
-                stockStats.activeTransfers.length > 0
-                  ? "transfers"
-                  : "top_value",
-              );
-            }
-          }}
-          className="cursor-pointer gap-1.5 [--card-spacing:--spacing(3.5)] transition-colors hover:ring-foreground/15 sm:gap-2 sm:[--card-spacing:--spacing(5)]"
-        >
-          <CardHeader className="flex flex-row items-center justify-between gap-2 pb-1">
-            <CardTitle className="text-xs font-medium text-muted-foreground">
-              Fast Moving SKUs
-            </CardTitle>
-            <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 sm:size-8">
-              <TrendingUp className="size-3.5 sm:size-4" />
-            </span>
-          </CardHeader>
-          <CardContent>
-            {isLoading ? (
-              <Skeleton className="h-6 w-12 sm:h-7 sm:w-14" />
-            ) : (
-              <div className="font-mono text-xl font-semibold sm:text-2xl">
-                {movementStats.fastMovingVariantIds.length}
-              </div>
-            )}
-            <p className="mt-1 text-[11px] leading-snug text-muted-foreground sm:text-xs">
-              10+ units out in range · {stockStats.inTransitCount} transfers
-              active
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card
-          role="button"
-          tabIndex={0}
-          onClick={() =>
-            jumpToTab(
-              movementStats.damagedProducts.length > 0 ? "damage" : "recent",
-            )
-          }
-          onKeyDown={(e) => {
-            if (e.key === "Enter" || e.key === " ") {
-              e.preventDefault();
-              jumpToTab(
-                movementStats.damagedProducts.length > 0 ? "damage" : "recent",
-              );
-            }
-          }}
-          className="cursor-pointer gap-1.5 [--card-spacing:--spacing(3.5)] transition-colors hover:ring-foreground/15 sm:gap-2 sm:[--card-spacing:--spacing(5)]"
-        >
-          <CardHeader className="flex flex-row items-center justify-between gap-2 pb-1">
-            <CardTitle className="text-xs font-medium text-muted-foreground">
-              High Adjustment Alerts
-            </CardTitle>
-            <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-purple-500/12 text-purple-600 dark:text-purple-400 sm:size-8">
-              <Zap className="size-3.5 sm:size-4" />
-            </span>
-          </CardHeader>
-          <CardContent>
-            {isLoading ? (
-              <Skeleton className="h-6 w-12 sm:h-7 sm:w-14" />
-            ) : (
-              <div className="font-mono text-xl font-semibold sm:text-2xl">
-                {movementStats.highAdjustmentVariantIds.length}
-              </div>
-            )}
-            <p className="mt-1 text-[11px] leading-snug text-muted-foreground sm:text-xs">
-              3+ manual adjustments or write-offs in range
-            </p>
-          </CardContent>
-        </Card>
+        />
+        <KpiCard
+          title="High Adjustment Alerts"
+          value={movementStats.highAdjustmentVariantIds.length}
+          subtitle="3+ manual adjustments or write-offs in range"
+          icon={Zap}
+          tone="violet"
+          isLoading={isLoading}
+          onClick={() => navigate(`${baseHref}/movements?tab=adjustment`)}
+        />
       </div>
 
       {/* Section 2: 2x2 Grid of 4 Informative Charts */}

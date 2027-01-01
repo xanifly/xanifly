@@ -428,6 +428,7 @@ export default function CustomersOverviewPage() {
               tone="sky"
               sparkline={sparklines.growth}
               isLoading={isLoading}
+              onClick={() => navigate(listHref)}
             />
             <KpiCard
               title="Receivable Due"
@@ -437,7 +438,7 @@ export default function CustomersOverviewPage() {
               tone="rose"
               sparkline={sparklines.dues}
               isLoading={isLoading}
-              onClick={() => jumpToTab("credit_alerts")}
+              onClick={() => navigate(`${listHref}?status=with_due`)}
             />
             <KpiCard
               title="Store Credit"
@@ -447,6 +448,7 @@ export default function CustomersOverviewPage() {
               tone="emerald"
               sparkline={sparklines.credit}
               isLoading={isLoading}
+              onClick={() => navigate(`${ledgerHref}?type=store_credit`)}
             />
             <KpiCard
               title="Lifetime Sales"
@@ -456,6 +458,7 @@ export default function CustomersOverviewPage() {
               tone="violet"
               sparkline={sparklines.spent}
               isLoading={isLoading}
+              onClick={() => navigate(listHref)}
             />
             <KpiCard
               title="Loyalty Points"
@@ -465,7 +468,7 @@ export default function CustomersOverviewPage() {
               tone="amber"
               sparkline={sparklines.points}
               isLoading={isLoading}
-              onClick={() => navigate(ledgerHref)}
+              onClick={() => navigate(`${ledgerHref}?type=points_earned`)}
               className="col-span-2 lg:col-span-1"
             />
           </div>

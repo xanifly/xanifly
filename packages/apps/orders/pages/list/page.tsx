@@ -172,6 +172,8 @@ export default function OrdersListPage({
         : "all",
     source: "all",
     branch: isOwner ? "all" : branchId ? String(branchId) : "all",
+    from: "",
+    to: "",
     q: "",
     page: 1,
     pageSize: 15,
@@ -184,6 +186,8 @@ export default function OrdersListPage({
       : "all";
   const statusTab = table.filters.status;
   const sourceFilter = table.filters.source;
+  const fromFilter = table.filters.from;
+  const toFilter = table.filters.to;
   const searchInput = table.search;
   const debouncedSearch = useDebouncedValue(searchInput, 250);
   const page = table.page;
@@ -240,6 +244,8 @@ export default function OrdersListPage({
             statusTab,
             sourceFilter,
             searchQuery: debouncedSearch,
+            from: fromFilter || undefined,
+            to: toFilter || undefined,
             sortField,
             sortDirection,
           })
@@ -252,6 +258,8 @@ export default function OrdersListPage({
       pageSize,
       statusTab,
       sourceFilter,
+      fromFilter,
+      toFilter,
       debouncedSearch,
       sortField,
       sortDirection,

@@ -14,7 +14,7 @@ import {
 import { navigate } from "xanix";
 import { useSync } from "xansync";
 import { Auth, Drawer, orgBranchHref } from "xanos";
-import { useUserBranchWorkspace } from "xanos/hooks";
+import { useUrlFilters, useUserBranchWorkspace } from "xanos/hooks";
 import {
   DateRangeFilter,
   formatDateRangeLabel,
@@ -155,12 +155,50 @@ export default function OrdersOverviewPage() {
   );
   const canSwitchBranch = isOwner || allowedBranches.length > 1;
 
-  const [branchFilter, setBranchFilter] = useState<string>(() =>
-    isOwner ? "all" : activeBranchId ? String(activeBranchId) : "all",
-  );
-  const [dateRange, setDateRange] = useState<DateRangeValue>(() =>
-    makeDateRangePreset("today"),
-  );
+  const {
+    filters: overviewFilters,
+    setFilter: setOverviewFilter,
+    setFilters: setOverviewFilters,
+  } = useUrlFilters({
+    branch: isOwner ? "all" : activeBranchId ? String(activeBranchId) : "all",
+    from: "",
+    to: "",
+  });
+  const branchFilter = overviewFilters.branch;
+  const setBranchFilter = (v: string) => setOverviewFilter("branch", v);
+  const dateRange: DateRangeValue = useMemo(() => {
+    const from = overviewFilters.from;
+    const to = overviewFilters.to;
+    if (!from && !to) return { preset: "all", from: "", to: "" };
+    const presets: DateRangeValue["preset"][] = [
+      "today",
+      "yesterday",
+      "7d",
+      "30d",
+      "month",
+      "last_month",
+    ];
+    const matched = presets.find((p) => {
+      const r = makeDateRangePreset(p);
+      return r.from === from && r.to === to;
+    });
+    return { preset: matched ?? "custom", from, to };
+  }, [overviewFilters.from, overviewFilters.to]);
+  const setDateRange = (next: DateRangeValue) => {
+    setOverviewFilters({
+      from: next.from,
+      to: next.to,
+    });
+  };
+  const listHrefWith = (status?: string) => {
+    const params = new URLSearchParams();
+    if (status && status !== "all") params.set("status", status);
+    if (effectiveBranchFilter !== "all") params.set("branch", effectiveBranchFilter);
+    if (dateRange.from) params.set("from", dateRange.from);
+    if (dateRange.to) params.set("to", dateRange.to);
+    const qs = params.toString();
+    return `${baseHref}/list${qs ? `?${qs}` : ""}`;
+  };
   const [createOpen, setCreateOpen] = useState(false);
   const [activeOrder, setActiveOrder] = useState<OrderRow | null>(null);
   const [detailOpen, setDetailOpen] = useState(false);
@@ -526,6 +564,7 @@ export default function OrdersOverviewPage() {
           tone="sky"
           sparkline={stats.revenueSpark}
           isLoading={loading}
+          onClick={() => navigate(listHrefWith())}
         />
         <KpiCard
           title="Collected / Paid"
@@ -535,6 +574,7 @@ export default function OrdersOverviewPage() {
           tone="emerald"
           sparkline={stats.paidSpark}
           isLoading={loading}
+          onClick={() => navigate(listHrefWith("delivered"))}
         />
         <KpiCard
           title="Due / COD Pending"
@@ -546,6 +586,7 @@ export default function OrdersOverviewPage() {
           sparkline={stats.dueSpark}
           sparklineColor="var(--chart-4)"
           isLoading={loading}
+          onClick={() => navigate(listHrefWith("pending"))}
         />
         <KpiCard
           title="Cancel / Return Value"
@@ -556,148 +597,66 @@ export default function OrdersOverviewPage() {
           tintValue={stats.cancelReturnCount > 0}
           sparkline={stats.cancelSpark}
           isLoading={loading}
+          onClick={() => navigate(listHrefWith("cancelled"))}
         />
       </div>
 
       {/* Row 2: 6 Order Status Cards (single line on desktop) */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-6">
-        <Card className="gap-1.5 [--card-spacing:--spacing(3.5)] sm:gap-2 sm:[--card-spacing:--spacing(4)]">
-          <CardHeader className="flex flex-row items-center justify-between gap-2 pb-1">
-            <CardTitle className="text-xs font-medium text-muted-foreground">
-              New Orders
-            </CardTitle>
-            <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-sky-500/12 text-sky-600 dark:text-sky-400">
-              <ShoppingBag className="size-3.5" />
-            </span>
-          </CardHeader>
-          <CardContent>
-            {loading ? (
-              <Skeleton className="h-6 w-10" />
-            ) : (
-              <div className="font-mono text-xl font-semibold sm:text-2xl">
-                {stats.newOrdersCount}
-              </div>
-            )}
-            <p className="mt-1 text-[11px] text-muted-foreground">
-              Total in range
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card className="gap-1.5 [--card-spacing:--spacing(3.5)] sm:gap-2 sm:[--card-spacing:--spacing(4)]">
-          <CardHeader className="flex flex-row items-center justify-between gap-2 pb-1">
-            <CardTitle className="text-xs font-medium text-muted-foreground">
-              Pending
-            </CardTitle>
-            <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-amber-500/12 text-amber-600 dark:text-amber-400">
-              <Clock className="size-3.5" />
-            </span>
-          </CardHeader>
-          <CardContent>
-            {loading ? (
-              <Skeleton className="h-6 w-10" />
-            ) : (
-              <div className="font-mono text-xl font-semibold sm:text-2xl">
-                {stats.pendingCount}
-              </div>
-            )}
-            <p className="mt-1 text-[11px] text-muted-foreground">
-              To confirm
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card className="gap-1.5 [--card-spacing:--spacing(3.5)] sm:gap-2 sm:[--card-spacing:--spacing(4)]">
-          <CardHeader className="flex flex-row items-center justify-between gap-2 pb-1">
-            <CardTitle className="text-xs font-medium text-muted-foreground">
-              No Resp. / Hold
-            </CardTitle>
-            <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-orange-500/12 text-orange-600 dark:text-orange-400">
-              <PhoneOff className="size-3.5" />
-            </span>
-          </CardHeader>
-          <CardContent>
-            {loading ? (
-              <Skeleton className="h-6 w-10" />
-            ) : (
-              <div className="font-mono text-xl font-semibold sm:text-2xl">
-                {stats.holdNoRespCount}
-              </div>
-            )}
-            <p className="mt-1 text-[11px] text-muted-foreground">
-              Follow-up call
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card className="gap-1.5 [--card-spacing:--spacing(3.5)] sm:gap-2 sm:[--card-spacing:--spacing(4)]">
-          <CardHeader className="flex flex-row items-center justify-between gap-2 pb-1">
-            <CardTitle className="text-xs font-medium text-muted-foreground">
-              Confirmed
-            </CardTitle>
-            <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-indigo-500/12 text-indigo-600 dark:text-indigo-400">
-              <PackageCheck className="size-3.5" />
-            </span>
-          </CardHeader>
-          <CardContent>
-            {loading ? (
-              <Skeleton className="h-6 w-10" />
-            ) : (
-              <div className="font-mono text-xl font-semibold sm:text-2xl">
-                {stats.confirmedPackingCount}
-              </div>
-            )}
-            <p className="mt-1 text-[11px] text-muted-foreground">
-              Ready to ship
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card className="gap-1.5 [--card-spacing:--spacing(3.5)] sm:gap-2 sm:[--card-spacing:--spacing(4)]">
-          <CardHeader className="flex flex-row items-center justify-between gap-2 pb-1">
-            <CardTitle className="text-xs font-medium text-muted-foreground">
-              Shipped
-            </CardTitle>
-            <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-purple-500/12 text-purple-600 dark:text-purple-400">
-              <Truck className="size-3.5" />
-            </span>
-          </CardHeader>
-          <CardContent>
-            {loading ? (
-              <Skeleton className="h-6 w-10" />
-            ) : (
-              <div className="font-mono text-xl font-semibold sm:text-2xl">
-                {stats.shippedCount}
-              </div>
-            )}
-            <p className="mt-1 text-[11px] text-muted-foreground">
-              In transit
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card className="gap-1.5 [--card-spacing:--spacing(3.5)] sm:gap-2 sm:[--card-spacing:--spacing(4)]">
-          <CardHeader className="flex flex-row items-center justify-between gap-2 pb-1">
-            <CardTitle className="text-xs font-medium text-muted-foreground">
-              Delivered
-            </CardTitle>
-            <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-emerald-500/12 text-emerald-600 dark:text-emerald-400">
-              <CheckCircle2 className="size-3.5" />
-            </span>
-          </CardHeader>
-          <CardContent>
-            {loading ? (
-              <Skeleton className="h-6 w-10" />
-            ) : (
-              <div className="font-mono text-xl font-semibold sm:text-2xl">
-                {stats.deliveredCount}
-              </div>
-            )}
-            <p className="mt-1 text-[11px] text-muted-foreground">
-              Completed & POS
-            </p>
-          </CardContent>
-        </Card>
+        <KpiCard
+          title="New Orders"
+          value={stats.newOrdersCount}
+          subtitle="Total in range"
+          icon={ShoppingBag}
+          tone="sky"
+          isLoading={loading}
+          onClick={() => navigate(listHrefWith())}
+        />
+        <KpiCard
+          title="Pending"
+          value={stats.pendingCount}
+          subtitle="To confirm"
+          icon={Clock}
+          tone="amber"
+          isLoading={loading}
+          onClick={() => navigate(listHrefWith("pending"))}
+        />
+        <KpiCard
+          title="No Resp. / Hold"
+          value={stats.holdNoRespCount}
+          subtitle="Follow-up call"
+          icon={PhoneOff}
+          tone="orange"
+          isLoading={loading}
+          onClick={() => navigate(listHrefWith("no_response"))}
+        />
+        <KpiCard
+          title="Confirmed"
+          value={stats.confirmedPackingCount}
+          subtitle="Ready to ship"
+          icon={PackageCheck}
+          tone="teal"
+          isLoading={loading}
+          onClick={() => navigate(listHrefWith("confirmed"))}
+        />
+        <KpiCard
+          title="Shipped"
+          value={stats.shippedCount}
+          subtitle="In transit"
+          icon={Truck}
+          tone="violet"
+          isLoading={loading}
+          onClick={() => navigate(listHrefWith("shipped"))}
+        />
+        <KpiCard
+          title="Delivered"
+          value={stats.deliveredCount}
+          subtitle="Completed & POS"
+          icon={CheckCircle2}
+          tone="emerald"
+          isLoading={loading}
+          onClick={() => navigate(listHrefWith("delivered"))}
+        />
       </div>
 
       {/* Row 3: Order Performance + Revenue by Source side-by-side */}

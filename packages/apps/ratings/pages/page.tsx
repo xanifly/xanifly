@@ -1,6 +1,7 @@
 import { CheckCircle2, Flag, Plus, Star, ThumbsUp } from "lucide-react";
+import { navigate } from "xanix";
 import { useSync } from "xansync";
-import { Auth, Drawer } from "xanos";
+import { Auth, Drawer, orgBranchHref } from "xanos";
 import { useUserBranchWorkspace } from "xanos/hooks";
 import {
   Badge,
@@ -96,6 +97,12 @@ export default function RatingsOverviewPage() {
           icon={Star}
           tone="amber"
           isLoading={isLoading}
+          onClick={() =>
+            workspace &&
+            navigate(
+              `${orgBranchHref(workspace.org.oid, workspace.branch.bid)}/ratings/list`,
+            )
+          }
         />
         <KpiCard
           title="Total Ratings"
@@ -104,6 +111,12 @@ export default function RatingsOverviewPage() {
           icon={ThumbsUp}
           tone="sky"
           isLoading={isLoading}
+          onClick={() =>
+            workspace &&
+            navigate(
+              `${orgBranchHref(workspace.org.oid, workspace.branch.bid)}/ratings/list`,
+            )
+          }
         />
         <KpiCard
           title="5-Star Share"
@@ -113,6 +126,12 @@ export default function RatingsOverviewPage() {
           tone="emerald"
           tintValue
           isLoading={isLoading}
+          onClick={() =>
+            workspace &&
+            navigate(
+              `${orgBranchHref(workspace.org.oid, workspace.branch.bid)}/ratings/list?stars=5`,
+            )
+          }
         />
         <KpiCard
           title="Flagged / Follow-up"
@@ -122,6 +141,12 @@ export default function RatingsOverviewPage() {
           tone="rose"
           tintValue
           isLoading={isLoading}
+          onClick={() =>
+            workspace &&
+            navigate(
+              `${orgBranchHref(workspace.org.oid, workspace.branch.bid)}/ratings/flagged`,
+            )
+          }
         />
       </div>
 

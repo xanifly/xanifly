@@ -41,9 +41,36 @@ export const workspaceStore = createStore(
   },
 );
 
+const WORKSPACE_CACHE_PREFIX = "xanos_ws:";
 let activeTargetKey = "";
 let inFlightKey: string | null = null;
 let inFlightPromise: Promise<BranchWorkspaceData | null> | null = null;
+
+function readSessionWorkspace(key: string): BranchWorkspaceData | null {
+  if (typeof window === "undefined" || !key) return null;
+  try {
+    const raw = window.sessionStorage.getItem(`${WORKSPACE_CACHE_PREFIX}${key}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as BranchWorkspaceData | null;
+    return parsed?.org?.id && parsed?.branch?.id ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeSessionWorkspace(key: string, data: BranchWorkspaceData | null) {
+  if (typeof window === "undefined" || !key) return;
+  try {
+    if (!data) {
+      window.sessionStorage.removeItem(`${WORKSPACE_CACHE_PREFIX}${key}`);
+    } else {
+      window.sessionStorage.setItem(
+        `${WORKSPACE_CACHE_PREFIX}${key}`,
+        JSON.stringify(data),
+      );
+    }
+  } catch {}
+}
 
 function syncPermissions(data: BranchWorkspaceData | null) {
   if (typeof window === "undefined") return;
@@ -103,6 +130,7 @@ async function fetchBranchWorkspace(
 ): Promise<BranchWorkspaceData | null> {
   const orgRow = await OrganizationModel.findOne({
     where: { oid: orgOid, status: "active" },
+    cache: true,
   });
   if (!orgRow) return null;
 
@@ -126,6 +154,7 @@ async function fetchBranchWorkspace(
       }),
       OrganizationAppModel.find({
         where: { organization: orgRow.id },
+        cache: true,
       }),
       WalletModel.findOne({
         where: { user: userId },
@@ -133,6 +162,7 @@ async function fetchBranchWorkspace(
       }),
       UserProfileModel.findOne({
         where: { user: userId },
+        cache: true,
       }).catch(() => null),
     ]);
 
@@ -289,9 +319,18 @@ async function loadWorkspace(
     return inFlightPromise;
   }
 
-  if (
-    !workspaceStore.getMeta("isLoading") ||
-    workspaceStore.getMeta("error") !== null
+  // Instant reload hydration from sessionStorage while revalidating in the background.
+  const cached = !force ? readSessionWorkspace(key) : null;
+  if (cached && loadedKey !== key) {
+    writeWorkspaceToStore(cached, {
+      workspaceKey: key,
+      isLoading: false,
+      error: null,
+    });
+  } else if (
+    !cached &&
+    (!workspaceStore.getMeta("isLoading") ||
+      workspaceStore.getMeta("error") !== null)
   ) {
     workspaceStore.setMeta("error", null, false);
     workspaceStore.setMeta("isLoading", true);
@@ -299,10 +338,26 @@ async function loadWorkspace(
 
   const promise = (async () => {
     try {
-      const result = await fetchBranchWorkspace(userId, orgOid, branchBid);
+      let result: BranchWorkspaceData | null = null;
+      if (typeof window !== "undefined") {
+        const res = await fetch(
+          `/api/workspace?oid=${encodeURIComponent(orgOid)}&bid=${encodeURIComponent(branchBid)}`,
+          { credentials: "same-origin" },
+        );
+        if (res.ok) {
+          result = (await res.json()) as BranchWorkspaceData;
+        } else if (res.status === 401 || res.status === 403 || res.status === 404) {
+          result = null;
+        } else {
+          result = await fetchBranchWorkspace(userId, orgOid, branchBid);
+        }
+      } else {
+        result = await fetchBranchWorkspace(userId, orgOid, branchBid);
+      }
       if (activeTargetKey !== key) {
         return result;
       }
+      writeSessionWorkspace(key, result);
       writeWorkspaceToStore(result, {
         workspaceKey: key,
         isLoading: false,
@@ -310,6 +365,9 @@ async function loadWorkspace(
       });
       return result;
     } catch (err) {
+      if (cached && activeTargetKey === key) {
+        return cached;
+      }
       const error = err instanceof Error ? err : new Error("Failed to load workspace");
       if (activeTargetKey === key) {
         workspaceStore.setMeta("error", error, false);
@@ -335,6 +393,8 @@ export function setWorkspaceState(
   const prev = getCurrentWorkspaceData();
   const next = typeof updater === "function" ? updater(prev) : updater;
   writeWorkspaceToStore(next);
+  const key = workspaceStore.getMeta("workspaceKey") ?? "";
+  if (key) writeSessionWorkspace(key, next);
 }
 
 export function useWorkspace(): UseWorkspaceResult {

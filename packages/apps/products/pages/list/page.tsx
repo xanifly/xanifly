@@ -11,8 +11,9 @@ import {
   Search,
   Trash2,
 } from "lucide-react";
+import { navigate } from "xanix";
 import { useSync } from "xansync";
-import { Drawer, extractRelationId } from "xanos";
+import { Drawer, extractRelationId, orgBranchHref } from "xanos";
 import { InventoryStockModel } from "@xanos/inventory/db";
 import { SupplierLinkModel, SupplierModel } from "@xanos/suppliers/db";
 import {
@@ -142,6 +143,9 @@ export default function ProductsListPage() {
   );
   const hasWarrantyApp = Boolean(
     workspace?.org.installedApps.includes("warranty"),
+  );
+  const hasInventoryApp = Boolean(
+    workspace?.org.installedApps.includes("inventory"),
   );
 
   const table = useDataTable(
@@ -859,7 +863,7 @@ export default function ProductsListPage() {
       },
     ];
 
-    if (canEdit || canCreate || canDelete) {
+    if (canEdit || canCreate || canDelete || hasInventoryApp) {
       cols.push({
         id: "actions",
         enableSorting: false,
@@ -871,13 +875,24 @@ export default function ProductsListPage() {
         header: () => null,
         cell: ({ row }) => {
           const product = row.original;
+          const canPrintLabel =
+            hasInventoryApp && product.productType === "physical" && Boolean(workspace);
           return (
             <RowActionsMenu
               label={product.name}
               editLabel="Edit product"
               duplicateLabel="Duplicate"
+              printLabel="Print Label"
               onEdit={canEdit ? () => openProduct(product) : undefined}
               onDuplicate={canCreate ? () => openDuplicate(product) : undefined}
+              onPrintLabel={
+                canPrintLabel
+                  ? () =>
+                      navigate(
+                        `${orgBranchHref(workspace!.org.oid, workspace!.branch.bid)}/inventory/labels?product=${product.id}`,
+                      )
+                  : undefined
+              }
               onDelete={
                 canDelete ? () => setDeletingProduct(product) : undefined
               }
@@ -899,6 +914,7 @@ export default function ProductsListPage() {
     canEdit,
     canDelete,
     canViewCost,
+    hasInventoryApp,
     hasSuppliersApp,
     hasWarrantyApp,
     supplierMap,

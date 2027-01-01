@@ -1,4 +1,4 @@
-import { Copy, MoreHorizontal, Pencil, Trash2 } from "lucide-react";
+import { Copy, MoreHorizontal, Pencil, Printer, Trash2 } from "lucide-react";
 import {
   Button,
   DropdownMenu,
@@ -13,20 +13,24 @@ export function RowActionsMenu({
   label,
   editLabel = "Edit",
   duplicateLabel = "Duplicate",
+  printLabel = "Print Label",
   deleteLabel = "Delete",
   onEdit,
   onDuplicate,
+  onPrintLabel,
   onDelete,
 }: {
   label: string;
   editLabel?: string;
   duplicateLabel?: string;
+  printLabel?: string;
   deleteLabel?: string;
   onEdit?: () => void;
   onDuplicate?: () => void;
+  onPrintLabel?: () => void;
   onDelete?: () => void;
 }) {
-  if (!onEdit && !onDuplicate && !onDelete) return null;
+  if (!onEdit && !onDuplicate && !onPrintLabel && !onDelete) return null;
 
   return (
     <div
@@ -60,7 +64,13 @@ export function RowActionsMenu({
                 <span className="whitespace-nowrap">{duplicateLabel}</span>
               </DropdownMenuItem>
             )}
-            {(onEdit || onDuplicate) && onDelete && <DropdownMenuSeparator />}
+            {onPrintLabel && (
+              <DropdownMenuItem onClick={onPrintLabel}>
+                <Printer />
+                <span className="whitespace-nowrap">{printLabel}</span>
+              </DropdownMenuItem>
+            )}
+            {(onEdit || onDuplicate || onPrintLabel) && onDelete && <DropdownMenuSeparator />}
             {onDelete && (
               <DropdownMenuItem variant="destructive" onClick={onDelete}>
                 <Trash2 />

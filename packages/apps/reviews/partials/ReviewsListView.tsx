@@ -495,7 +495,7 @@ export function ReviewsListView({
                 <DropdownMenuContent align="end" className="w-44">
                   <DropdownMenuItem onClick={() => openEdit(r)}>
                     <Pencil className="mr-2 size-3.5" />
-                    View / Respond
+                    View
                   </DropdownMenuItem>
                   {canManage && r.status !== "resolved" && (
                     <DropdownMenuItem

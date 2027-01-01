@@ -30,6 +30,31 @@ export interface EntityReviewQuery {
 export const Reviews = {
   async create(input: CreateReviewInput) {
     const score = clampStarReview(input.review);
+    const sourceApp = input.sourceApp?.trim() || "reviews";
+    const entityType = input.entityType?.trim() || null;
+    const entityId = input.entityId ?? null;
+    const ratedBy = input.ratedBy && input.ratedBy > 0 ? input.ratedBy : null;
+    const ratedByName = input.ratedByName?.trim() || null;
+
+    // Prevent the same user from submitting multiple reviews on the same target
+    if (entityType && entityId && (ratedBy || ratedByName)) {
+      const existing = await ReviewModel.findOne({
+        where: {
+          organization: input.organization,
+          sourceApp,
+          entityType,
+          entityId,
+          ...(ratedBy ? { ratedBy } : { ratedByName }),
+        },
+        select: { id: true },
+      }).catch(() => null);
+      if (existing) {
+        throw new Error(
+          "This user has already submitted a review for this item.",
+        );
+      }
+    }
+
     const criteriaList = Array.isArray(input.criteria)
       ? input.criteria.filter((c) => c.label.trim())
       : [];
@@ -42,12 +67,12 @@ export const Reviews = {
         title: input.title?.trim() || null,
         comment: input.comment?.trim() || null,
         criteria: (criteriaList.length > 0 ? criteriaList : null) as any,
-        sourceApp: input.sourceApp?.trim() || "reviews",
-        entityType: input.entityType?.trim() || null,
-        entityId: input.entityId ?? null,
+        sourceApp,
+        entityType,
+        entityId,
         status: input.status ?? "published",
-        ratedBy: input.ratedBy ?? null,
-        ratedByName: input.ratedByName?.trim() || null,
+        ratedBy,
+        ratedByName,
       },
     });
   },

@@ -376,13 +376,22 @@ export function ReviewsListView({
         header: "Feedback",
         cell: ({ row }) => {
           const r = row.original;
+          if (!r.title && !r.comment) {
+            return <span className="text-xs text-muted-foreground">—</span>;
+          }
           return (
             <div className="max-w-md min-w-44">
-              <div className="truncate text-xs font-medium">
-                {r.title || "Review"}
-              </div>
+              {r.title && (
+                <div className="truncate text-xs font-medium">{r.title}</div>
+              )}
               {r.comment && (
-                <div className="line-clamp-1 text-[11px] text-muted-foreground">
+                <div
+                  className={
+                    r.title
+                      ? "line-clamp-1 text-[11px] text-muted-foreground"
+                      : "line-clamp-2 text-xs text-foreground"
+                  }
+                >
                   {r.comment}
                 </div>
               )}

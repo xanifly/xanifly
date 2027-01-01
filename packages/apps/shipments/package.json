@@ -13,7 +13,8 @@
   "dependencies": {
     "@xanos/orders": "*",
     "@xanos/customers": "*",
-    "@xanos/inventory": "*"
+    "@xanos/inventory": "*",
+    "@xanos/finance": "*"
   },
   "peerDependencies": {
     "xanos": "*"

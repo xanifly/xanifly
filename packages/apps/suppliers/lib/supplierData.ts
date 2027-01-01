@@ -1,4 +1,5 @@
 import { BranchModel, UserModel } from "xanos/db";
+import { Finance } from "@xanos/finance/ledger";
 import {
   SupplierLedgerModel,
   SupplierModel,
@@ -361,6 +362,20 @@ export async function adjustSupplierPayable({
       createdBy: userId || null,
     },
   });
+
+  if (type === "payment_made" && branchId && branchId > 0) {
+    await Finance.recordOut({
+      orgId,
+      branchId,
+      sourceApp: "suppliers",
+      sourceId: supplierId,
+      sourceRef: referenceCode?.trim() || `SUP-${supplierId}`,
+      amount: roundedAmount,
+      paymentMethod,
+      note: note?.trim() || `Supplier payment made`,
+      userId,
+    }).catch(() => {});
+  }
 
   const fresh = await SupplierModel.findById(supplierId);
   return mapSupplierRow(

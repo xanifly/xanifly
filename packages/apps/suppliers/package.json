@@ -9,6 +9,9 @@
     "./db": "./db.ts",
     "./permission": "./permission.ts"
   },
+  "dependencies": {
+    "@xanos/finance": "*"
+  },
   "peerDependencies": {
     "xanos": "*"
   }

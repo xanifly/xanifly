@@ -341,7 +341,7 @@ export function OrderDetailDrawer({
   const handleDelete = async () => {
     setBusy(true);
     try {
-      await deleteOrder(order.id);
+      await deleteOrder(order.id, userId);
       toast.add({ title: `Deleted ${order.orderNumber}`, type: "success" });
       setDeleteDialogOpen(false);
       onDeleted(order.id);

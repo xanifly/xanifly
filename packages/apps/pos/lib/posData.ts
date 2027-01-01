@@ -634,7 +634,7 @@ export async function completePosSale({
 
   // Update active shift register totals
   if (netPaid > 0) {
-    void Finance.syncPaid({
+    await Finance.syncPaid({
       orgId,
       branchId,
       sourceApp: "orders",
@@ -881,7 +881,7 @@ export async function refundPosSale({
   });
 
   // Reverse any payment recorded in Finance for this POS sale
-  void Finance.syncPaid({
+  await Finance.syncPaid({
     orgId,
     branchId: sale.branchId,
     sourceApp: "orders",

@@ -1,4 +1,4 @@
-import { Notification, extractRelationId } from "xanos";
+import { Notification, extractRelationId, getNamespaceSettings } from "xanos";
 import { BranchModel } from "xanos/db";
 import { CustomerLedgerModel, CustomerModel } from "@xanos/customers/db";
 import { Finance } from "@xanos/finance/ledger";
@@ -7,6 +7,7 @@ import {
   InventoryStockModel,
 } from "@xanos/inventory/db";
 import { WarrantyModel } from "@xanos/warranty/db";
+import { ShipmentModel } from "@xanos/shipments/db";
 import { computeWarrantyExpiry, getTodayYmd } from "@xanos/warranty/utils";
 import {
   ProductCategoryModel,
@@ -487,6 +488,55 @@ export type CreateOrderLineInput = {
   itemNote?: string;
 };
 
+async function maybeAutoCreateShipment(
+  orgId: number,
+  mappedOrder: OrderRow,
+  userId: number,
+): Promise<void> {
+  try {
+    const shipCfg = await getNamespaceSettings(orgId, "shipments", {
+      autoCreateOnOrderConfirm: false,
+      defaultCourier: "",
+      defaultDispatchNote: "",
+    });
+    if (!shipCfg.autoCreateOnOrderConfirm) return;
+    const existing = (await ShipmentModel.find({
+      where: { organization: orgId, order: mappedOrder.id },
+      select: { id: true, status: true },
+    })) as Array<{ id: number; status?: string }>;
+    if ((existing ?? []).some((s) => s.status !== "cancelled")) return;
+    const cust = mappedOrder.customerId
+      ? ((await CustomerModel.findById(mappedOrder.customerId).catch(
+          () => null,
+        )) as { address?: string | null; city?: string | null } | null)
+      : null;
+    const now = new Date();
+    const pad = (n: number) => String(n).padStart(2, "0");
+    const shipNo = `SHP-${String(now.getFullYear()).slice(-2)}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${Math.floor(1000 + Math.random() * 9000)}`;
+    await ShipmentModel.create({
+      data: {
+        organization: orgId,
+        branch: mappedOrder.branchId,
+        order: mappedOrder.id,
+        shipmentNumber: shipNo,
+        orderNumber: mappedOrder.orderNumber,
+        recipientName: mappedOrder.customerName || "Recipient",
+        recipientPhone: mappedOrder.customerPhone || null,
+        address: cust?.address || null,
+        city: cust?.city || null,
+        courierName: shipCfg.defaultCourier || null,
+        shippingFee: mappedOrder.shippingFee || 0,
+        codAmount: mappedOrder.dueAmount || 0,
+        status: "pending",
+        note: shipCfg.defaultDispatchNote || null,
+        createdBy: userId || null,
+      },
+    });
+  } catch {
+    // Non-blocking if shipments app is not installed
+  }
+}
+
 export async function createOrder({
   orgId,
   branchId,
@@ -763,7 +813,7 @@ export async function createOrder({
   const mappedOrder = mapOrderRow(fresh ?? created);
 
   if (safePaid > 0) {
-    void Finance.syncPaid({
+    await Finance.syncPaid({
       orgId,
       branchId,
       sourceApp: "orders",
@@ -790,6 +840,10 @@ export async function createOrder({
       status: mappedOrder.status,
     },
   }).catch(() => {});
+
+  if (mappedOrder.status === "confirmed") {
+    await maybeAutoCreateShipment(orgId, mappedOrder, userId);
+  }
 
   return mappedOrder;
 }
@@ -918,6 +972,54 @@ export async function updateOrderStatus({
         });
       }
     }
+  } else if (order.customerId && order.stockDeducted && stockDeducted) {
+    const dueDelta = Number((nextDue - order.dueAmount).toFixed(2));
+    if (Math.abs(dueDelta) >= 0.01) {
+      const cust = await CustomerModel.findById(order.customerId);
+      if (cust) {
+        const prevDue = Number(cust.dueBalance ?? 0);
+        const nextCustDue = Math.max(0, Number((prevDue + dueDelta).toFixed(2)));
+        await CustomerModel.update({
+          where: { id: order.customerId },
+          data: { dueBalance: nextCustDue },
+        });
+        const ledgerPaymentMethod:
+          | "adjustment"
+          | "bank"
+          | "card"
+          | "cash"
+          | "mobile_banking" =
+          dueDelta >= 0
+            ? "adjustment"
+            : order.paymentMethod === "bank" ||
+                order.paymentMethod === "card" ||
+                order.paymentMethod === "mobile_banking"
+              ? order.paymentMethod
+              : "cash";
+        await CustomerLedgerModel.create({
+          data: {
+            organization: orgId,
+            branch: order.branchId,
+            customer: order.customerId,
+            type: dueDelta < 0 ? "payment_received" : "sale_due",
+            amount: Math.abs(dueDelta),
+            dueBefore: prevDue,
+            dueAfter: nextCustDue,
+            pointsBefore: Number(cust.loyaltyPoints ?? 0),
+            pointsAfter: Number(cust.loyaltyPoints ?? 0),
+            paymentMethod: ledgerPaymentMethod,
+            referenceType: "order",
+            referenceId: order.id,
+            referenceCode: order.orderNumber,
+            note:
+              dueDelta < 0
+                ? `Order payment received (${order.orderNumber})`
+                : `Order due adjustment (${order.orderNumber})`,
+            createdBy: userId || null,
+          },
+        });
+      }
+    }
   } else if (order.customerId && order.stockDeducted && !stockDeducted) {
     const cust = await CustomerModel.findById(order.customerId);
     if (cust) {
@@ -945,7 +1047,7 @@ export async function updateOrderStatus({
   // Keep Finance ledger strictly synced with order's paid amount (0 on cancel/return)
   const financeTarget =
     nextStatus === "cancelled" || nextStatus === "returned" ? 0 : nextPaid;
-  void Finance.syncPaid({
+  await Finance.syncPaid({
     orgId,
     branchId: mappedOrder.branchId,
     sourceApp: "orders",
@@ -979,9 +1081,28 @@ export async function updateOrderStatus({
     }).catch(() => {});
   }
 
+  if (nextStatus === "confirmed" && order.status !== "confirmed") {
+    await maybeAutoCreateShipment(orgId, mappedOrder, userId);
+  }
+
   return mappedOrder;
 }
 
-export async function deleteOrder(orderId: number): Promise<void> {
+export async function deleteOrder(orderId: number, userId = 0): Promise<void> {
+  const raw = await OrderModel.findById(orderId).catch(() => null);
+  if (raw) {
+    const row = mapOrderRow(raw);
+    await Finance.syncPaid({
+      orgId: row.organizationId,
+      branchId: row.branchId,
+      sourceApp: "orders",
+      sourceId: row.id,
+      sourceRef: row.orderNumber,
+      targetAmount: 0,
+      paymentMethod: row.paymentMethod,
+      note: `Reversal: order ${row.orderNumber} deleted`,
+      userId,
+    }).catch(() => {});
+  }
   await OrderModel.delete({ where: { id: orderId } });
 }

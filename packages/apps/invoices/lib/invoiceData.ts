@@ -1,5 +1,6 @@
 import { extractRelationId } from "xanos";
 import { CustomerModel } from "@xanos/customers/db";
+import { Finance } from "@xanos/finance/ledger";
 import {
   InvoiceModel,
   type InvoiceDocType,
@@ -226,12 +227,26 @@ export async function createInvoice(payload: {
 
   const id = Number((created as any)?.id ?? (created as any)?.insertId ?? 0);
   const fresh = id ? await InvoiceModel.findById(id) : created;
-  return mapInvoice(fresh);
+  const row = mapInvoice(fresh);
+  if (row.docType === "invoice" && row.paidAmount > 0) {
+    await Finance.syncPaid({
+      orgId: row.orgId,
+      branchId: row.branchId,
+      sourceApp: "invoices",
+      sourceId: row.id,
+      sourceRef: row.invoiceNumber,
+      targetAmount: row.paidAmount,
+      note: `Invoice payment (${row.invoiceNumber})`,
+      userId: payload.userId,
+    }).catch(() => {});
+  }
+  return row;
 }
 
 export async function recordInvoicePayment(
   inv: InvoiceRow,
   amount: number,
+  userId = 0,
 ): Promise<InvoiceRow> {
   const paid = round2(Math.min(inv.totalAmount, inv.paidAmount + Math.max(0, amount)));
   const due = round2(Math.max(0, inv.totalAmount - paid));
@@ -241,10 +256,26 @@ export async function recordInvoicePayment(
     data: { paidAmount: paid, dueAmount: due, status },
   });
   const fresh = await InvoiceModel.findById(inv.id);
-  return mapInvoice(fresh);
+  const row = mapInvoice(fresh);
+  if (row.docType === "invoice") {
+    await Finance.syncPaid({
+      orgId: row.orgId,
+      branchId: row.branchId,
+      sourceApp: "invoices",
+      sourceId: row.id,
+      sourceRef: row.invoiceNumber,
+      targetAmount: row.paidAmount,
+      note: `Invoice payment (${row.invoiceNumber})`,
+      userId,
+    }).catch(() => {});
+  }
+  return row;
 }
 
-export async function convertQuotationToInvoice(inv: InvoiceRow): Promise<InvoiceRow> {
+export async function convertQuotationToInvoice(
+  inv: InvoiceRow,
+  userId = 0,
+): Promise<InvoiceRow> {
   await InvoiceModel.update({
     where: { id: inv.id },
     data: {
@@ -254,5 +285,18 @@ export async function convertQuotationToInvoice(inv: InvoiceRow): Promise<Invoic
     },
   });
   const fresh = await InvoiceModel.findById(inv.id);
-  return mapInvoice(fresh);
+  const row = mapInvoice(fresh);
+  if (row.paidAmount > 0) {
+    await Finance.syncPaid({
+      orgId: row.orgId,
+      branchId: row.branchId,
+      sourceApp: "invoices",
+      sourceId: row.id,
+      sourceRef: row.invoiceNumber,
+      targetAmount: row.paidAmount,
+      note: `Invoice payment (${row.invoiceNumber})`,
+      userId,
+    }).catch(() => {});
+  }
+  return row;
 }

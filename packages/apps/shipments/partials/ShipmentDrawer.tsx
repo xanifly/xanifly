@@ -241,12 +241,12 @@ export function ShipmentDrawer({
         setRecipientPhone(prefill.customerPhone ?? "");
         setAddress(prefill.customerAddress ?? "");
         setCity(prefill.customerCity ?? "");
-        setCourierName("Steadfast");
+        setCourierName(settingsState.data?.defaultCourier || "Steadfast");
         setTrackingCode("");
         setShippingFee(String(prefill.shippingFee || 60));
         setCodAmount(String(prefill.dueAmount || 0));
         setStatus("pending");
-        setNote("");
+        setNote(settingsState.data?.defaultDispatchNote ?? "");
         return;
       }
 
@@ -300,14 +300,27 @@ export function ShipmentDrawer({
       setRecipientPhone("");
       setAddress("");
       setCity("");
-      setCourierName("Steadfast");
+      setCourierName(settingsState.data?.defaultCourier || "Steadfast");
       setTrackingCode("");
       setShippingFee("60");
       setCodAmount("0");
       setStatus("pending");
-      setNote("");
+      setNote(settingsState.data?.defaultDispatchNote ?? "");
     }
   }, [open, shipment, initialOrderId, meta.orders]);
+
+  // Apply saved default courier & dispatch note once settings finish loading in create mode
+  useEffect(() => {
+    if (!open || shipment || !settingsState.data) return;
+    if (settingsState.data.defaultCourier) {
+      setCourierName((prev) =>
+        !prev || prev === "Steadfast" ? settingsState.data!.defaultCourier : prev,
+      );
+    }
+    if (settingsState.data.defaultDispatchNote) {
+      setNote((prev) => prev || settingsState.data!.defaultDispatchNote);
+    }
+  }, [open, shipment, settingsState.data]);
 
   const filteredOrders = useMemo(() => {
     const q = orderQuery.trim().toLowerCase();
@@ -427,7 +440,7 @@ export function ShipmentDrawer({
     if (!shipment) return;
     setSaving(true);
     try {
-      await deleteShipment(shipment.id);
+      await deleteShipment(shipment.id, userId);
       toast.add({
         title: `Deleted ${shipment.shipmentNumber}`,
         type: "success",

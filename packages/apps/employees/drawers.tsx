@@ -1553,7 +1553,7 @@ function ExpenseClaimDrawerContent({
         existing?.status !== "paid" &&
         safeAmount > 0
       ) {
-        void Finance.recordOut({
+        const finRes = await Finance.recordOut({
           orgId: workspace.org.id,
           branchId: selectedStaff?.branchId || workspace.branch.id,
           amount: safeAmount,
@@ -1561,7 +1561,13 @@ function ExpenseClaimDrawerContent({
           sourceId: claimId,
           sourceRef: `EXP-${claimId}`,
           note: `Staff expense: ${title.trim()}`,
-        }).catch(() => {});
+        }).catch(() => null);
+        if (finRes && !finRes.ok) {
+          toast.add({
+            title: finRes.error || "Saved, but failed to record expense in Finance.",
+            type: "warning",
+          });
+        }
       }
       success();
     } catch (err) {

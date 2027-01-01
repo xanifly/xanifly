@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  AlertTriangle,
   Download,
   Eye,
   FileJson,
@@ -66,6 +67,10 @@ import {
   type ShipmentRow,
 } from "../../lib/shipmentUtils";
 import { useDebouncedValue } from "../../lib/useDebouncedValue";
+import {
+  DEFAULT_SHIPMENT_SETTINGS,
+  getShipmentSettings,
+} from "../../lib/shipmentSettings";
 import { shipmentsPermission } from "../../permission";
 
 const STATUS_TABS = [
@@ -214,6 +219,19 @@ export default function ShipmentsListPage() {
         : Promise.resolve(EMPTY_SHIPMENT_META),
     [orgId, branchFilter],
   );
+  const settingsState = useSync(
+    () =>
+      orgId
+        ? getShipmentSettings(orgId)
+        : Promise.resolve(DEFAULT_SHIPMENT_SETTINGS),
+    [orgId],
+  );
+  const delayedAlertEnabled =
+    settingsState.data?.delayedAlertEnabled ??
+    DEFAULT_SHIPMENT_SETTINGS.delayedAlertEnabled;
+  const delayedAlertDays =
+    settingsState.data?.delayedAlertDays ??
+    DEFAULT_SHIPMENT_SETTINGS.delayedAlertDays;
 
   // Auto-open Create Shipment drawer immediately when navigated from Orders
   useEffect(() => {
@@ -462,14 +480,35 @@ export default function ShipmentsListPage() {
           <DataTableColumnHeader column={column} title="Status" />
         ),
         cell: ({ row }) => {
-          const st = SHIPMENT_STATUS_META[row.original.status];
+          const s = row.original;
+          const st = SHIPMENT_STATUS_META[s.status];
+          const refDate = s.shippedAt || s.createdAt;
+          const ageDays = refDate
+            ? (Date.now() - new Date(refDate).getTime()) / (24 * 60 * 60 * 1000)
+            : 0;
+          const isDelayed =
+            delayedAlertEnabled &&
+            (s.status === "dispatched" || s.status === "in_transit") &&
+            ageDays > delayedAlertDays;
           return (
-            <Badge
-              variant="secondary"
-              className={`text-[11px] font-medium ${st.tone}`}
-            >
-              {st.label}
-            </Badge>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Badge
+                variant="secondary"
+                className={`text-[11px] font-medium ${st.tone}`}
+              >
+                {st.label}
+              </Badge>
+              {isDelayed && (
+                <Badge
+                  variant="outline"
+                  className="gap-1 border-amber-500/40 bg-amber-500/10 text-[10px] text-amber-700 dark:text-amber-300"
+                  title={`In transit for more than ${delayedAlertDays} day(s)`}
+                >
+                  <AlertTriangle className="size-2.5" />
+                  Delayed
+                </Badge>
+              )}
+            </div>
           );
         },
       },
@@ -511,7 +550,14 @@ export default function ShipmentsListPage() {
         ),
       },
     ],
-    [branchFilter, metaState.data?.branches.length, branchNameMap, currency],
+    [
+      branchFilter,
+      metaState.data?.branches.length,
+      branchNameMap,
+      currency,
+      delayedAlertEnabled,
+      delayedAlertDays,
+    ],
   );
 
   return (

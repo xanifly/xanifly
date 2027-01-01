@@ -1,6 +1,7 @@
 import { extractRelationId } from "xanos";
 import { BranchModel } from "xanos/db";
 import { CustomerModel } from "@xanos/customers/db";
+import { Finance } from "@xanos/finance/ledger";
 import { OrderModel, type OrderStatus } from "@xanos/orders/db";
 import { updateOrderStatus } from "@xanos/orders/data";
 import { mapOrderRow } from "@xanos/orders/utils";
@@ -194,7 +195,9 @@ async function syncLinkedOrderStatus(
   orgId: number,
   orderId: number,
   status: ShipmentStatus,
+  codCollected = 0,
   userId = 0,
+  previousStatus?: ShipmentStatus | null,
 ): Promise<void> {
   const nextOrderStatus: OrderStatus | null =
     status === "packed"
@@ -211,14 +214,125 @@ async function syncLinkedOrderStatus(
   const rawOrder = await OrderModel.findById(orderId);
   if (!rawOrder) return;
   const orderRow = mapOrderRow(rawOrder);
-  if (orderRow.status === nextOrderStatus) return;
+  const justDelivered = status === "delivered" && previousStatus !== "delivered";
+  const nextPaid =
+    justDelivered && codCollected > 0
+      ? Math.min(
+          orderRow.grandTotal,
+          Number((orderRow.paidAmount + codCollected).toFixed(2)),
+        )
+      : undefined;
+
+  if (
+    orderRow.status === nextOrderStatus &&
+    (nextPaid === undefined || Math.abs(nextPaid - orderRow.paidAmount) < 0.01)
+  ) {
+    return;
+  }
 
   await updateOrderStatus({
     orgId,
     order: orderRow,
     nextStatus: nextOrderStatus,
+    ...(nextPaid !== undefined ? { paidAmount: nextPaid } : {}),
     userId,
   });
+}
+
+async function syncShipmentFinance({
+  orgId,
+  branchId,
+  shipmentId,
+  shipmentNumber,
+  courierName,
+  orderId,
+  status,
+  codAmount,
+  shippingFee,
+  userId = 0,
+}: {
+  orgId: number;
+  branchId: number;
+  shipmentId: number;
+  shipmentNumber: string;
+  courierName?: string | null;
+  orderId?: number | null;
+  status: ShipmentStatus;
+  codAmount: number;
+  shippingFee: number;
+  userId?: number;
+}): Promise<void> {
+  // 1. Standalone shipment COD income (linked orders sync COD via updateOrderStatus -> Finance.syncPaid)
+  if (!orderId && codAmount > 0) {
+    const targetCod = status === "delivered" ? codAmount : 0;
+    if (status === "delivered" || status === "returned" || status === "cancelled") {
+      await Finance.syncPaid({
+        orgId,
+        branchId,
+        sourceApp: "shipments",
+        sourceId: shipmentId,
+        sourceRef: shipmentNumber,
+        targetAmount: targetCod,
+        paymentMethod: "cod",
+        note:
+          status === "delivered"
+            ? `COD collected (${shipmentNumber})`
+            : `COD reversal (${shipmentNumber})`,
+        userId,
+      }).catch(() => {});
+    }
+  }
+
+  // 2. Courier / shipping fee expense when delivered (adjusted on fee changes, reversed on return/cancel)
+  const feeNet = await Finance.getPaidTotal({
+    orgId,
+    sourceApp: "shipments_fee",
+    sourceId: shipmentId,
+  });
+  if (status === "delivered") {
+    const targetNet = -Math.max(0, Number(shippingFee.toFixed(2)));
+    const delta = Number((targetNet - feeNet).toFixed(2));
+    if (delta < -0.01) {
+      await Finance.recordOut({
+        orgId,
+        branchId,
+        sourceApp: "shipments_fee",
+        sourceId: shipmentId,
+        sourceRef: shipmentNumber,
+        amount: Math.abs(delta),
+        paymentMethod: "cash",
+        note: `Courier fee (${courierName || "Courier"} · ${shipmentNumber})`,
+        userId,
+      }).catch(() => {});
+    } else if (delta > 0.01) {
+      await Finance.recordIn({
+        orgId,
+        branchId,
+        sourceApp: "shipments_fee",
+        sourceId: shipmentId,
+        sourceRef: shipmentNumber,
+        amount: delta,
+        paymentMethod: "cash",
+        note: `Courier fee adjustment (${courierName || "Courier"} · ${shipmentNumber})`,
+        userId,
+      }).catch(() => {});
+    }
+  } else if (
+    (status === "returned" || status === "cancelled") &&
+    feeNet < -0.01
+  ) {
+    await Finance.recordIn({
+      orgId,
+      branchId,
+      sourceApp: "shipments_fee",
+      sourceId: shipmentId,
+      sourceRef: shipmentNumber,
+      amount: Math.abs(feeNet),
+      paymentMethod: "cash",
+      note: `Courier fee reversal (${shipmentNumber})`,
+      userId,
+    }).catch(() => {});
+  }
 }
 
 export async function createShipment({
@@ -301,14 +415,38 @@ export async function createShipment({
     },
   });
 
-  // Sync status, inventory stock & customer ledger to linked Order
-  if (orderId) {
-    await syncLinkedOrderStatus(orgId, orderId, status, userId);
-  }
-
   const id = Number(unwrapMutationRow(created)?.id ?? 0);
   const fresh = id ? await ShipmentModel.findById(id) : null;
-  return mapShipmentRow(fresh ?? created);
+  const mappedCreated = mapShipmentRow(fresh ?? created);
+
+  // Sync status, COD payment, inventory stock & customer ledger to linked Order
+  if (mappedCreated.orderId) {
+    await syncLinkedOrderStatus(
+      orgId,
+      mappedCreated.orderId,
+      mappedCreated.status,
+      mappedCreated.codAmount,
+      userId,
+      null,
+    );
+  }
+
+  if (mappedCreated.id && mappedCreated.status === "delivered") {
+    await syncShipmentFinance({
+      orgId,
+      branchId,
+      shipmentId: mappedCreated.id,
+      shipmentNumber: mappedCreated.shipmentNumber,
+      courierName: mappedCreated.courierName,
+      orderId: mappedCreated.orderId,
+      status: mappedCreated.status,
+      codAmount: mappedCreated.codAmount,
+      shippingFee: mappedCreated.shippingFee,
+      userId,
+    });
+  }
+
+  return mappedCreated;
 }
 
 export async function updateShipment({
@@ -375,20 +513,65 @@ export async function updateShipment({
     data: patch,
   });
 
-  // Sync status, inventory stock & customer ledger to linked Order
+  const resolvedCod =
+    patch.codAmount !== undefined ? Number(patch.codAmount) : shipment.codAmount;
+  const resolvedFee =
+    patch.shippingFee !== undefined
+      ? Number(patch.shippingFee)
+      : shipment.shippingFee;
+  const resolvedCourier =
+    patch.courierName !== undefined
+      ? patch.courierName
+      : shipment.courierName;
+
+  // Sync status, COD payment, inventory stock & customer ledger to linked Order
   if (shipment.orderId) {
     await syncLinkedOrderStatus(
       shipment.organizationId,
       shipment.orderId,
       status,
+      resolvedCod,
       userId,
+      shipment.status,
     );
   }
+
+  await syncShipmentFinance({
+    orgId: shipment.organizationId,
+    branchId: shipment.branchId,
+    shipmentId: shipment.id,
+    shipmentNumber: shipment.shipmentNumber,
+    courierName: resolvedCourier,
+    orderId: shipment.orderId,
+    status,
+    codAmount: resolvedCod,
+    shippingFee: resolvedFee,
+    userId,
+  });
 
   const fresh = await ShipmentModel.findById(shipment.id);
   return mapShipmentRow(fresh ?? { ...shipment, ...patch });
 }
 
-export async function deleteShipment(shipmentId: number): Promise<void> {
+export async function deleteShipment(
+  shipmentId: number,
+  userId = 0,
+): Promise<void> {
+  const raw = await ShipmentModel.findById(shipmentId).catch(() => null);
+  if (raw) {
+    const row = mapShipmentRow(raw);
+    await syncShipmentFinance({
+      orgId: row.organizationId,
+      branchId: row.branchId,
+      shipmentId: row.id,
+      shipmentNumber: row.shipmentNumber,
+      courierName: row.courierName,
+      orderId: row.orderId,
+      status: "cancelled",
+      codAmount: row.codAmount,
+      shippingFee: row.shippingFee,
+      userId,
+    }).catch(() => {});
+  }
   await ShipmentModel.delete({ where: { id: shipmentId } });
 }

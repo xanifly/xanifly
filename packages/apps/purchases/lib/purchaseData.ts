@@ -1,4 +1,5 @@
 import { extractRelationId } from "xanos";
+import { Finance } from "@xanos/finance/ledger";
 import {
   InventoryMovementModel,
   InventoryStockModel,
@@ -253,6 +254,19 @@ export async function createPurchaseOrder(payload: {
   // If user chose "received" on creation, run full receive side effects!
   if (payload.status === "received") {
     row = await receivePurchaseOrder(row, payload.userId);
+  }
+
+  if (row.paidAmount > 0) {
+    await Finance.recordOut({
+      orgId: row.orgId,
+      branchId: row.branchId,
+      sourceApp: "purchases",
+      sourceId: row.id,
+      sourceRef: row.poNumber,
+      amount: row.paidAmount,
+      note: `Purchase payment (${row.poNumber})`,
+      userId: payload.userId,
+    }).catch(() => {});
   }
 
   return row;

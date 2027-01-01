@@ -1,4 +1,5 @@
 import { BranchModel, UserModel } from "xanos/db";
+import { Finance } from "@xanos/finance/ledger";
 import {
   CustomerLedgerModel,
   CustomerModel,
@@ -380,6 +381,25 @@ export async function adjustCustomerBalance({
       createdBy: userId || null,
     },
   });
+
+  if (
+    type === "payment_received" &&
+    referenceType === "manual" &&
+    branchId &&
+    branchId > 0
+  ) {
+    await Finance.recordIn({
+      orgId,
+      branchId,
+      sourceApp: "customers",
+      sourceId: customerId,
+      sourceRef: referenceCode?.trim() || `CUST-${customerId}`,
+      amount: roundedAmount,
+      paymentMethod,
+      note: note?.trim() || `Customer payment received`,
+      userId,
+    }).catch(() => {});
+  }
 
   const fresh = await CustomerModel.findById(customerId);
   return mapCustomerRow(

@@ -31,6 +31,10 @@ import {
 import type { InventoryMovementType } from "../db";
 import { adjustVariantStock } from "../lib/inventoryData";
 import {
+  DEFAULT_INVENTORY_SETTINGS,
+  getInventorySettings,
+} from "../lib/inventorySettings";
+import {
   formatQty,
   matchesVariantSearch,
   type BranchOption,
@@ -480,6 +484,14 @@ export function StockAdjustDrawer({
     const parsedReorder = Number(reorderText || "5");
     if (!Number.isFinite(parsedReorder) || parsedReorder < 0) {
       setError("Reorder point must be 0 or greater.");
+      return;
+    }
+
+    const invSettings = await getInventorySettings(orgId).catch(
+      () => DEFAULT_INVENTORY_SETTINGS,
+    );
+    if (invSettings.requireAdjustmentReason && !reason.trim()) {
+      setError("Please enter a reason for this stock adjustment.");
       return;
     }
 

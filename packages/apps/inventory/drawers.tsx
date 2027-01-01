@@ -225,6 +225,7 @@ export const inventoryDrawers: Record<string, AppDrawerConfig<any, any>> = {
     description:
       "Start a physical stock count session or reconcile variances automatically.",
     size: "lg",
+    permission: "audit",
     component: GlobalAuditDrawer,
   },
 };

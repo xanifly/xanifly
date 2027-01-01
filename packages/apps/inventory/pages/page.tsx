@@ -629,42 +629,12 @@ export default function InventoryDashboardPage() {
         </Alert>
       )}
 
-      {/* Section 1A: 6 Financial Flow Cards (Opening + In - Out +- Adj - Loss = Closing) */}
-      <div className="grid grid-cols-2 gap-3 sm:gap-3.5 lg:grid-cols-3 2xl:grid-cols-6">
+      {/* Section 1A: Money / Value KPIs */}
+      <div className="grid grid-cols-2 gap-3 sm:gap-3.5 lg:grid-cols-4">
         <KpiCard
-          title="Opening Stock Value"
-          value={formatMoney(openingStockValue, currency)}
-          subtitle="At start of selected range"
-          icon={Package}
-          tone="slate"
-          sparkline={sparklines.inventoryValue}
-          isLoading={isLoading}
-          onClick={() => navigate(`${baseHref}/stock`)}
-        />
-        <KpiCard
-          title="Stock In Value"
-          value={formatMoney(movementStats.stockInValue, currency)}
-          subtitle={`${movementStats.stockInCount} in-movement${movementStats.stockInCount === 1 ? "" : "s"} (+${formatQty(movementStats.stockInQty, true)})`}
-          icon={ArrowDown}
-          tone="emerald"
-          sparkline={sparklines.stockIn}
-          isLoading={isLoading}
-          onClick={() => navigate(`${baseHref}/movements?tab=in`)}
-        />
-        <KpiCard
-          title="Stock Out Value"
-          value={formatMoney(movementStats.stockOutValue, currency)}
-          subtitle={`${movementStats.stockOutCount} out-movement${movementStats.stockOutCount === 1 ? "" : "s"} (−${formatQty(movementStats.stockOutQty, true)})`}
-          icon={ArrowUp}
-          tone="rose"
-          sparkline={sparklines.stockOut}
-          isLoading={isLoading}
-          onClick={() => navigate(`${baseHref}/movements?tab=out`)}
-        />
-        <KpiCard
-          title="Closing Stock Value"
+          title="Stock Value"
           value={formatMoney(closingStockValue, currency)}
-          subtitle={`Retail ${formatMoney(stockStats.totalRetailValue, currency)} · ${stockStats.marginPct}% margin`}
+          subtitle={`Retail ${formatMoney(stockStats.totalRetailValue, currency)} · Opening ${formatMoney(openingStockValue, currency)}`}
           icon={Warehouse}
           tone="violet"
           sparkline={sparklines.inventoryValue}
@@ -672,21 +642,30 @@ export default function InventoryDashboardPage() {
           onClick={() => navigate(`${baseHref}/stock`)}
         />
         <KpiCard
-          title="Adjustment Value"
-          value={`${movementStats.adjustmentValue < 0 ? "−" : ""}${formatMoney(Math.abs(movementStats.adjustmentValue), currency)}`}
-          subtitle={`${movementStats.adjustmentCount} manual adjustment${movementStats.adjustmentCount === 1 ? "" : "s"}`}
-          icon={SlidersHorizontal}
-          tone="amber"
-          sparkline={sparklines.adjustment}
+          title="Potential Profit"
+          value={formatMoney(stockStats.estProfit, currency)}
+          subtitle={`${stockStats.marginPct}% estimated margin`}
+          icon={TrendingUp}
+          tone="emerald"
           isLoading={isLoading}
-          onClick={() => navigate(`${baseHref}/movements?tab=adjustment`)}
+          onClick={() => navigate(`${baseHref}/reports`)}
         />
         <KpiCard
-          title="Damage / Lost Value"
+          title="Stock In / Out"
+          value={formatMoney(movementStats.stockInValue, currency)}
+          subtitle={`Out ${formatMoney(movementStats.stockOutValue, currency)} · +${formatQty(movementStats.stockInQty, true)} / −${formatQty(movementStats.stockOutQty, true)}`}
+          icon={ArrowDown}
+          tone="slate"
+          sparkline={sparklines.stockIn}
+          isLoading={isLoading}
+          onClick={() => navigate(`${baseHref}/movements?tab=in`)}
+        />
+        <KpiCard
+          title="Damage / Lost"
           value={formatMoney(movementStats.damageLoss, currency)}
-          subtitle={`${movementStats.damageCount} write-off entr${movementStats.damageCount === 1 ? "y" : "ies"} (−${formatQty(movementStats.damagedQty, true)})`}
+          subtitle={`${movementStats.damageCount} write-off · ${movementStats.adjustmentCount} adj`}
           icon={Flame}
-          tone="orange"
+          tone="rose"
           tintValue={movementStats.damageLoss > 0}
           sparkline={sparklines.loss}
           sparklineColor="var(--chart-5)"
@@ -695,48 +674,56 @@ export default function InventoryDashboardPage() {
         />
       </div>
 
-      {/* Section 1B: 4 Operational & Risk Alert Cards (Click to Inspect) */}
+      {/* Section 1B: Count KPIs */}
       <div className="grid grid-cols-2 gap-3 sm:gap-3.5 lg:grid-cols-4">
         <KpiCard
-          title="Low Stock Products"
-          value={stockStats.lowStockCount}
-          subtitle="At or below alert quantity"
-          icon={AlertTriangle}
-          tone="amber"
+          title="Total Units on Hand"
+          value={formatQty(stockStats.totalUnits, true)}
+          subtitle={`${stockStats.inStockCount} in stock · ${scopedRows.length} total SKUs`}
+          icon={Package}
+          tone="slate"
           isLoading={isLoading}
-          onClick={() => navigate(`${baseHref}/stock?status=low_stock`)}
+          onClick={() => navigate(`${baseHref}/stock?status=in_stock`)}
         />
         <KpiCard
-          title="Stockout Risk"
-          value={stockoutRiskCount}
-          subtitle={`Out of stock (${stockStats.outOfStockCount}) or selling fast`}
-          icon={ShieldAlert}
-          tone="rose"
-          tintValue={stockoutRiskCount > 0}
+          title="Low / Out of Stock"
+          value={stockStats.lowStockCount + stockStats.outOfStockCount}
+          subtitle={`${stockStats.lowStockCount} low · ${stockStats.outOfStockCount} out of stock`}
+          icon={AlertTriangle}
+          tone="amber"
+          tintValue={stockStats.outOfStockCount > 0}
           isLoading={isLoading}
-          onClick={() => navigate(`${baseHref}/stock?status=out_of_stock`)}
+          onClick={() =>
+            navigate(
+              stockStats.outOfStockCount >= stockStats.lowStockCount
+                ? `${baseHref}/stock?status=out_of_stock`
+                : `${baseHref}/stock?status=low_stock`,
+            )
+          }
         />
         <KpiCard
           title="Fast Moving SKUs"
           value={movementStats.fastMovingVariantIds.length}
-          subtitle={`10+ units out in range · ${stockStats.inTransitCount} transfers active`}
-          icon={TrendingUp}
-          tone="emerald"
-          isLoading={isLoading}
-          onClick={() =>
-            stockStats.activeTransfers.length > 0
-              ? navigate(`${baseHref}/transfers`)
-              : navigate(`${baseHref}/stock`)
-          }
-        />
-        <KpiCard
-          title="High Adjustment Alerts"
-          value={movementStats.highAdjustmentVariantIds.length}
-          subtitle="3+ manual adjustments or write-offs in range"
+          subtitle="10+ units sold in selected range"
           icon={Zap}
           tone="violet"
           isLoading={isLoading}
-          onClick={() => navigate(`${baseHref}/movements?tab=adjustment`)}
+          onClick={() => navigate(`${baseHref}/stock?status=in_stock`)}
+        />
+        <KpiCard
+          title="Active Transfers"
+          value={stockStats.activeTransfers.length}
+          subtitle={`${stockStats.inTransitCount} in transit · ${stockStats.draftTransferCount} draft`}
+          icon={ArrowLeftRight}
+          tone="emerald"
+          isLoading={isLoading}
+          onClick={() =>
+            navigate(
+              stockStats.inTransitCount > 0
+                ? `${baseHref}/transfers?status=in_transit`
+                : `${baseHref}/transfers`,
+            )
+          }
         />
       </div>
 

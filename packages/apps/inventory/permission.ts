@@ -20,5 +20,22 @@ export const inventoryPermission = new Permission({
       description:
         "Create, dispatch, and receive stock transfers between branches.",
     },
+    {
+      key: "audit",
+      label: "Run stock audits",
+      description:
+        "Start physical stock count sessions and reconcile variances.",
+    },
+    {
+      key: "print_labels",
+      label: "Print barcode labels",
+      description: "Generate and print scannable barcode sticker sheets.",
+    },
+    {
+      key: "manage_settings",
+      label: "Manage inventory settings",
+      description:
+        "Configure default reorder point, negative stock rule, and barcode label defaults.",
+    },
   ] as const,
 });

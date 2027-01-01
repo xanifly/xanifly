@@ -25,6 +25,10 @@ import {
 } from "xanos/ui";
 import { ProductModel, ProductVariantModel } from "@xanos/products/db";
 import { encodeCode128B } from "../../lib/code128";
+import {
+  DEFAULT_INVENTORY_SETTINGS,
+  getInventorySettings,
+} from "../../lib/inventorySettings";
 
 type LabelSize = "sm" | "md" | "lg";
 
@@ -186,6 +190,23 @@ export default function BarcodeLabelsPage() {
   const [showPrice, setShowPrice] = useState(true);
   const [showSku, setShowSku] = useState(true);
   const [preselectedProductId, setPreselectedProductId] = useState<number>(0);
+
+  const labelSettingsState = useSync(
+    () =>
+      orgId
+        ? getInventorySettings(orgId)
+        : Promise.resolve(DEFAULT_INVENTORY_SETTINGS),
+    [orgId],
+  );
+
+  useEffect(() => {
+    const s = labelSettingsState.data;
+    if (!s) return;
+    setSize(s.defaultLabelSize);
+    setShowStore(s.labelShowStore);
+    setShowPrice(s.labelShowPrice);
+    setShowSku(s.labelShowSku);
+  }, [labelSettingsState.data]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;

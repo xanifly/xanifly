@@ -504,7 +504,7 @@ export default function InventoryMovementsPage() {
         data={paged.movements}
         totalItems={paged.total}
         getRowId={(r) => String(r.id)}
-        isLoading={isLoading}
+        isLoading={isLoading && !pagedRaw}
         enableColumnVisibility
         onSortingChange={(next) => {
           table.setSorting(next);

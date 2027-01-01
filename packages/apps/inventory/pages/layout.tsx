@@ -7,11 +7,13 @@ import {
   History,
   LayoutDashboard,
   Printer,
+  Settings,
 } from "lucide-react";
 import { pathname } from "xanix";
 import { orgBranchHref } from "xanos";
 import { useUserBranchWorkspace } from "xanos/hooks";
 import { SectionSidebarLayout, type SectionSidebarGroup } from "xanos/ui";
+import { inventoryPermission } from "../permission";
 
 export default function InventoryLayout({
   children,
@@ -26,6 +28,10 @@ export default function InventoryLayout({
   const { org, branch } = workspace;
   const baseHref = `${orgBranchHref(org.oid, branch.bid)}/inventory`;
   const isLabelsRoute = currentPath.is(`${baseHref}/labels`, { exact: true });
+  const canTransfer = inventoryPermission.has("transfer");
+  const canAudit = inventoryPermission.has("audit");
+  const canPrintLabels = inventoryPermission.has("print_labels");
+  const canManageSettings = inventoryPermission.has("manage_settings");
 
   const navGroups: SectionSidebarGroup[] = [
     {
@@ -60,30 +66,42 @@ export default function InventoryLayout({
     {
       label: "Operations",
       items: [
-        {
-          label: "Transfers",
-          title: "Branch Transfers",
-          description: "Move inventory between branches",
-          href: `${baseHref}/transfers`,
-          icon: ArrowLeftRight,
-          exact: false,
-        },
-        {
-          label: "Stock Audits",
-          title: "Stock Audits",
-          description: "Physical counts & stock reconciliation",
-          href: `${baseHref}/audits`,
-          icon: ClipboardCheck,
-          exact: false,
-        },
-        {
-          label: "Barcode Labels",
-          title: "Barcode Labels",
-          description: "Generate & print scannable barcode stickers",
-          href: `${baseHref}/labels`,
-          icon: Printer,
-          exact: false,
-        },
+        ...(canTransfer
+          ? [
+              {
+                label: "Transfers",
+                title: "Branch Transfers",
+                description: "Move inventory between branches",
+                href: `${baseHref}/transfers`,
+                icon: ArrowLeftRight,
+                exact: false,
+              },
+            ]
+          : []),
+        ...(canAudit
+          ? [
+              {
+                label: "Stock Audits",
+                title: "Stock Audits",
+                description: "Physical counts & stock reconciliation",
+                href: `${baseHref}/audits`,
+                icon: ClipboardCheck,
+                exact: false,
+              },
+            ]
+          : []),
+        ...(canPrintLabels
+          ? [
+              {
+                label: "Barcode Labels",
+                title: "Barcode Labels",
+                description: "Generate & print scannable barcode stickers",
+                href: `${baseHref}/labels`,
+                icon: Printer,
+                exact: false,
+              },
+            ]
+          : []),
         {
           label: "Reports",
           title: "Inventory Reports",
@@ -92,6 +110,18 @@ export default function InventoryLayout({
           icon: BarChart3,
           exact: true,
         },
+        ...(canManageSettings
+          ? [
+              {
+                label: "Settings",
+                title: "Inventory Settings",
+                description: "Reorder point, stock rules & barcode defaults",
+                href: `${baseHref}/settings`,
+                icon: Settings,
+                exact: true,
+              },
+            ]
+          : []),
       ],
     },
   ];

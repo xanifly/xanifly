@@ -68,16 +68,36 @@ function normalizeSettings(
   };
 }
 
+const PRODUCTS_SETTINGS_TTL_MS = 60_000;
+const productSettingsCache = new Map<
+  number,
+  { expiresAt: number; data: ProductSettingsData }
+>();
+
+export function invalidateProductSettingsCache(orgId?: number): void {
+  if (orgId) productSettingsCache.delete(orgId);
+  else productSettingsCache.clear();
+}
+
 export async function getProductSettings(
   orgId: number,
 ): Promise<ProductSettingsData> {
   if (!orgId) return { ...DEFAULT_PRODUCT_SETTINGS };
+  const cached = productSettingsCache.get(orgId);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.data;
+  }
   const raw = await getNamespaceSettings<ProductSettingsData>(
     orgId,
     PRODUCTS_NAMESPACE,
     DEFAULT_PRODUCT_SETTINGS,
   );
-  return normalizeSettings(raw);
+  const normalized = normalizeSettings(raw);
+  productSettingsCache.set(orgId, {
+    expiresAt: Date.now() + PRODUCTS_SETTINGS_TTL_MS,
+    data: normalized,
+  });
+  return normalized;
 }
 
 export async function saveProductSettings(
@@ -91,5 +111,9 @@ export async function saveProductSettings(
     PRODUCTS_NAMESPACE,
     next,
   );
+  productSettingsCache.set(orgId, {
+    expiresAt: Date.now() + PRODUCTS_SETTINGS_TTL_MS,
+    data: next,
+  });
   return next;
 }

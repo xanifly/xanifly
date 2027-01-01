@@ -628,7 +628,12 @@ export async function createOrder({
     onDuplicate?.(dupCheck);
   }
 
-  const shouldReserve = status === "confirmed" || status === "processing";
+  const invCfg = await getNamespaceSettings(orgId, "inventory", {
+    autoReserveOnOrder: true,
+  }).catch(() => ({ autoReserveOnOrder: true }));
+  const shouldReserve =
+    Boolean(invCfg.autoReserveOnOrder) &&
+    (status === "confirmed" || status === "processing");
   const shouldDeduct = status === "shipped" || status === "delivered";
 
   const created = await OrderModel.create({
@@ -880,8 +885,13 @@ export async function updateOrderStatus({
 
   if (nextStatus === "confirmed" || nextStatus === "processing") {
     if (!stockReserved && !stockDeducted) {
-      await applyStockReserve(orgId, order.branchId, items, 1);
-      stockReserved = true;
+      const invCfg = await getNamespaceSettings(orgId, "inventory", {
+        autoReserveOnOrder: true,
+      }).catch(() => ({ autoReserveOnOrder: true }));
+      if (invCfg.autoReserveOnOrder) {
+        await applyStockReserve(orgId, order.branchId, items, 1);
+        stockReserved = true;
+      }
     }
   } else if (nextStatus === "shipped" || nextStatus === "delivered") {
     if (!stockDeducted) {

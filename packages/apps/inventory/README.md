@@ -24,8 +24,9 @@ Multi-branch stock tracking, movements, adjustments, bulk receiving, inter-branc
 | `/:org/:branch/inventory/movements` | `pages/movements/page.tsx` | Stock movement audit log |
 | `/:org/:branch/inventory/transfers` | `pages/transfers/page.tsx` | Inter-branch stock transfers |
 | `/:org/:branch/inventory/audits` | `pages/audits/page.tsx` | Physical stock count & variance reconciliation |
-| `/:org/:branch/inventory/labels` | `pages/labels/page.tsx` | Scannable Code 128B barcode label generator & print sheet |
+| `/:org/:branch/inventory/labels` | `pages/labels/page.tsx` | Scannable Code 128B barcode label generator & print sheet (`print_labels` permission) |
 | `/:org/:branch/inventory/reports` | `pages/reports/page.tsx` | Inventory valuation & movement reports |
+| `/:org/:branch/inventory/settings` | `pages/settings/page.tsx` | Reorder point, negative stock & barcode label defaults (`manage_settings` permission) |
 
 ## Database Models & Schemas
 
@@ -39,8 +40,11 @@ Multi-branch stock tracking, movements, adjustments, bulk receiving, inter-branc
 ## Permissions
 
 - `view` — View stock, movements, transfers, and audits
-- `adjust` — Perform stock adjustments, bulk receive, and audits
+- `adjust` — Perform stock adjustments and bulk receive
 - `transfer` — Create and manage inter-branch stock transfers
+- `audit` — Start physical stock audits and reconcile variances
+- `print_labels` — Generate and print barcode sticker sheets
+- `manage_settings` — Configure inventory settings and label defaults
 
 ## Global Drawers (`Drawer.open(...)`)
 
@@ -51,7 +55,7 @@ All drawers are registered as pure content inside `xanos` core's `<DrawerHost />
 | `inventory:adjust` | `adjust` | Single or batch stock adjustment |
 | `inventory:transfer` | `transfer` | Create or manage inter-branch transfer |
 | `inventory:receive` | `adjust` | Bulk stock receive |
-| `inventory:audit` | — | Start or reconcile a physical stock audit |
+| `inventory:audit` | `audit` | Start or reconcile a physical stock audit |
 
 ```ts
 import { Drawer } from "xanos";
@@ -60,6 +64,11 @@ Drawer.open("inventory:adjust", { defaultBranchId: branchId }, {
   onSuccess: () => reloadStocks(),
 });
 ```
+
+## Key Utilities (`lib/`)
+
+- `code128.ts` — Zero-dependency Code 128B barcode SVG pattern encoder
+- `inventorySettings.ts` — Org inventory defaults (`defaultReorderPoint`, `allowNegativeStock`, `defaultLabelSize`, `labelShowStore`, `labelShowPrice`, `labelShowSku`)
 
 ## Dashboard Widgets (`widgets.tsx`)
 

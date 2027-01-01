@@ -60,7 +60,53 @@ export const EMPTY_INVENTORY_META: InventoryMetaBundle = {
   users: [],
 };
 
+const INVENTORY_META_TTL_MS = 45_000;
+const inventoryMetaCache = new Map<
+  number,
+  { expiresAt: number; data: InventoryMetaBundle }
+>();
+const inventoryMetaInflight = new Map<number, Promise<InventoryMetaBundle>>();
+
+export function invalidateInventoryMetaCache(orgId?: number): void {
+  if (orgId) {
+    inventoryMetaCache.delete(orgId);
+    inventoryMetaInflight.delete(orgId);
+  } else {
+    inventoryMetaCache.clear();
+    inventoryMetaInflight.clear();
+  }
+}
+
 export async function fetchInventoryMeta(
+  orgId: number,
+): Promise<InventoryMetaBundle> {
+  if (!orgId) return EMPTY_INVENTORY_META;
+
+  const cached = inventoryMetaCache.get(orgId);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.data;
+  }
+
+  const inflight = inventoryMetaInflight.get(orgId);
+  if (inflight) return inflight;
+
+  const promise = loadInventoryMetaFresh(orgId)
+    .then((data) => {
+      inventoryMetaCache.set(orgId, {
+        expiresAt: Date.now() + INVENTORY_META_TTL_MS,
+        data,
+      });
+      return data;
+    })
+    .finally(() => {
+      inventoryMetaInflight.delete(orgId);
+    });
+
+  inventoryMetaInflight.set(orgId, promise);
+  return promise;
+}
+
+async function loadInventoryMetaFresh(
   orgId: number,
 ): Promise<InventoryMetaBundle> {
   if (!orgId) return EMPTY_INVENTORY_META;
@@ -69,22 +115,50 @@ export async function fetchInventoryMeta(
     await Promise.all([
       BranchModel.find({
         where: { organization: orgId, status: "active" },
+        select: { id: true, bid: true, name: true, isMain: true, status: true },
         order: { isMain: "desc", name: "asc" },
       }),
       ProductModel.find({
         where: { organization: orgId },
+        select: {
+          id: true,
+          name: true,
+          slug: true,
+          hasVariants: true,
+          trackInventory: true,
+          productType: true,
+          status: true,
+          thumbnail: true,
+          category: true,
+          unit: true,
+        },
         order: { id: "desc" },
       }),
       ProductVariantModel.find({
         where: { organization: orgId },
+        select: {
+          id: true,
+          product: true,
+          title: true,
+          sku: true,
+          barcode: true,
+          image: true,
+          costPrice: true,
+          sellingPrice: true,
+          status: true,
+          isDefault: true,
+          sortOrder: true,
+        },
         order: { sortOrder: "asc", id: "asc" },
       }),
       ProductCategoryModel.find({
         where: { organization: orgId },
+        select: { id: true, name: true },
         order: { name: "asc" },
       }),
       ProductUnitModel.find({
         where: { organization: orgId },
+        select: { id: true, shortName: true, allowDecimal: true },
       }),
       UserModel.find({
         select: { id: true, name: true, email: true },
@@ -186,6 +260,17 @@ export async function fetchInventoryStocks(
   if (!orgId) return [];
   const rows = await InventoryStockModel.find({
     where: { organization: orgId },
+    select: {
+      id: true,
+      branch: true,
+      product: true,
+      variant: true,
+      quantity: true,
+      reserved: true,
+      reorderPoint: true,
+      binLocation: true,
+      updatedAt: true,
+    },
     order: { id: "asc" },
   });
   return rows.map(mapStockRow);
@@ -699,6 +784,22 @@ export async function fetchMovementsInRange({
   const where = andClauses.length === 1 ? andClauses[0]! : { AND: andClauses };
   const rows = await InventoryMovementModel.find({
     where,
+    select: {
+      id: true,
+      branch: true,
+      product: true,
+      variant: true,
+      type: true,
+      quantityChange: true,
+      quantityBefore: true,
+      quantityAfter: true,
+      unitCost: true,
+      reason: true,
+      referenceType: true,
+      referenceId: true,
+      createdBy: true,
+      createdAt: true,
+    },
     order: { id: "desc" },
   });
   return rows.map(mapMovementRow);

@@ -1306,7 +1306,7 @@ export function ProductDrawer({
             >
               <TabsList variant="line">
                 <TabsTrigger value="general">General</TabsTrigger>
-                <TabsTrigger value="pricing">Pricing</TabsTrigger>
+                <TabsTrigger value="pricing">Pricing &amp; Codes</TabsTrigger>
                 <TabsTrigger value="variants">
                   Variants
                   {hasVariants && multiVariants.length > 0 && (

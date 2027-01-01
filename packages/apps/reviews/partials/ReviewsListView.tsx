@@ -161,11 +161,12 @@ export function ReviewsListView({
   };
 
   const openCreate = () => {
+    const resolvedSource = lockedSourceApp || initialAppFilter || "reviews";
     Drawer.open(
       "reviews:rate",
       {
         review: null,
-        sourceApp: "reviews",
+        sourceApp: resolvedSource,
         onChanged: reloadAll,
       },
       { title: "Submit Review", onSuccess: reloadAll },

@@ -1338,14 +1338,16 @@ export function ProductDrawer({
               <TabsList variant="line">
                 <TabsTrigger value="general">General</TabsTrigger>
                 <TabsTrigger value="pricing">Pricing &amp; Codes</TabsTrigger>
-                <TabsTrigger value="variants">
-                  Variants
-                  {hasVariants && multiVariants.length > 0 && (
-                    <span className="ml-1 font-mono text-[10px] text-muted-foreground">
-                      ({multiVariants.length})
-                    </span>
-                  )}
-                </TabsTrigger>
+                {hasVariants && (
+                  <TabsTrigger value="variants">
+                    Variants
+                    {multiVariants.length > 0 && (
+                      <span className="ml-1 font-mono text-[10px] text-muted-foreground">
+                        ({multiVariants.length})
+                      </span>
+                    )}
+                  </TabsTrigger>
+                )}
                 <TabsTrigger value="settings">Settings</TabsTrigger>
               </TabsList>
             </Tabs>

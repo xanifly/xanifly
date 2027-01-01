@@ -171,35 +171,35 @@ function SearchableEntitySelect({
         }
       >
         <span
-          className={`truncate text-xs ${
+          className={`truncate text-sm ${
             valueLabel ? "text-foreground" : "text-muted-foreground"
           }`}
         >
           {valueLabel || placeholder}
         </span>
-        <ChevronsUpDown className="ml-2 size-3.5 shrink-0 opacity-50" />
+        <ChevronsUpDown className="ml-2 size-4 shrink-0 opacity-50" />
       </PopoverTrigger>
       <PopoverContent align="start" className="w-80 p-0">
-        <div className="flex items-center border-b px-2.5 py-2">
-          <Search className="mr-2 size-3.5 shrink-0 text-muted-foreground" />
+        <div className="flex items-center border-b px-3 py-2">
+          <Search className="mr-2 size-4 shrink-0 text-muted-foreground" />
           <input
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder={searchPlaceholder}
-            className="w-full bg-transparent text-xs outline-none placeholder:text-muted-foreground"
+            className="w-full bg-transparent text-sm outline-none placeholder:text-muted-foreground"
           />
           {itemsState.isLoading && (
-            <Loader2 className="ml-2 size-3.5 shrink-0 animate-spin text-muted-foreground" />
+            <Loader2 className="ml-2 size-4 shrink-0 animate-spin text-muted-foreground" />
           )}
         </div>
         <div className="max-h-60 overflow-y-auto p-1">
           {itemsState.isLoading && items.length === 0 ? (
-            <div className="py-5 text-center text-xs text-muted-foreground">
+            <div className="py-5 text-center text-sm text-muted-foreground">
               Searching...
             </div>
           ) : items.length === 0 ? (
-            <div className="py-5 text-center text-xs text-muted-foreground">
+            <div className="py-5 text-center text-sm text-muted-foreground">
               {emptyText}
             </div>
           ) : (
@@ -213,22 +213,29 @@ function SearchableEntitySelect({
                     onSelect(item);
                     setOpen(false);
                   }}
-                  className={`flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-xs transition-colors ${
+                  className={`flex w-full items-center justify-between gap-2.5 rounded-md px-2.5 py-2 text-left text-sm transition-colors ${
                     selected
                       ? "bg-primary/10 font-medium text-foreground"
                       : "hover:bg-muted/60"
                   }`}
                 >
+                  {item.image && (
+                    <img
+                      src={item.image}
+                      alt={item.name}
+                      className="size-7 shrink-0 rounded border object-cover"
+                    />
+                  )}
                   <div className="min-w-0 flex-1">
                     <div className="truncate">{item.name}</div>
                     {item.subtitle && (
-                      <div className="truncate text-[10px] text-muted-foreground">
+                      <div className="truncate text-xs capitalize text-muted-foreground">
                         {item.subtitle}
                       </div>
                     )}
                   </div>
                   {selected && (
-                    <Check className="size-3.5 shrink-0 text-primary" />
+                    <Check className="size-4 shrink-0 text-primary" />
                   )}
                 </button>
               );

@@ -23,6 +23,7 @@ import { InvoiceModel, type InvoiceDocType } from "./db";
 import {
   convertQuotationToInvoice,
   createInvoice,
+  deleteInvoice,
   fetchInvoiceCustomers,
   formatMoney,
   formatShortDate,
@@ -424,7 +425,7 @@ function InvoiceViewContent({
       title: `Delete ${inv.invoiceNumber}?`,
       description: "This document will be permanently removed.",
       onConfirm: async () => {
-        await InvoiceModel.delete({ where: { id: inv.id } });
+        await deleteInvoice(inv);
         toast.add({ title: `${inv.invoiceNumber} deleted.`, type: "success" });
         success(inv);
       },

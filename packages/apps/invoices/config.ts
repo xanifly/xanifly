@@ -1,4 +1,4 @@
-import { FileText } from "lucide-react";
+import { FileText, List, Plus } from "lucide-react";
 import type { AppConfig } from "xanos";
 import { InvoicesDocs } from "./docs";
 import { invoiceDrawers } from "./drawers";
@@ -36,6 +36,20 @@ const config: AppConfig = {
   permissions: invoicesPermission,
   widgets: invoiceWidgets,
   drawers: invoiceDrawers,
+  contextMenu: [
+    {
+      label: "New Invoice",
+      icon: Plus,
+      drawer: "invoices:create",
+      permission: "create",
+    },
+    {
+      label: "All Invoices",
+      icon: List,
+      href: "/list",
+      permission: "view",
+    },
+  ],
   ai: {
     models: {
       InvoiceModel,

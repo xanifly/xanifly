@@ -300,3 +300,22 @@ export async function convertQuotationToInvoice(
   }
   return row;
 }
+
+export async function deleteInvoice(
+  inv: InvoiceRow,
+  userId = 0,
+): Promise<void> {
+  if (inv.docType === "invoice" && inv.paidAmount > 0) {
+    await Finance.syncPaid({
+      orgId: inv.orgId,
+      branchId: inv.branchId,
+      sourceApp: "invoices",
+      sourceId: inv.id,
+      sourceRef: inv.invoiceNumber,
+      targetAmount: 0,
+      note: `Reversal: invoice ${inv.invoiceNumber} deleted`,
+      userId,
+    }).catch(() => {});
+  }
+  await InvoiceModel.delete({ where: { id: inv.id } });
+}

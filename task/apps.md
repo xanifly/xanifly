@@ -14,7 +14,7 @@
 - [x] `promotions` *(2 pages, 1 schema)*
 - [x] `orders` *(core, Finance sync, customer ledger, AI tools, settings guard & README done — courier booking + payment webhook optional future)*
 - [x] `shipments` *(core, Finance COD/fee sync, contextMenu, settings guard, AI tool & README done — courier webhook sync optional future)*
-- [ ] `invoices` *(core done — payment link + resend email বাকি)*
+- [x] `invoices` *(core, Finance sync + delete reversal, contextMenu, AI tools & README done — payment link + resend email optional future)*
 - [x] `warranty` *(overview with sparkline KPIs & status chart, customer claims & supplier warranty returns, 10/15/30d return dates, overdue alerts, printable claim slip, optional `@xanos/tasks` follow-up, dashboard widget & README)*
 - [x] `tasks` *(universal task engine: general, follow-ups, inquiries, checklists, today, kanban board & overdue — reusable across all apps)*
 - [x] `ratings` *(universal ratings & feedback engine with declarative `AppConfig.apps.ratings` integration)*

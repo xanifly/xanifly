@@ -10,6 +10,7 @@ import {
   Layers,
   Loader2,
   Plus,
+  Printer,
   Sliders,
   SlidersHorizontal,
   Sparkles,
@@ -29,7 +30,8 @@ import {
   type WarrantyUnit,
 } from "@xanos/warranty/db";
 import { useSync } from "xansync";
-import { Drawer, extractRelationId } from "xanos";
+import { navigate } from "xanix";
+import { Drawer, extractRelationId, orgBranchHref } from "xanos";
 import { useUserBranchWorkspace } from "xanos/hooks";
 import {
   Alert,
@@ -1799,6 +1801,24 @@ export function ProductDrawer({
                             >
                               <Sparkles className="size-4" />
                             </Button>
+                            {hasInventoryApp &&
+                              productType === "physical" &&
+                              workspace && (
+                                <Button
+                                  type="button"
+                                  size="icon-lg"
+                                  variant="outline"
+                                  title="Print Barcode Label"
+                                  onClick={() => {
+                                    onOpenChange(false);
+                                    navigate(
+                                      `${orgBranchHref(workspace.org.oid, workspace.branch.bid)}/inventory/labels`,
+                                    );
+                                  }}
+                                >
+                                  <Printer className="size-4" />
+                                </Button>
+                              )}
                           </div>
                         </div>
                       </div>
@@ -3302,7 +3322,29 @@ export function ProductDrawer({
               </>
             ) : (
               <>
-                <span />
+                <div>
+                  {isEditing &&
+                    hasInventoryApp &&
+                    productType === "physical" &&
+                    workspace && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="gap-1.5"
+                        disabled={saving}
+                        onClick={() => {
+                          onOpenChange(false);
+                          navigate(
+                            `${orgBranchHref(workspace.org.oid, workspace.branch.bid)}/inventory/labels`,
+                          );
+                        }}
+                      >
+                        <Printer className="size-3.5" />
+                        Print Label
+                      </Button>
+                    )}
+                </div>
                 <div className="flex items-center gap-2">
                   <Button
                     type="button"

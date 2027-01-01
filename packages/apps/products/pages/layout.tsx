@@ -77,7 +77,7 @@ export default function ProductsLayout({
         {
           label: "Settings",
           title: "Product Settings",
-          description: "SKU prefix, default tax, stock alerts & barcode size",
+          description: "SKU prefix & default tax rate",
           href: `${baseHref}/settings`,
           icon: Settings,
           exact: true,

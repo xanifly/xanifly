@@ -1771,39 +1771,38 @@ export function ProductDrawer({
                           </div>
                         </div>
 
-                        <div className="flex flex-col gap-1.5">
-                          <Label>Barcode</Label>
-                          <div className="flex gap-1.5">
-                            <Input
-                              value={singleVariant.barcode}
-                              onChange={(e) =>
-                                setSingleVariant((v) => ({
-                                  ...v,
-                                  barcode: e.target.value,
-                                }))
-                              }
-                              onKeyDown={(e) => {
-                                if (e.key === "Enter") e.preventDefault();
-                              }}
-                              placeholder="Optional"
-                            />
-                            <Button
-                              type="button"
-                              size="icon-lg"
-                              variant="outline"
-                              title="Generate Barcode"
-                              onClick={() =>
-                                setSingleVariant((v) => ({
-                                  ...v,
-                                  barcode: generateBarcode(),
-                                }))
-                              }
-                            >
-                              <Sparkles className="size-4" />
-                            </Button>
-                            {hasInventoryApp &&
-                              productType === "physical" &&
-                              workspace && (
+                        {hasInventoryApp && productType === "physical" && (
+                          <div className="flex flex-col gap-1.5">
+                            <Label>Barcode</Label>
+                            <div className="flex gap-1.5">
+                              <Input
+                                value={singleVariant.barcode}
+                                onChange={(e) =>
+                                  setSingleVariant((v) => ({
+                                    ...v,
+                                    barcode: e.target.value,
+                                  }))
+                                }
+                                onKeyDown={(e) => {
+                                  if (e.key === "Enter") e.preventDefault();
+                                }}
+                                placeholder="Optional"
+                              />
+                              <Button
+                                type="button"
+                                size="icon-lg"
+                                variant="outline"
+                                title="Generate Barcode"
+                                onClick={() =>
+                                  setSingleVariant((v) => ({
+                                    ...v,
+                                    barcode: generateBarcode(),
+                                  }))
+                                }
+                              >
+                                <Sparkles className="size-4" />
+                              </Button>
+                              {workspace && (
                                 <Button
                                   type="button"
                                   size="icon-lg"
@@ -1822,8 +1821,9 @@ export function ProductDrawer({
                                   <Printer className="size-4" />
                                 </Button>
                               )}
+                            </div>
                           </div>
-                        </div>
+                        )}
                       </div>
 
                       <div className="grid gap-3 sm:grid-cols-2">
@@ -2827,16 +2827,18 @@ export function ProductDrawer({
                               <Wand2 className="size-3" />
                               Fill SKUs
                             </Button>
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="ghost"
-                              className="h-7 gap-1 px-2 text-xs text-muted-foreground"
-                              onClick={() => handleFillMissingCodes("barcode")}
-                            >
-                              <Sparkles className="size-3" />
-                              Fill Barcodes
-                            </Button>
+                            {hasInventoryApp && productType === "physical" && (
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="ghost"
+                                className="h-7 gap-1 px-2 text-xs text-muted-foreground"
+                                onClick={() => handleFillMissingCodes("barcode")}
+                              >
+                                <Sparkles className="size-3" />
+                                Fill Barcodes
+                              </Button>
+                            )}
                           </div>
 
                           <Button
@@ -3143,58 +3145,60 @@ export function ProductDrawer({
                                   </div>
                                 </div>
 
-                                <div className="flex flex-col gap-1">
-                                  <Label className="text-xs text-muted-foreground">
-                                    Barcode
-                                  </Label>
-                                  <div className="flex gap-1">
-                                    <Input
-                                      ref={(el) => {
-                                        variantBarcodeRefs.current[
-                                          mv.localKey
-                                        ] = el;
-                                      }}
-                                      value={mv.barcode}
-                                      onChange={(e) =>
-                                        updateMultiVariant(mv.localKey, {
-                                          barcode: e.target.value,
-                                        })
-                                      }
-                                      onKeyDown={(e) => {
-                                        if (e.key !== "Enter") return;
-                                        e.preventDefault();
-                                        const nextVariant =
-                                          multiVariants[idx + 1];
-                                        if (!nextVariant) return;
-                                        setOpenVariantKey(nextVariant.localKey);
-                                        setTimeout(() => {
-                                          const nextInput =
-                                            variantBarcodeRefs.current[
-                                              nextVariant.localKey
-                                            ];
-                                          nextInput?.focus();
-                                          nextInput?.select();
-                                        }, 20);
-                                      }}
-                                      placeholder="Optional"
-                                      className="h-8 text-xs"
-                                    />
-                                    <Button
-                                      type="button"
-                                      size="icon-sm"
-                                      variant="outline"
-                                      className="size-8 shrink-0"
-                                      title="Generate Barcode"
-                                      onClick={() =>
-                                        updateMultiVariant(mv.localKey, {
-                                          barcode: generateBarcode(),
-                                        })
-                                      }
-                                    >
-                                      <Sparkles className="size-3.5" />
-                                    </Button>
+                                {hasInventoryApp && productType === "physical" && (
+                                  <div className="flex flex-col gap-1">
+                                    <Label className="text-xs text-muted-foreground">
+                                      Barcode
+                                    </Label>
+                                    <div className="flex gap-1">
+                                      <Input
+                                        ref={(el) => {
+                                          variantBarcodeRefs.current[
+                                            mv.localKey
+                                          ] = el;
+                                        }}
+                                        value={mv.barcode}
+                                        onChange={(e) =>
+                                          updateMultiVariant(mv.localKey, {
+                                            barcode: e.target.value,
+                                          })
+                                        }
+                                        onKeyDown={(e) => {
+                                          if (e.key !== "Enter") return;
+                                          e.preventDefault();
+                                          const nextVariant =
+                                            multiVariants[idx + 1];
+                                          if (!nextVariant) return;
+                                          setOpenVariantKey(nextVariant.localKey);
+                                          setTimeout(() => {
+                                            const nextInput =
+                                              variantBarcodeRefs.current[
+                                                nextVariant.localKey
+                                              ];
+                                            nextInput?.focus();
+                                            nextInput?.select();
+                                          }, 20);
+                                        }}
+                                        placeholder="Optional"
+                                        className="h-8 text-xs"
+                                      />
+                                      <Button
+                                        type="button"
+                                        size="icon-sm"
+                                        variant="outline"
+                                        className="size-8 shrink-0"
+                                        title="Generate Barcode"
+                                        onClick={() =>
+                                          updateMultiVariant(mv.localKey, {
+                                            barcode: generateBarcode(),
+                                          })
+                                        }
+                                      >
+                                        <Sparkles className="size-3.5" />
+                                      </Button>
+                                    </div>
                                   </div>
-                                </div>
+                                )}
                               </div>
 
                               {/* Weight, Status & Opening Qty */}

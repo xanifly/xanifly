@@ -65,6 +65,10 @@ import {
   type ProductVariantOptionValue,
 } from "../db";
 import {
+  DEFAULT_PRODUCT_SETTINGS,
+  getProductSettings,
+} from "../lib/productSettings";
+import {
   buildVariantCombinations,
   computeDiscountPct,
   computeVariantMargin,
@@ -433,6 +437,15 @@ export function ProductDrawer({
     }));
   }, [hasSuppliersApp, orgId]);
   const supplierOptions = suppliersData ?? [];
+  const { data: productSettingsData } = useSync(
+    () =>
+      open && orgId
+        ? getProductSettings(orgId)
+        : Promise.resolve(DEFAULT_PRODUCT_SETTINGS),
+    [open, orgId],
+  );
+  const productSettings = productSettingsData ?? DEFAULT_PRODUCT_SETTINGS;
+  const skuPrefix = productSettings.skuPrefix || undefined;
   const [taxRate, setTaxRate] = useState("0");
   const [hasWarranty, setHasWarranty] = useState(false);
   const [warrantyValue, setWarrantyValue] = useState("12");
@@ -639,7 +652,7 @@ export function ProductDrawer({
       setCategoryId("none");
       setBrandId("none");
       setUnitId("none");
-      setTaxRate("0");
+      setTaxRate(String(productSettings.defaultTaxRate ?? 0));
       setTagsText("");
       setTrackInventory(true);
       setHasVariants(false);
@@ -649,6 +662,17 @@ export function ProductDrawer({
       setOpenVariantKey(null);
     }
   }, [open, product, variants, isDuplicate]);
+
+  useEffect(() => {
+    if (!open || product || isDuplicate || !productSettingsData) return;
+    if (productSettingsData.defaultTaxRate > 0) {
+      setTaxRate((prev) =>
+        prev === "0" || prev === ""
+          ? String(productSettingsData.defaultTaxRate)
+          : prev,
+      );
+    }
+  }, [open, product, isDuplicate, productSettingsData]);
 
   const syncCombinations = (groups: ProductOptionGroup[]) => {
     const combos = buildVariantCombinations(groups);
@@ -685,7 +709,7 @@ export function ProductDrawer({
           costPrice: template.costPrice || "0",
           regularPrice: template.regularPrice || "",
           weight: template.weight || "",
-          sku: generateSku(name.trim() || "PRD", combo.title),
+          sku: generateSku(name.trim() || "PRD", combo.title, skuPrefix),
           isDefault: idx === 0,
         });
       });
@@ -934,7 +958,10 @@ export function ProductDrawer({
     const nextList = multiVariants.map((v) => {
       if (kind === "sku" && !v.sku.trim()) {
         updatedCount++;
-        return { ...v, sku: generateSku(name.trim() || "PRD", v.title) };
+        return {
+          ...v,
+          sku: generateSku(name.trim() || "PRD", v.title, skuPrefix),
+        };
       }
       if (kind === "barcode" && !v.barcode.trim()) {
         updatedCount++;
@@ -1149,7 +1176,11 @@ export function ProductDrawer({
           product: savedProduct.id,
           title: hasVariants ? dv.title.trim() : "Default",
           optionValues: hasVariants ? dv.optionValues : [],
-          sku: dv.sku.trim() || null,
+          sku:
+            dv.sku.trim() ||
+            (productSettings.autoGenerateSku && !isEditing
+              ? generateSku(name.trim() || "PRD", hasVariants ? dv.title : undefined, skuPrefix)
+              : null),
           barcode: dv.barcode.trim() || null,
           costPrice: parseNonNegNumber(dv.costPrice, 0),
           sellingPrice: parseNonNegNumber(dv.sellingPrice, 0),
@@ -1762,7 +1793,7 @@ export function ProductDrawer({
                               onClick={() =>
                                 setSingleVariant((v) => ({
                                   ...v,
-                                  sku: generateSku(name),
+                                  sku: generateSku(name, undefined, skuPrefix),
                                 }))
                               }
                             >
@@ -2653,6 +2684,7 @@ export function ProductDrawer({
                                 sku: generateSku(
                                   name.trim() || "PRD",
                                   `V${multiVariants.length + 1}`,
+                                  skuPrefix,
                                 ),
                                 isDefault: multiVariants.length === 0,
                               });
@@ -3136,7 +3168,11 @@ export function ProductDrawer({
                                       title="Generate SKU"
                                       onClick={() =>
                                         updateMultiVariant(mv.localKey, {
-                                          sku: generateSku(name, mv.title),
+                                          sku: generateSku(
+                                            name,
+                                            mv.title,
+                                            skuPrefix,
+                                          ),
                                         })
                                       }
                                     >

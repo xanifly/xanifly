@@ -116,12 +116,22 @@ export function slugify(input: string): string {
     .slice(0, 180);
 }
 
-export function generateSku(name: string, variantTitle?: string): string {
-  const prefix = (name || "PRD")
+export function generateSku(
+  name: string,
+  variantTitle?: string,
+  skuPrefix?: string,
+): string {
+  const customPrefix = (skuPrefix ?? "")
     .toUpperCase()
     .replace(/[^A-Z0-9]+/g, "")
-    .slice(0, 4)
-    .padEnd(3, "X");
+    .slice(0, 12);
+  const prefix =
+    customPrefix ||
+    (name || "PRD")
+      .toUpperCase()
+      .replace(/[^A-Z0-9]+/g, "")
+      .slice(0, 4)
+      .padEnd(3, "X");
   const suffix =
     variantTitle && variantTitle !== "Default"
       ? variantTitle

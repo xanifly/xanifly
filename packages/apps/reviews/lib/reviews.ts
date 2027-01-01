@@ -45,7 +45,7 @@ export const Reviews = {
         sourceApp: input.sourceApp?.trim() || "reviews",
         entityType: input.entityType?.trim() || null,
         entityId: input.entityId ?? null,
-        status: input.status ?? (score <= 2 ? "flagged" : "published"),
+        status: input.status ?? "published",
         ratedBy: input.ratedBy ?? null,
         ratedByName: input.ratedByName?.trim() || null,
       },

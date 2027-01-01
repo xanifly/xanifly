@@ -444,7 +444,7 @@ function ReviewDrawerContent({
           sourceApp,
           entityType: entityType || null,
           entityId,
-          status: score <= 2 ? "flagged" : "published",
+          status: "published",
           ratedBy: raterLoader ? raterUserId : currentUserId > 0 ? currentUserId : null,
           ratedByName: ratedByName || null,
         });
@@ -741,16 +741,10 @@ function ReviewDrawerContent({
                             Published
                           </span>
                         </SelectItem>
-                        <SelectItem value="flagged">
+                        <SelectItem value="hidden">
                           <span className="inline-flex items-center gap-1.5">
-                            <Flag className="size-3.5 text-rose-500" />
-                            Flagged
-                          </span>
-                        </SelectItem>
-                        <SelectItem value="resolved">
-                          <span className="inline-flex items-center gap-1.5">
-                            <CheckCircle2 className="size-3.5 text-sky-500" />
-                            Resolved
+                            <Flag className="size-3.5 text-muted-foreground" />
+                            Hidden
                           </span>
                         </SelectItem>
                       </SelectContent>

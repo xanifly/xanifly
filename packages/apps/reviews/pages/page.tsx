@@ -144,11 +144,11 @@ export default function ReviewsOverviewPage() {
           }
         />
         <KpiCard
-          title="Flagged / Follow-up"
-          value={meta?.stats.flagged ?? 0}
-          subtitle="Needs attention"
+          title="Hidden"
+          value={meta?.stats.hidden ?? 0}
+          subtitle="Hidden from public view"
           icon={Flag}
-          tone="rose"
+          tone="slate"
           tintValue
           isLoading={isLoading}
           onClick={() =>

@@ -1,7 +1,7 @@
 import { Model, XQL } from "xansql";
 import { BranchSchema, OrganizationSchema, UserSchema } from "xanos/db";
 
-export type ReviewStatus = "published" | "flagged" | "resolved";
+export type ReviewStatus = "published" | "hidden";
 
 class ReviewSchema extends Model {
   table = "reviews";
@@ -47,10 +47,10 @@ class ReviewSchema extends Model {
       .nullable()
       .index()
       .comment("Optional sub-group key within the target entity"),
-    status: XQL.enum(["published", "flagged", "resolved"])
+    status: XQL.enum(["published", "hidden"])
       .default("published")
       .index()
-      .comment("Moderation or follow-up state of the review"),
+      .comment("Visibility status of the review (published or hidden)"),
     ratedBy: XQL.one(UserSchema)
       .nullable()
       .onDelete("SET NULL")

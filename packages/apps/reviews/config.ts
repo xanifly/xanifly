@@ -43,7 +43,7 @@ const config: AppConfig = {
   contextMenu: [
     { label: "Overview", icon: LayoutDashboard, href: "/", permission: "view" },
     { label: "All Reviews", icon: ListFilter, href: "/list", permission: "view" },
-    { label: "Needs Follow-up", icon: Flag, href: "/flagged", permission: "view" },
+    { label: "Hidden", icon: Flag, href: "/flagged", permission: "view" },
   ],
   ai: {
     models: {
@@ -52,7 +52,7 @@ const config: AppConfig = {
     navigate: [
       { name: "reviews_overview", url: "/reviews", description: "Reviews overview & score breakdown" },
       { name: "reviews_all", url: "/reviews/list", description: "All reviews across every app" },
-      { name: "reviews_flagged", url: "/reviews/flagged", description: "Flagged and low reviews needing follow-up" },
+      { name: "reviews_hidden", url: "/reviews/flagged", description: "Hidden reviews" },
     ],
     actions: [
       {

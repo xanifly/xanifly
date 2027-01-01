@@ -580,8 +580,7 @@ export function ReviewsListView({
                   options: [
                     { value: "all", label: "All Statuses" },
                     { value: "published", label: "Published" },
-                    { value: "flagged", label: "Flagged" },
-                    { value: "resolved", label: "Resolved" },
+                    { value: "hidden", label: "Hidden" },
                   ],
                 },
               ]

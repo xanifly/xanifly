@@ -1,11 +1,11 @@
 import { ReviewsListView } from "../../partials/ReviewsListView";
 
-export default function ReviewsFlaggedPage() {
+export default function ReviewsHiddenPage() {
   return (
     <ReviewsListView
-      mode="flagged"
-      title="Flagged & Follow-up"
-      description="Low scores and flagged reviews requiring review or resolution."
+      mode="hidden"
+      title="Hidden Reviews"
+      description="Reviews hidden from public display."
     />
   );
 }

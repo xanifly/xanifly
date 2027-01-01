@@ -53,9 +53,9 @@ export default function ReviewsLayout({ children }: { children: ReactNode }) {
           exact: true,
         },
         {
-          label: "Needs Follow-up",
-          title: "Flagged Reviews",
-          description: "Low scores & flagged reviews",
+          label: "Hidden",
+          title: "Hidden Reviews",
+          description: "Reviews hidden from public display",
           href: `${baseHref}/flagged`,
           icon: Flag,
           exact: true,

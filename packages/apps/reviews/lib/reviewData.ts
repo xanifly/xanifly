@@ -4,7 +4,7 @@ import {
   computeAverageReview,
 } from "./reviewsUtils";
 
-export type ReviewsViewMode = "all" | "flagged";
+export type ReviewsViewMode = "all" | "hidden";
 export type ReviewSortField = "id" | "review" | "status" | "createdAt";
 
 export interface ReviewsMetaBundle {
@@ -14,8 +14,8 @@ export interface ReviewsMetaBundle {
     total: number;
     average: number;
     fiveStarPct: number;
-    flagged: number;
-    resolved: number;
+    published: number;
+    hidden: number;
   };
 }
 
@@ -26,8 +26,8 @@ export const EMPTY_REVIEWS_META: ReviewsMetaBundle = {
     total: 0,
     average: 0,
     fiveStarPct: 0,
-    flagged: 0,
-    resolved: 0,
+    published: 0,
+    hidden: 0,
   },
 };
 
@@ -68,14 +68,14 @@ export async function fetchReviewsMeta({
 
   const appSet = new Set<string>();
   let fiveStars = 0;
-  let flagged = 0;
-  let resolved = 0;
+  let published = 0;
+  let hidden = 0;
 
   for (const r of rows ?? []) {
     if (r.sourceApp) appSet.add(String(r.sourceApp));
     if (Number(r.review ?? 0) === 5) fiveStars += 1;
-    if (r.status === "flagged") flagged += 1;
-    if (r.status === "resolved") resolved += 1;
+    if (r.status === "hidden") hidden += 1;
+    else published += 1;
   }
 
   const total = rows?.length ?? 0;
@@ -86,8 +86,8 @@ export async function fetchReviewsMeta({
       total,
       average: computeAverageReview(rows ?? []),
       fiveStarPct: total > 0 ? Math.round((fiveStars / total) * 100) : 0,
-      flagged,
-      resolved,
+      published,
+      hidden,
     },
   };
 }
@@ -127,8 +127,8 @@ export async function fetchPaginatedReviews({
     ...(scopeToMine ? { ratedBy: currentUserId } : {}),
   };
 
-  if (mode === "flagged") {
-    where.status = "flagged";
+  if (mode === "hidden") {
+    where.status = "hidden";
   } else if (statusFilter !== "all") {
     where.status = statusFilter as ReviewStatus;
   }

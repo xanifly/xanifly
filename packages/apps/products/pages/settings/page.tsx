@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Loader2, Save } from "lucide-react";
+import { Hash, Loader2, Percent, Save } from "lucide-react";
 import { useSync } from "xansync";
 import { useUserBranchWorkspace } from "xanos/hooks";
 import {
@@ -12,6 +12,7 @@ import {
   Input,
   Label,
   SectionPageHeader,
+  Skeleton,
   Switch,
   toast,
 } from "xanos/ui";
@@ -26,7 +27,7 @@ export default function ProductSettingsPage() {
   const workspace = useUserBranchWorkspace();
   const orgId = workspace?.org.id ?? 0;
 
-  const settingsState = useSync(
+  const state = useSync(
     () =>
       orgId
         ? getProductSettings(orgId)
@@ -40,15 +41,15 @@ export default function ProductSettingsPage() {
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    if (settingsState.data) {
-      setForm(settingsState.data);
+    if (state.data) {
+      setForm(state.data);
     }
-  }, [settingsState.data]);
+  }, [state.data]);
 
   if (!workspace) return null;
 
-  const handleSave = async (e: React.FormEvent) => {
-    e.preventDefault();
+  async function handleSave() {
+    if (!orgId) return;
     setSaving(true);
     try {
       const saved = await saveProductSettings(orgId, form);
@@ -56,24 +57,25 @@ export default function ProductSettingsPage() {
       toast.add({ title: "Product settings saved.", type: "success" });
     } catch (err: any) {
       toast.add({
-        title: err?.message || "Failed to save settings.",
+        title: err?.message || "Failed to save product settings.",
         type: "error",
       });
     } finally {
       setSaving(false);
     }
-  };
+  }
 
   return (
-    <form
-      onSubmit={handleSave}
-      className="mx-auto flex w-full max-w-3xl flex-col gap-5"
-    >
+    <div className="mx-auto flex w-full max-w-3xl flex-col gap-5">
       <SectionPageHeader
         title="Product Settings"
         description="Configure SKU generation prefix and default tax rate for new products."
         actions={
-          <Button size="sm" type="submit" disabled={saving}>
+          <Button
+            size="sm"
+            onClick={() => void handleSave()}
+            disabled={saving || state.isLoading}
+          >
             {saving ? (
               <Loader2 className="mr-1.5 size-4 animate-spin" />
             ) : (
@@ -84,70 +86,104 @@ export default function ProductSettingsPage() {
         }
       />
 
+      {/* SKU Generation */}
       <Card>
         <CardHeader>
-          <CardTitle className="text-sm font-semibold">
-            SKU &amp; Tax Defaults
-          </CardTitle>
-          <CardDescription>
-            Applied automatically when creating new catalog items.
-          </CardDescription>
+          <div className="flex items-start justify-between gap-4">
+            <div className="flex items-start gap-3">
+              <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-blue-500/15 text-blue-600 dark:text-blue-400">
+                <Hash className="size-4" />
+              </div>
+              <div>
+                <CardTitle className="text-sm font-semibold">
+                  SKU Generation
+                </CardTitle>
+                <CardDescription>
+                  Automatically assign a SKU code on save when left blank, using your custom prefix.
+                </CardDescription>
+              </div>
+            </div>
+            {state.isLoading ? (
+              <Skeleton className="h-5 w-9 rounded-full" />
+            ) : (
+              <Switch
+                checked={form.autoGenerateSku}
+                onCheckedChange={(checked) =>
+                  setForm((prev) => ({ ...prev, autoGenerateSku: checked }))
+                }
+              />
+            )}
+          </div>
         </CardHeader>
-        <CardContent className="grid gap-4 border-t pt-5 sm:grid-cols-2">
-          <div className="flex items-center justify-between gap-4 rounded-lg border p-4 sm:col-span-2">
-            <div className="space-y-0.5">
-              <Label htmlFor="auto-sku" className="text-sm font-medium">
-                Auto-generate SKU
-              </Label>
+        <CardContent className="border-t pt-5">
+          {state.isLoading ? (
+            <Skeleton className="h-9 w-72" />
+          ) : (
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="sku-prefix">SKU Prefix</Label>
+              <Input
+                id="sku-prefix"
+                className="w-full sm:w-72"
+                value={form.skuPrefix}
+                onChange={(e) =>
+                  setForm((prev) => ({
+                    ...prev,
+                    skuPrefix: e.target.value.toUpperCase(),
+                  }))
+                }
+                placeholder="PRD"
+                maxLength={12}
+              />
               <p className="text-xs text-muted-foreground">
-                Automatically assign a SKU code on save if the SKU field is left
-                blank.
+                Used when clicking Generate SKU or auto-generating on product creation (e.g. {form.skuPrefix || "PRD"}-AB12).
               </p>
             </div>
-            <Switch
-              id="auto-sku"
-              checked={form.autoGenerateSku}
-              onCheckedChange={(checked) =>
-                setForm((prev) => ({ ...prev, autoGenerateSku: checked }))
-              }
-            />
-          </div>
-
-          <div className="space-y-2">
-            <Label htmlFor="sku-prefix">SKU Prefix</Label>
-            <Input
-              id="sku-prefix"
-              value={form.skuPrefix}
-              onChange={(e) =>
-                setForm((prev) => ({
-                  ...prev,
-                  skuPrefix: e.target.value.toUpperCase(),
-                }))
-              }
-              placeholder="PRD"
-              maxLength={12}
-            />
-          </div>
-
-          <div className="space-y-2">
-            <Label htmlFor="default-tax">Default Tax Rate (%)</Label>
-            <Input
-              id="default-tax"
-              type="number"
-              min={0}
-              max={100}
-              step="0.01"
-              value={String(form.defaultTaxRate)}
-              onChange={(e) =>
-                setForm((prev) => ({
-                  ...prev,
-                  defaultTaxRate: Math.max(0, Number(e.target.value) || 0),
-                }))
-              }
-            />
-          </div>
+          )}
         </CardContent>
       </Card>
-    </form>
+
+      {/* Default Tax Rate */}
+      <Card>
+        <CardHeader>
+          <div className="flex items-start gap-3">
+            <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+              <Percent className="size-4" />
+            </div>
+            <div>
+              <CardTitle className="text-sm font-semibold">
+                Tax Defaults
+              </CardTitle>
+              <CardDescription>
+                Pre-fill the tax rate automatically when creating new catalog items.
+              </CardDescription>
+            </div>
+          </div>
+        </CardHeader>
+        <CardContent className="border-t pt-5">
+          {state.isLoading ? (
+            <Skeleton className="h-9 w-40" />
+          ) : (
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="default-tax">Default Tax Rate (%)</Label>
+              <Input
+                id="default-tax"
+                type="number"
+                min={0}
+                max={100}
+                step="0.01"
+                className="w-full sm:w-40"
+                value={String(form.defaultTaxRate)}
+                onChange={(e) =>
+                  setForm((prev) => ({
+                    ...prev,
+                    defaultTaxRate: Math.max(0, Number(e.target.value) || 0),
+                  }))
+                }
+              />
+            </div>
+          )}
+        </CardContent>
+      </Card>
+    </div>
   );
 }

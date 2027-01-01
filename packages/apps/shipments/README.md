@@ -15,6 +15,7 @@ Courier dispatches, parcel tracking, COD collection, delivery status sync with O
 - `@xanos/orders`
 - `@xanos/customers`
 - `@xanos/inventory`
+- `@xanos/finance`
 
 ## Routes (`pages/`)
 
@@ -23,6 +24,15 @@ Courier dispatches, parcel tracking, COD collection, delivery status sync with O
 | `/:org/:branch/shipments` | `pages/page.tsx` | Shipments overview & active dispatch summary |
 | `/:org/:branch/shipments/list` | `pages/list/page.tsx` | Full shipments list (`DataTable`, branch isolation) |
 | `/:org/:branch/shipments/reports` | `pages/reports/page.tsx` | Delivery summary, by courier & pending COD reports |
+| `/:org/:branch/shipments/settings` | `pages/settings/page.tsx` | Default courier, fees, dispatch note & auto-create settings (`manage` permission) |
+
+## Cross-App & AI Integrations
+
+- **Orders (`@xanos/orders/data`)**: `syncLinkedOrderStatus` syncs status and COD payment once on transition to `delivered` (guarded against double-counting).
+- **Finance (`@xanos/finance/ledger`)**:
+  - Standalone shipments sync COD via `Finance.syncPaid({ sourceApp: "shipments", ... })`.
+  - Courier fees sync two-way via `sourceApp: "shipments_fee"` (increases record expense, decreases refund/adjust, return/cancel/delete reverse).
+- **AI Tools (`config.ts`)**: `shipments.track_order` (lookup by `ORD-`, `SHP-`, or tracking code).
 
 ## Database Models & Schemas
 

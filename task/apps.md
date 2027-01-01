@@ -13,7 +13,7 @@
 - [x] `attendance` *(overview with filters & sparkline KPIs, daily check-in/out & staff self-service, confirmation dialogs, shifts, auto late/absent/checkout, conditional leaves fallback, monthly CSV reports, dashboard widgets, payroll & employee drawer integration)*
 - [x] `promotions` *(2 pages, 1 schema)*
 - [x] `orders` *(core, Finance sync, customer ledger, AI tools, settings guard & README done — courier booking + payment webhook optional future)*
-- [ ] `shipments` *(core done — courier webhook sync বাকি)*
+- [x] `shipments` *(core, Finance COD/fee sync, contextMenu, settings guard, AI tool & README done — courier webhook sync optional future)*
 - [ ] `invoices` *(core done — payment link + resend email বাকি)*
 - [x] `warranty` *(overview with sparkline KPIs & status chart, customer claims & supplier warranty returns, 10/15/30d return dates, overdue alerts, printable claim slip, optional `@xanos/tasks` follow-up, dashboard widget & README)*
 - [x] `tasks` *(universal task engine: general, follow-ups, inquiries, checklists, today, kanban board & overdue — reusable across all apps)*

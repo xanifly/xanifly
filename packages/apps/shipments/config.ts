@@ -1,4 +1,4 @@
-import { Truck } from "lucide-react";
+import { BarChart3, Plus, Truck } from "lucide-react";
 import type { AppConfig } from "xanos";
 import { ShipmentsDocs } from "./docs";
 import { shipmentDrawers } from "./drawers";
@@ -36,6 +36,20 @@ const config: AppConfig = {
   permissions: shipmentsPermission,
   widgets: shipmentWidgets,
   drawers: shipmentDrawers,
+  contextMenu: [
+    {
+      label: "New Shipment",
+      icon: Plus,
+      drawer: "shipments:create",
+      permission: "create",
+    },
+    {
+      label: "Shipment Reports",
+      icon: BarChart3,
+      href: "/reports",
+      permission: "view",
+    },
+  ],
   ai: {
     models: {
       ShipmentModel,

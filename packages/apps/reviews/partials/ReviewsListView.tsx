@@ -1,9 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import {
-  CheckCircle2,
-  Flag,
   MoreHorizontal,
-  Pencil,
   Plus,
   Star,
   Trash2,
@@ -19,7 +16,6 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
   SectionPageHeader,
   toast,
@@ -473,7 +469,7 @@ export function ReviewsListView({
         header: () => null,
         cell: ({ row }) => {
           const r = row.original;
-          if (!canManage && !canDelete) return null;
+          if (!canDelete) return null;
           return (
             <div
               className="flex justify-end"
@@ -492,39 +488,14 @@ export function ReviewsListView({
                 >
                   <MoreHorizontal className="size-4" />
                 </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-44">
-                  <DropdownMenuItem onClick={() => openEdit(r)}>
-                    <Pencil className="mr-2 size-3.5" />
-                    View
+                <DropdownMenuContent align="end" className="w-36">
+                  <DropdownMenuItem
+                    variant="destructive"
+                    onClick={() => handleDelete(r)}
+                  >
+                    <Trash2 className="mr-2 size-3.5" />
+                    Delete
                   </DropdownMenuItem>
-                  {canManage && r.status !== "resolved" && (
-                    <DropdownMenuItem
-                      onClick={() => void handleSetStatus(r, "resolved")}
-                    >
-                      <CheckCircle2 className="mr-2 size-3.5 text-sky-500" />
-                      Mark Resolved
-                    </DropdownMenuItem>
-                  )}
-                  {canManage && r.status !== "flagged" && (
-                    <DropdownMenuItem
-                      onClick={() => void handleSetStatus(r, "flagged")}
-                    >
-                      <Flag className="mr-2 size-3.5 text-rose-500" />
-                      Flag for Follow-up
-                    </DropdownMenuItem>
-                  )}
-                  {canDelete && (
-                    <>
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem
-                        variant="destructive"
-                        onClick={() => handleDelete(r)}
-                      >
-                        <Trash2 className="mr-2 size-3.5" />
-                        Delete
-                      </DropdownMenuItem>
-                    </>
-                  )}
                 </DropdownMenuContent>
               </DropdownMenu>
             </div>

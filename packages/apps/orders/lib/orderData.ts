@@ -347,6 +347,59 @@ export async function fetchPaginatedOrders({
   };
 }
 
+export async function fetchOrdersTotalCount({
+  orgId,
+  branchId,
+  allowedBranchIds,
+  sourceFilter,
+  searchQuery,
+  from,
+  to,
+}: {
+  orgId: number;
+  branchId?: number;
+  allowedBranchIds?: readonly number[];
+  sourceFilter: string;
+  searchQuery: string;
+  from?: string;
+  to?: string;
+}): Promise<number> {
+  if (!orgId) return 0;
+  const andClauses: Record<string, any>[] = [{ organization: orgId }];
+  if (branchId) {
+    if (allowedBranchIds && !allowedBranchIds.includes(branchId)) return 0;
+    andClauses.push({ branch: branchId });
+  } else if (allowedBranchIds) {
+    if (allowedBranchIds.length === 0) return 0;
+    andClauses.push({ branch: { in: [...allowedBranchIds] } });
+  }
+  if (sourceFilter !== "all") andClauses.push({ source: sourceFilter });
+  if (from) {
+    andClauses.push({ createdAt: { gte: new Date(`${from}T00:00:00.000`) } });
+  }
+  if (to) {
+    andClauses.push({ createdAt: { lte: new Date(`${to}T23:59:59.999`) } });
+  }
+  const needle = searchQuery.trim();
+  if (needle) {
+    andClauses.push({
+      OR: [
+        { orderNumber: { contains: needle } },
+        { customerName: { contains: needle } },
+        { customerPhone: { contains: needle } },
+      ],
+    });
+  }
+  const where = andClauses.length === 1 ? andClauses[0]! : { AND: andClauses };
+  const paged = await OrderModel.paginate({
+    where,
+    select: { id: true },
+    page: 1,
+    perpage: 1,
+  });
+  return paged.total;
+}
+
 export async function fetchOrderItems(
   orgId: number,
   orderId: number,
@@ -666,8 +719,7 @@ export async function createOrder({
     autoReserveOnOrder: true,
   }).catch(() => ({ autoReserveOnOrder: true }));
   const shouldReserve =
-    Boolean(invCfg.autoReserveOnOrder) &&
-    (status === "confirmed" || status === "processing");
+    Boolean(invCfg.autoReserveOnOrder) && status === "confirmed";
   const shouldDeduct = status === "shipped" || status === "delivered";
 
   const created = await OrderModel.create({
@@ -917,7 +969,7 @@ export async function updateOrderStatus({
   let stockReserved = order.stockReserved;
   let stockDeducted = order.stockDeducted;
 
-  if (nextStatus === "confirmed" || nextStatus === "processing") {
+  if (nextStatus === "confirmed") {
     if (!stockReserved && !stockDeducted) {
       const invCfg = await getNamespaceSettings(orgId, "inventory", {
         autoReserveOnOrder: true,

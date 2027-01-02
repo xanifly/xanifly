@@ -28,6 +28,57 @@ export default function OrdersLayout({ children }: { children: ReactNode }) {
   const canViewReports = ordersPermission.has("view_reports");
   const canManageSettings = ordersPermission.has("manage_settings");
 
+  const moreItems = [
+    ...(canViewReports
+      ? [
+          {
+            label: "Reports",
+            title: "Order Reports",
+            description: "Sales summary, channels, profit & branch reports",
+            href: `${baseHref}/reports`,
+            icon: BarChart3,
+            exact: true,
+          },
+        ]
+      : []),
+    ...(hasTasksApp
+      ? [
+          {
+            label: "Tasks",
+            title: "Order Tasks",
+            description: "Follow-up tasks linked to orders",
+            href: `${baseHref}/tasks`,
+            icon: ListTodo,
+            exact: true,
+          },
+        ]
+      : []),
+    ...(hasReviewsApp
+      ? [
+          {
+            label: "Reviews",
+            title: "Order Reviews",
+            description: "Delivery, packaging & accuracy reviews",
+            href: `${baseHref}/reviews`,
+            icon: Star,
+            exact: true,
+          },
+        ]
+      : []),
+    ...(canManageSettings
+      ? [
+          {
+            label: "Settings",
+            title: "Order Settings",
+            description: "Duplicate detection & order rules",
+            href: `${baseHref}/settings`,
+            icon: Settings,
+            exact: true,
+          },
+        ]
+      : []),
+  ];
+
   const navGroups: SectionSidebarGroup[] = [
     {
       label: "Orders",
@@ -48,59 +99,6 @@ export default function OrdersLayout({ children }: { children: ReactNode }) {
           icon: ShoppingBag,
           exact: true,
         },
-        ...(canViewReports
-          ? [
-              {
-                label: "Reports",
-                title: "Order Reports",
-                description: "Sales summary, channels, profit & branch reports",
-                href: `${baseHref}/reports`,
-                icon: BarChart3,
-                exact: true,
-              },
-            ]
-          : []),
-        ...(hasTasksApp
-          ? [
-              {
-                label: "Tasks",
-                title: "Order Tasks",
-                description: "Follow-up tasks linked to orders",
-                href: `${baseHref}/tasks`,
-                icon: ListTodo,
-                exact: true,
-              },
-            ]
-          : []),
-        ...(hasReviewsApp
-          ? [
-              {
-                label: "Reviews",
-                title: "Order Reviews",
-                description: "Delivery, packaging & accuracy reviews",
-                href: `${baseHref}/reviews`,
-                icon: Star,
-                exact: true,
-              },
-            ]
-          : []),
-        ...(canManageSettings
-          ? [
-              {
-                label: "Settings",
-                title: "Order Settings",
-                description: "Duplicate detection & order rules",
-                href: `${baseHref}/settings`,
-                icon: Settings,
-                exact: true,
-              },
-            ]
-          : []),
-      ],
-    },
-    {
-      label: "Quick Views",
-      items: [
         {
           label: "Pending",
           title: "Pending Orders",
@@ -135,6 +133,7 @@ export default function OrdersLayout({ children }: { children: ReactNode }) {
         },
       ],
     },
+    ...(moreItems.length > 0 ? [{ label: "More", items: moreItems }] : []),
   ];
 
   return (

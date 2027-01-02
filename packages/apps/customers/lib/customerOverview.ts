@@ -156,7 +156,7 @@ export async function fetchCustomerOverview(args?: {
           orderDateById.set(oid, createdAt);
           const st = String(o.status ?? "pending");
           const total = Number(o.grandTotal ?? 0);
-          if (st === "delivered" || st === "partial_delivered") {
+          if (st === "delivered") {
             deliveredCount++;
             deliveredSpent += total;
           } else if (st === "cancelled") {

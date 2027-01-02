@@ -112,11 +112,8 @@ type OrderDetailDrawerProps = {
 const ALL_ORDER_STATUSES: OrderStatus[] = [
   "pending",
   "no_response",
-  "on_hold",
   "confirmed",
-  "processing",
   "shipped",
-  "partial_delivered",
   "delivered",
   "cancelled",
   "returned",
@@ -885,9 +882,7 @@ export function OrderDetailDrawer({
                   <Receipt className="mr-1.5 size-3.5" />
                   Receipt
                 </Button>
-                {canCancel &&
-                  (order.status === "delivered" ||
-                    order.status === "partial_delivered") && (
+                {canCancel && order.status === "delivered" && (
                     <Button
                       size="sm"
                       variant="outline"

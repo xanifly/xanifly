@@ -229,8 +229,8 @@ const config: AppConfig = {
 
           const byStatus = {
             pending: 0,
+            no_response: 0,
             confirmed: 0,
-            processing: 0,
             shipped: 0,
             delivered: 0,
             cancelled: 0,

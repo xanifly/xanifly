@@ -105,13 +105,6 @@ export const ORDER_STATUS_META: Record<
     dot: "bg-orange-500",
     bar: "bg-orange-500",
   },
-  on_hold: {
-    label: "On Hold",
-    shortLabel: "On Hold",
-    tone: "bg-yellow-500/10 text-yellow-700 dark:text-yellow-400",
-    dot: "bg-yellow-500",
-    bar: "bg-yellow-500",
-  },
   confirmed: {
     label: "Confirmed",
     shortLabel: "Confirmed",
@@ -119,26 +112,12 @@ export const ORDER_STATUS_META: Record<
     dot: "bg-sky-500",
     bar: "bg-sky-500",
   },
-  processing: {
-    label: "Processing",
-    shortLabel: "Packing",
-    tone: "bg-indigo-500/10 text-indigo-700 dark:text-indigo-400",
-    dot: "bg-indigo-500",
-    bar: "bg-indigo-500",
-  },
   shipped: {
     label: "Shipped",
     shortLabel: "Shipped",
     tone: "bg-purple-500/10 text-purple-700 dark:text-purple-400",
     dot: "bg-purple-500",
     bar: "bg-purple-500",
-  },
-  partial_delivered: {
-    label: "Partial Delivered",
-    shortLabel: "Partial",
-    tone: "bg-teal-500/10 text-teal-700 dark:text-teal-400",
-    dot: "bg-teal-500",
-    bar: "bg-teal-500",
   },
   delivered: {
     label: "Delivered",

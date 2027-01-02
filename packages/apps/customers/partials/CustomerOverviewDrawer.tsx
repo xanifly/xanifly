@@ -88,7 +88,7 @@ function RiskBadge({
 }
 
 function OrderStatusPill({ status }: { status: string }) {
-  const isGood = status === "delivered" || status === "partial_delivered";
+  const isGood = status === "delivered";
   const isBad = status === "cancelled" || status === "returned";
   return (
     <span
@@ -164,7 +164,7 @@ export function CustomerOverviewDrawer({
         cancelled: 0,
         returned: 0,
       };
-      if (o.status === "delivered" || o.status === "partial_delivered") {
+      if (o.status === "delivered") {
         existing.delivered += 1;
       } else if (o.status === "cancelled") {
         existing.cancelled += 1;

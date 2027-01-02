@@ -1153,9 +1153,7 @@ export function OrderDrawer({
                         <SelectContent>
                           <SelectItem value="pending">Pending</SelectItem>
                           <SelectItem value="no_response">No Response</SelectItem>
-                          <SelectItem value="on_hold">On Hold</SelectItem>
                           <SelectItem value="confirmed">Confirmed</SelectItem>
-                          <SelectItem value="processing">Processing</SelectItem>
                           <SelectItem value="shipped">Shipped</SelectItem>
                           <SelectItem value="delivered">Delivered</SelectItem>
                         </SelectContent>

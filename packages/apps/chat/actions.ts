@@ -184,7 +184,7 @@ export const getChatContactDetails = server(
             for (const o of rows) {
               orderIds.push(Number(o.id));
               const st = String(o.status ?? "pending");
-              if (st === "delivered" || st === "partial_delivered") {
+              if (st === "delivered") {
                 deliveredCount++;
               } else if (st === "cancelled") {
                 cancelledCount++;

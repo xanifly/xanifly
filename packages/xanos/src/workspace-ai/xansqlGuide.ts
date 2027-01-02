@@ -35,7 +35,7 @@ STEP 3 — ALL SUPPORTED \`where\` OPERATORS:
    - Contains (case-insensitive): { "name": { "contains": "shirt", "mode": "insensitive" } }
    - Starts / Ends with: { "orderNumber": { "startsWith": "ORD-" } }, { "phone": { "endsWith": "89" } }
 4. Logical Combinators:
-   - OR: { "OR": [{ "status": "pending" }, { "status": "on_hold" }] }
+   - OR: { "OR": [{ "status": "pending" }, { "status": "no_response" }] }
    - AND: { "AND": [{ "grandTotal": { "gte": 500 } }, { "status": { "not": "cancelled" } }] }
    - NOT: { "NOT": { "status": "cancelled" } }
    - Multiple conditions on one field (array): { "grandTotal": [{ "gte": 100 }, { "lte": 1000 }] }

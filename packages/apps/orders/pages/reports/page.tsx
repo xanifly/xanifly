@@ -392,7 +392,7 @@ export default function OrdersReportsPage() {
         revenue: 0,
       };
       cur.orders += 1;
-      if (o.status === "delivered" || o.status === "partial_delivered") {
+      if (o.status === "delivered") {
         cur.delivered += 1;
       }
       if (o.status === "returned") cur.returned += 1;

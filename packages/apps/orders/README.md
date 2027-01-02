@@ -30,7 +30,7 @@ Unified sales orders (online, phone, Facebook, Instagram, manual, and POS counte
 | `/:org/:branch/orders` | `pages/page.tsx` | Orders overview, KPIs, performance chart & top products/customers |
 | `/:org/:branch/orders/list` | `pages/list/page.tsx` | All orders (`DataTable`, tabs, source/branch filters, export) |
 | `/:org/:branch/orders/pending` | `pages/pending/page.tsx` | Quick view: pending orders |
-| `/:org/:branch/orders/follow-up` | `pages/follow-up/page.tsx` | Quick view: `no_response` / `on_hold` orders |
+| `/:org/:branch/orders/follow-up` | `pages/follow-up/page.tsx` | Quick view: `no_response` orders |
 | `/:org/:branch/orders/confirmed` | `pages/confirmed/page.tsx` | Quick view: confirmed orders ready for shipment |
 | `/:org/:branch/orders/returns` | `pages/returns/page.tsx` | Quick view: returned/cancelled orders |
 | `/:org/:branch/orders/reports` | `pages/reports/page.tsx` | Sales summary (Tax, Cost, Profit, Margin %), by source, product & branch |
@@ -52,7 +52,7 @@ Unified sales orders (online, phone, Facebook, Instagram, manual, and POS counte
 - **AI Tools (`config.ts`)**: `orders.sales_summary` (workspace), `orders.check_status`, `orders.my_orders`, and `orders.create_order` (customer).
 
 ### Order Statuses
-`pending`, `no_response`, `on_hold`, `confirmed`, `processing`, `shipped`, `partial_delivered`, `delivered`, `cancelled`, `returned`
+`pending`, `no_response`, `confirmed`, `shipped`, `delivered`, `cancelled`, `returned`
 
 > `cancelled` and `returned` are terminal locked states enforced in both UI and `orderData.ts`.
 

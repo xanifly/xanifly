@@ -201,7 +201,7 @@ async function syncLinkedOrderStatus(
 ): Promise<void> {
   const nextOrderStatus: OrderStatus | null =
     status === "packed"
-      ? "processing"
+      ? "confirmed"
       : status === "dispatched" || status === "in_transit"
         ? "shipped"
         : status === "delivered"

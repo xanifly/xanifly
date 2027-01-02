@@ -120,9 +120,7 @@ function OrderPendingWidget({ context }: { context: AppWidgetContext }) {
     const rows = state.data ?? [];
     return {
       pending: rows.filter((o) => o.status === "pending").length,
-      followUp: rows.filter(
-        (o) => o.status === "no_response" || o.status === "on_hold",
-      ).length,
+      followUp: rows.filter((o) => o.status === "no_response").length,
     };
   }, [state.data]);
 

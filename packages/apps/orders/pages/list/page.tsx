@@ -44,6 +44,7 @@ import {
   EMPTY_ORDER_META,
   EMPTY_PAGINATED_ORDERS,
   fetchOrderMeta,
+  fetchOrdersTotalCount,
   fetchPaginatedOrders,
   type OrderSortField,
 } from "../../lib/orderData";
@@ -60,23 +61,16 @@ import {
 import { useDebouncedValue } from "../../lib/useDebouncedValue";
 import { ordersPermission } from "../../permission";
 
-const PRIMARY_TABS = [
+const STATUS_TABS = [
   { value: "all", label: "All" },
   { value: "pending", label: "Pending" },
+  { value: "no_response", label: "No Response" },
   { value: "confirmed", label: "Confirmed" },
   { value: "shipped", label: "Shipped" },
   { value: "delivered", label: "Delivered" },
-] as const;
-
-const MORE_STATUS_OPTIONS = [
-  { value: "no_response", label: "No Response" },
-  { value: "on_hold", label: "On Hold" },
-  { value: "processing", label: "Packing" },
   { value: "cancelled", label: "Cancelled" },
   { value: "returned", label: "Returned" },
 ] as const;
-
-const STATUS_TABS = [...PRIMARY_TABS, ...MORE_STATUS_OPTIONS] as const;
 
 function downloadOrdersFile(
   rows: readonly OrderRow[],
@@ -137,8 +131,14 @@ function downloadOrdersFile(
 
 export default function OrdersListPage({
   initialStatus,
+  lockedStatus,
+  title,
+  description,
 }: {
   initialStatus?: string;
+  lockedStatus?: string;
+  title?: string;
+  description?: string;
 } = {}) {
   const workspace = useUserBranchWorkspace();
   const orgId = workspace?.org.id ?? 0;
@@ -164,8 +164,9 @@ export default function OrdersListPage({
   const canSwitchBranch = isOwner || allowedBranches.length > 1;
 
   const table = useDataTable({
-    status:
-      initialStatus && STATUS_TABS.some((t) => t.value === initialStatus)
+    status: lockedStatus
+      ? lockedStatus
+      : initialStatus && STATUS_TABS.some((t) => t.value === initialStatus)
         ? initialStatus
         : "all",
     source: "all",
@@ -182,7 +183,7 @@ export default function OrdersListPage({
     : branchId
       ? String(branchId)
       : "all";
-  const statusTab = table.filters.status;
+  const statusTab = lockedStatus ?? table.filters.status;
   const sourceFilter = table.filters.source;
   const fromFilter = table.filters.from;
   const toFilter = table.filters.to;
@@ -264,7 +265,39 @@ export default function OrdersListPage({
     ],
   );
 
+  const allCountState = useSync(
+    () =>
+      orgId && !lockedStatus
+        ? fetchOrdersTotalCount({
+            orgId,
+            branchId:
+              effectiveBranchFilter !== "all"
+                ? Number(effectiveBranchFilter)
+                : undefined,
+            allowedBranchIds,
+            sourceFilter,
+            searchQuery: debouncedSearch,
+            from: fromFilter || undefined,
+            to: toFilter || undefined,
+          })
+        : Promise.resolve(0),
+    [
+      orgId,
+      lockedStatus,
+      effectiveBranchFilter,
+      allowedBranchIds,
+      sourceFilter,
+      fromFilter,
+      toFilter,
+      debouncedSearch,
+    ],
+  );
+
   const data = listState.data ?? EMPTY_PAGINATED_ORDERS;
+  const allOrdersTotal =
+    statusTab === "all"
+      ? data.total
+      : (allCountState.data ?? data.total);
   const rows = data.orders;
   const isPageLoading = listState.isLoading;
   const hasShipmentsApp = Boolean(
@@ -629,8 +662,10 @@ export default function OrdersListPage({
   return (
     <div className="flex flex-col gap-5">
       <SectionPageHeader
-        title="All Orders"
-        description="Browse and manage POS, online, phone & social orders."
+        title={title ?? "All Orders"}
+        description={
+          description ?? "Browse and manage POS, online, phone & social orders."
+        }
         actions={
           <>
             <DropdownMenu>
@@ -726,9 +761,12 @@ export default function OrdersListPage({
         }
         empty={{
           icon: ShoppingBag,
-          title: "No orders found",
-          description:
-            "Try changing filters or create a new order. Completed POS sales appear here automatically.",
+          title: lockedStatus
+            ? `No ${(title ?? "orders").toLowerCase()}`
+            : "No orders found",
+          description: lockedStatus
+            ? "Orders matching this status will appear here."
+            : "Try changing filters or create a new order. Completed POS sales appear here automatically.",
           action: canCreate ? (
             <Button size="sm" onClick={openCreateOrder}>
               <Plus className="mr-1.5 size-4" />
@@ -736,15 +774,18 @@ export default function OrdersListPage({
             </Button>
           ) : undefined,
         }}
-        tabs={{
-          maxVisible: 5,
-          moreLabel: "More Status",
-          items: STATUS_TABS.map((t) => ({
-            value: t.value,
-            label: t.label,
-            ...(t.value === "all" ? { count: data.total } : {}),
-          })),
-        }}
+        tabs={
+          lockedStatus
+            ? undefined
+            : {
+                maxVisible: STATUS_TABS.length,
+                items: STATUS_TABS.map((t) => ({
+                  value: t.value,
+                  label: t.label,
+                  ...(t.value === "all" ? { count: allOrdersTotal } : {}),
+                })),
+              }
+        }
         search={{
           placeholder: "Search order #, name, phone...",
           className: "sm:w-52",

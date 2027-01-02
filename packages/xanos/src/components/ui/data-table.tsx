@@ -551,16 +551,15 @@ export function DataTable<TData, TValue = unknown>({
           render={
             <Button
               type="button"
-              size="sm"
+              size="icon-sm"
               variant="outline"
               aria-label="Toggle columns"
               title="Toggle columns"
-              className="h-8 shrink-0 gap-1.5 px-2.5"
+              className="size-8 shrink-0"
             />
           }
         >
           <Columns3 className="size-3.5" />
-          <span className="hidden sm:inline">Columns</span>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-44">
           <DropdownMenuGroup>
@@ -813,19 +812,6 @@ export function DataTable<TData, TValue = unknown>({
               </>
             );
           })()}
-
-          {onResetFilters && hasActiveFilters && (
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              className="hidden h-8 shrink-0 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground 2xl:inline-flex"
-              onClick={onResetFilters}
-            >
-              <X className="size-3.5" />
-              Reset
-            </Button>
-          )}
 
           {renderColumnVisibilityButton()}
         </div>

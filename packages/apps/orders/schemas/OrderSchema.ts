@@ -14,11 +14,8 @@ export type OrderSource =
 export type OrderStatus =
   | "pending"
   | "no_response"
-  | "on_hold"
   | "confirmed"
-  | "processing"
   | "shipped"
-  | "partial_delivered"
   | "delivered"
   | "cancelled"
   | "returned";
@@ -67,11 +64,8 @@ class OrderSchema extends Model {
     status: XQL.enum([
       "pending",
       "no_response",
-      "on_hold",
       "confirmed",
-      "processing",
       "shipped",
-      "partial_delivered",
       "delivered",
       "cancelled",
       "returned",

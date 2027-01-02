@@ -271,16 +271,16 @@ export default function OrdersOverviewPage() {
       (o) => o.status === "pending",
     ).length;
     const holdNoRespCount = filteredOrders.filter(
-      (o) => o.status === "no_response" || o.status === "on_hold",
+      (o) => o.status === "no_response",
     ).length;
     const confirmedPackingCount = filteredOrders.filter(
-      (o) => o.status === "confirmed" || o.status === "processing",
+      (o) => o.status === "confirmed",
     ).length;
     const shippedCount = filteredOrders.filter(
       (o) => o.status === "shipped",
     ).length;
     const deliveredCount = filteredOrders.filter(
-      (o) => o.status === "delivered" || o.status === "partial_delivered",
+      (o) => o.status === "delivered",
     ).length;
     const cancelledReturned = filteredOrders.filter(
       (o) => o.status === "cancelled" || o.status === "returned",

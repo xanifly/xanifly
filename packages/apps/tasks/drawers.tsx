@@ -164,6 +164,7 @@ type TaskDrawerProps = {
   entityType?: string;
   entityId?: number;
   entityGroup?: string;
+  initialTitle?: string;
   defaultTab?: TaskDrawerTab;
   initialAssigneeIds?: number[];
   allowManage?: boolean;
@@ -198,7 +199,9 @@ function TaskDrawerContent({
     isEdit ? (props?.defaultTab ?? "details") : "details",
   );
 
-  const [title, setTitle] = useState(String(existing?.title ?? ""));
+  const [title, setTitle] = useState(
+    String(existing?.title ?? props?.initialTitle ?? ""),
+  );
   const [editingTitle, setEditingTitle] = useState(!isEdit);
   const [description, setDescription] = useState(
     String(existing?.description ?? ""),

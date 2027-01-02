@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import {
   AlertCircleIcon,
+  Eye,
   Loader2,
   Mail,
   MoreHorizontal,
@@ -69,6 +70,7 @@ import {
   type TeamDesignationOption,
   type UnifiedTeamMemberRow,
 } from "@/partials/user/settings/TeamMemberFormSheet";
+import { TeamMemberPreviewSheet } from "@/partials/user/settings/TeamMemberPreviewSheet";
 import { TeamTableSkeleton } from "@/skeleton/user/settings/TeamSettingsSkeleton";
 import {
   OrganizationInvitationModel,
@@ -127,6 +129,9 @@ export default function OrganizationTeamSettingsPage() {
     "members" | "departments" | "designations"
   >("members");
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [previewMember, setPreviewMember] =
+    useState<UnifiedTeamMemberRow | null>(null);
+  const [previewOpen, setPreviewOpen] = useState(false);
   const [sheetMode, setSheetMode] = useState<"create" | "edit">("create");
   const [editingMember, setEditingMember] =
     useState<UnifiedTeamMemberRow | null>(null);
@@ -548,6 +553,11 @@ export default function OrganizationTeamSettingsPage() {
     setSheetOpen(true);
   };
 
+  const openPreviewMember = (m: UnifiedTeamMemberRow) => {
+    setPreviewMember(m);
+    setPreviewOpen(true);
+  };
+
   const handleResendInviteEmail = async (inv: TeamInviteRow) => {
     if (!inv.email) return;
     const mailResult = await sendInviteEmail({
@@ -921,7 +931,11 @@ export default function OrganizationTeamSettingsPage() {
                     return (
                       <TableRow key={entry.key}>
                         <TableCell>
-                          <div className="flex items-center gap-3">
+                          <button
+                            type="button"
+                            onClick={() => openPreviewMember(m)}
+                            className="group flex cursor-pointer items-center gap-3 text-left"
+                          >
                             <Avatar className="size-8 shrink-0 rounded-full">
                               {m.avatar && (
                                 <AvatarImage src={m.avatar} alt={m.name} />
@@ -931,14 +945,14 @@ export default function OrganizationTeamSettingsPage() {
                               </AvatarFallback>
                             </Avatar>
                             <div className="min-w-0">
-                              <div className="truncate font-medium">
+                              <div className="truncate font-medium group-hover:underline">
                                 {m.name}
                               </div>
                               <div className="truncate text-xs text-muted-foreground">
                                 {m.email ?? m.phone ?? "No contact"}
                               </div>
                             </div>
-                          </div>
+                          </button>
                         </TableCell>
                         <TableCell className="text-xs">
                           {m.isOwner ? (
@@ -997,7 +1011,10 @@ export default function OrganizationTeamSettingsPage() {
                             <Badge variant="success">Active</Badge>
                           )}
                         </TableCell>
-                        <TableCell className="text-right">
+                        <TableCell
+                          className="text-right"
+                          onClick={(e) => e.stopPropagation()}
+                        >
                           <DropdownMenu>
                             <DropdownMenuTrigger
                               render={
@@ -1015,6 +1032,12 @@ export default function OrganizationTeamSettingsPage() {
                               align="end"
                               className="w-40 shadow-none"
                             >
+                              <DropdownMenuItem
+                                onClick={() => openPreviewMember(m)}
+                              >
+                                <Eye />
+                                View
+                              </DropdownMenuItem>
                               <DropdownMenuItem
                                 onClick={() => openEditMember(m)}
                               >
@@ -1066,6 +1089,13 @@ export default function OrganizationTeamSettingsPage() {
         inviterName={user.name ?? user.email ?? "Owner"}
         inviterId={user.id}
         onSuccess={() => void reloadTeam()}
+      />
+
+      <TeamMemberPreviewSheet
+        open={previewOpen}
+        onOpenChange={setPreviewOpen}
+        member={previewMember}
+        onEdit={(member) => openEditMember(member)}
       />
 
       <Dialog

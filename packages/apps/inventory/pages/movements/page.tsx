@@ -12,6 +12,7 @@ import {
   SlidersHorizontal,
 } from "lucide-react";
 import { useSync } from "xansync";
+import { Drawer } from "xanos";
 import { useDataTable, useUserBranchWorkspace } from "xanos/hooks";
 import {
   Badge,
@@ -250,9 +251,20 @@ export default function InventoryMovementsPage() {
                 )}
               </div>
               <div className="flex min-w-0 flex-col">
-                <span className="max-w-[230px] truncate text-sm font-medium">
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (row.original.productId) {
+                      Drawer.open("products:view", {
+                        productId: row.original.productId,
+                      });
+                    }
+                  }}
+                  className="max-w-[230px] cursor-pointer truncate text-left text-sm font-medium hover:underline"
+                >
                   {v?.productName ?? `Product #${row.original.productId}`}
-                </span>
+                </button>
                 <span className="max-w-[230px] truncate text-xs text-muted-foreground">
                   {v
                     ? v.hasVariants
@@ -386,7 +398,7 @@ export default function InventoryMovementsPage() {
               </span>
               {unitCost > 0 && (
                 <span className="text-[11px] text-muted-foreground">
-                  @ {formatMoney(unitCost, currency)}
+                  {formatMoney(unitCost, currency)} / unit
                 </span>
               )}
             </div>

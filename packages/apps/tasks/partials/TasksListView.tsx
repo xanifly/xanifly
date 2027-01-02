@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import {
   CheckCircle2,
   CheckSquare,
+  Copy,
   ListTodo,
   MessageSquare,
   MoreHorizontal,
@@ -68,6 +69,13 @@ import { tasksPermission } from "../permission";
 
 export type { TasksViewMode };
 
+export interface TaskEntityInfo {
+  label: string;
+  subtitle?: string | null;
+  copyValue?: string;
+  onClick?: () => void;
+}
+
 interface TasksListViewProps {
   mode: TasksViewMode;
   title: string;
@@ -75,6 +83,8 @@ interface TasksListViewProps {
   lockedSourceApp?: string;
   initialSourceFilter?: string;
   allowedSourceApps?: string[];
+  entityColumnTitle?: string;
+  resolveEntityLabels?: (tasks: any[]) => Promise<Map<number, TaskEntityInfo>>;
 }
 
 const AVATAR_TONES = [
@@ -105,6 +115,8 @@ export function TasksListView({
   lockedSourceApp,
   initialSourceFilter,
   allowedSourceApps,
+  entityColumnTitle,
+  resolveEntityLabels,
 }: TasksListViewProps) {
   const workspace = useUserBranchWorkspace();
   const currentUserId = Auth.data()?.id ?? 0;
@@ -228,6 +240,19 @@ export function TasksListView({
   const meta = metaRaw ?? EMPTY_TASKS_META;
   const paged = pagedRaw ?? EMPTY_PAGINATED_TASKS;
   const isTableLoading = isPageLoading && !pagedRaw;
+
+  const entityTasksKey = resolveEntityLabels
+    ? paged.tasks
+        .map((t) => `${t.id}:${t.entityId ?? ""}`)
+        .join(",")
+    : "";
+
+  const { data: entityLabelMap } = useSync(async () => {
+    if (!resolveEntityLabels || paged.tasks.length === 0) {
+      return new Map<number, TaskEntityInfo>();
+    }
+    return resolveEntityLabels(paged.tasks);
+  }, [entityTasksKey, Boolean(resolveEntityLabels)]);
 
   const reloadAll = () => {
     void reloadMeta();
@@ -497,6 +522,74 @@ export function TasksListView({
           );
         },
       },
+      ...(resolveEntityLabels
+        ? [
+            {
+              id: "linkedEntity",
+              enableSorting: false,
+              header: entityColumnTitle || "Linked",
+              cell: ({ row }: { row: { original: any } }) => {
+                const t = row.original;
+                const info = entityLabelMap?.get(Number(t.id));
+                if (!info) {
+                  return (
+                    <span className="text-xs text-muted-foreground">—</span>
+                  );
+                }
+                const copyText = info.copyValue ?? info.label;
+                return (
+                  <div
+                    className="min-w-32 max-w-48 py-0.5"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <div className="flex items-center gap-1">
+                      {info.onClick ? (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            info.onClick?.();
+                          }}
+                          className="cursor-pointer truncate font-mono text-xs font-medium text-primary hover:underline"
+                          title={`Preview ${info.label}`}
+                        >
+                          {info.label}
+                        </button>
+                      ) : (
+                        <span className="truncate font-mono text-xs font-medium">
+                          {info.label}
+                        </span>
+                      )}
+                      {copyText && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void navigator.clipboard?.writeText(copyText);
+                            toast.add({
+                              title: `Copied ${copyText}`,
+                              type: "success",
+                            });
+                          }}
+                          className="inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                          title={`Copy ${copyText}`}
+                          aria-label={`Copy ${copyText}`}
+                        >
+                          <Copy className="size-3" />
+                        </button>
+                      )}
+                    </div>
+                    {info.subtitle && (
+                      <div className="truncate text-[11px] text-muted-foreground">
+                        {info.subtitle}
+                      </div>
+                    )}
+                  </div>
+                );
+              },
+            } satisfies ColumnDef<any>,
+          ]
+        : []),
       {
         id: "assignees",
         enableSorting: false,
@@ -746,6 +839,9 @@ export function TasksListView({
     paged.subtaskCounts,
     paged.commentCounts,
     meta.memberMap,
+    entityLabelMap,
+    entityColumnTitle,
+    Boolean(resolveEntityLabels),
     canManage,
     canDelete,
     currentUserId,

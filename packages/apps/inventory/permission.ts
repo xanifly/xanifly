@@ -32,6 +32,12 @@ export const inventoryPermission = new Permission({
       description: "Generate and print scannable barcode sticker sheets.",
     },
     {
+      key: "view_reports",
+      label: "View inventory reports",
+      description:
+        "Access movement summaries, stock valuation, damage, low-stock, and dead-stock reports.",
+    },
+    {
       key: "manage_settings",
       label: "Manage inventory settings",
       description:

@@ -94,7 +94,6 @@ export default function InventoryPage() {
 
   const table = useDataTable(
     {
-      branch: activeBranchId ? String(activeBranchId) : "all",
       status: "all",
       category: "all",
       q: "",
@@ -103,7 +102,9 @@ export default function InventoryPage() {
     },
     { tabKey: "status" },
   );
-  const branchFilter = table.filters.branch;
+  const [branchFilter, setBranchFilter] = useState<string>(
+    activeBranchId ? String(activeBranchId) : "all",
+  );
   const statusTab = table.filters.status;
   const categoryFilter = table.filters.category;
   const query = table.search;
@@ -116,15 +117,15 @@ export default function InventoryPage() {
   const [bulkReceiveOpen, setBulkReceiveOpen] = useState(false);
 
   useEffect(() => {
-    if (activeBranchId && branchFilter === "all") {
-      table.setFilter("branch", String(activeBranchId));
+    if (activeBranchId) {
+      setBranchFilter(String(activeBranchId));
     }
   }, [activeBranchId]);
 
-  const {
-    data: metaRaw,
-    isLoading: isMetaLoading,
-  } = useSync(() => fetchInventoryMeta(orgId), [orgId]);
+  const { data: metaRaw, isLoading: isMetaLoading } = useSync(
+    () => fetchInventoryMeta(orgId),
+    [orgId],
+  );
 
   const {
     data: stocksRaw,
@@ -429,9 +430,18 @@ export default function InventoryPage() {
                 )}
               </div>
               <div className="flex min-w-0 flex-col">
-                <span className="max-w-[260px] truncate font-medium">
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    Drawer.open("products:view", {
+                      productId: item.productId,
+                    });
+                  }}
+                  className="max-w-[260px] cursor-pointer truncate text-left font-medium hover:underline"
+                >
                   {item.productName}
-                </span>
+                </button>
                 <span className="max-w-[260px] truncate text-xs text-muted-foreground">
                   {item.hasVariants ? item.variantTitle : "Single product"}
                   {item.sku ? ` · ${item.sku}` : ""}
@@ -777,15 +787,17 @@ export default function InventoryPage() {
               <Select
                 value={branchFilter}
                 onValueChange={(v) => {
-                  table.setFilter("branch", v ?? "all");
+                  setBranchFilter(v ?? "all");
+                  table.setPage(1);
                 }}
               >
                 <SelectTrigger size="sm" className="w-40 bg-card">
                   <SelectValue>
                     {branchFilter === "all"
                       ? "All Branches"
-                      : (meta.branches.find((b) => String(b.id) === branchFilter)
-                          ?.name ?? "Branch")}
+                      : (meta.branches.find(
+                          (b) => String(b.id) === branchFilter,
+                        )?.name ?? "Branch")}
                   </SelectValue>
                 </SelectTrigger>
                 <SelectContent>
@@ -850,7 +862,9 @@ export default function InventoryPage() {
                   type="button"
                   size="sm"
                   variant="outline"
-                  onClick={() => table.reset(["status", "category", "q", "page"])}
+                  onClick={() =>
+                    table.reset(["status", "category", "q", "page"])
+                  }
                 >
                   <SlidersHorizontal data-icon="inline-start" />
                   Reset filters

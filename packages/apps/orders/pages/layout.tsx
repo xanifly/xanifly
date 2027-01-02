@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   Clock,
   LayoutDashboard,
+  ListTodo,
   PhoneOff,
   RotateCcw,
   Settings,
@@ -23,6 +24,7 @@ export default function OrdersLayout({ children }: { children: ReactNode }) {
   const { org, branch } = workspace;
   const baseHref = `${orgBranchHref(org.oid, branch.bid)}/orders`;
   const hasReviewsApp = org.installedApps.includes("reviews");
+  const hasTasksApp = org.installedApps.includes("tasks");
   const canViewReports = ordersPermission.has("view_reports");
   const canManageSettings = ordersPermission.has("manage_settings");
 
@@ -54,6 +56,18 @@ export default function OrdersLayout({ children }: { children: ReactNode }) {
                 description: "Sales summary, channels, profit & branch reports",
                 href: `${baseHref}/reports`,
                 icon: BarChart3,
+                exact: true,
+              },
+            ]
+          : []),
+        ...(hasTasksApp
+          ? [
+              {
+                label: "Tasks",
+                title: "Order Tasks",
+                description: "Follow-up tasks linked to orders",
+                href: `${baseHref}/tasks`,
+                icon: ListTodo,
                 exact: true,
               },
             ]
@@ -96,7 +110,7 @@ export default function OrdersLayout({ children }: { children: ReactNode }) {
           exact: true,
         },
         {
-          label: "Follow-up",
+          label: "No Response",
           title: "No Response Orders",
           description: "Calls not answered yet",
           href: `${baseHref}/follow-up`,

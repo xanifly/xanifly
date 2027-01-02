@@ -40,7 +40,12 @@ import {
   type DateRangeValue,
 } from "../../partials/DateRangeFilter";
 
-type InvReportTab = "movements" | "valuation" | "damage" | "low_stock";
+type InvReportTab =
+  | "movements"
+  | "valuation"
+  | "damage"
+  | "low_stock"
+  | "dead_stock";
 type GroupMode = "daily" | "weekly" | "monthly";
 
 function toLocalYmd(value: Date): string {
@@ -476,6 +481,57 @@ export default function InventoryReportsPage() {
     [lowStockRows],
   );
 
+  const deadStockRows = useMemo(() => {
+    const soldVariantIds = new Set<number>();
+    for (const m of movements) {
+      if (m.type === "sale" || m.quantityChange < 0) {
+        if (m.variantId > 0) soldVariantIds.add(m.variantId);
+      }
+    }
+    return stocks
+      .filter((s) => s.quantity > 0 && !soldVariantIds.has(s.variantId))
+      .map((s) => {
+        const v = variantMap.get(s.variantId);
+        const label = v
+          ? v.hasVariants
+            ? `${v.productName} — ${v.variantTitle}`
+            : v.productName
+          : `Variant #${s.variantId}`;
+        const costValue = Number((s.quantity * (v?.costPrice ?? 0)).toFixed(2));
+        const retailValue = Number(
+          (s.quantity * (v?.sellingPrice ?? 0)).toFixed(2),
+        );
+        return {
+          key: `${s.branchId}-${s.variantId}`,
+          label,
+          sku: v?.sku ?? "—",
+          branch: branchNameMap.get(s.branchId) ?? "Branch",
+          unit: v?.unitShortName ?? "pcs",
+          quantity: s.quantity,
+          costValue,
+          retailValue,
+        };
+      })
+      .sort(
+        (a, b) =>
+          (canViewCost ? b.costValue - a.costValue : 0) ||
+          b.retailValue - a.retailValue,
+      );
+  }, [stocks, movements, variantMap, branchNameMap, canViewCost]);
+
+  const deadStockTotals = useMemo(
+    () =>
+      deadStockRows.reduce(
+        (acc, r) => ({
+          quantity: acc.quantity + r.quantity,
+          costValue: acc.costValue + r.costValue,
+          retailValue: acc.retailValue + r.retailValue,
+        }),
+        { quantity: 0, costValue: 0, retailValue: 0 },
+      ),
+    [deadStockRows],
+  );
+
   const handleExport = () => {
     const stamp = new Date().toISOString().slice(0, 10);
     if (tab === "movements") {
@@ -504,7 +560,7 @@ export default function InventoryReportsPage() {
           canViewCost ? [r.label, r.sku, r.qty, r.incidents, r.lossValue.toFixed(2)] : [r.label, r.sku, r.qty, r.incidents],
         ),
       );
-    } else {
+    } else if (tab === "low_stock") {
       downloadCsv(
         `inventory-low-stock-${stamp}.csv`,
         canViewCost
@@ -514,6 +570,18 @@ export default function InventoryReportsPage() {
           canViewCost
             ? [r.label, r.sku, r.branch, r.available, r.reorderPoint, r.orderQty, r.estCost.toFixed(2)]
             : [r.label, r.sku, r.branch, r.available, r.reorderPoint, r.orderQty],
+        ),
+      );
+    } else {
+      downloadCsv(
+        `inventory-dead-stock-${stamp}.csv`,
+        canViewCost
+          ? ["Product", "SKU", "Branch", "On Hand", "Cost Value", "Retail Value"]
+          : ["Product", "SKU", "Branch", "On Hand", "Retail Value"],
+        deadStockRows.map((r) =>
+          canViewCost
+            ? [r.label, r.sku, r.branch, r.quantity, r.costValue.toFixed(2), r.retailValue.toFixed(2)]
+            : [r.label, r.sku, r.branch, r.quantity, r.retailValue.toFixed(2)],
         ),
       );
     }
@@ -585,6 +653,9 @@ export default function InventoryReportsPage() {
           <TabsTrigger value="valuation">Stock Valuation</TabsTrigger>
           <TabsTrigger value="damage">Damage & Loss</TabsTrigger>
           <TabsTrigger value="low_stock">Low Stock</TabsTrigger>
+          <TabsTrigger value="dead_stock">
+            Dead Stock ({deadStockRows.length})
+          </TabsTrigger>
         </TabsList>
       </Tabs>
 
@@ -832,6 +903,80 @@ export default function InventoryReportsPage() {
                           {formatMoney(damageTotals.lossValue, currency)}
                         </TableCell>
                       )}
+                    </TableRow>
+                  </TableFooter>
+                )}
+              </Table>
+            </div>
+          ) : tab === "dead_stock" ? (
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Product</TableHead>
+                    <TableHead>SKU</TableHead>
+                    <TableHead>Branch</TableHead>
+                    <TableHead className="text-right">On Hand</TableHead>
+                    {canViewCost && (
+                      <TableHead className="text-right">Cost Value</TableHead>
+                    )}
+                    <TableHead className="text-right">Retail Value</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {deadStockRows.length === 0 ? (
+                    <TableRow>
+                      <TableCell
+                        colSpan={canViewCost ? 6 : 5}
+                        className="h-24 text-center text-muted-foreground"
+                      >
+                        No dead stock found — every stocked item moved in this period.
+                      </TableCell>
+                    </TableRow>
+                  ) : (
+                    deadStockRows.map((r) => (
+                      <TableRow key={r.key} className="font-mono text-xs">
+                        <TableCell className="font-sans font-medium">
+                          {r.label}
+                        </TableCell>
+                        <TableCell className="text-muted-foreground">
+                          {r.sku}
+                        </TableCell>
+                        <TableCell className="font-sans text-muted-foreground">
+                          {r.branch}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          {formatQty(r.quantity, true)} {r.unit}
+                        </TableCell>
+                        {canViewCost && (
+                          <TableCell className="text-right text-muted-foreground">
+                            {formatMoney(r.costValue, currency)}
+                          </TableCell>
+                        )}
+                        <TableCell className="text-right font-semibold">
+                          {formatMoney(r.retailValue, currency)}
+                        </TableCell>
+                      </TableRow>
+                    ))
+                  )}
+                </TableBody>
+                {deadStockRows.length > 0 && (
+                  <TableFooter className="border-t-2 border-border bg-muted/70">
+                    <TableRow className="font-mono text-xs font-semibold hover:bg-muted/70">
+                      <TableCell colSpan={3} className="font-sans text-foreground">
+                        Total ({deadStockRows.length} items)
+                      </TableCell>
+                      <TableCell className="text-right text-foreground">
+                        {formatQty(deadStockTotals.quantity, true)}
+                      </TableCell>
+                      {canViewCost && (
+                        <TableCell className="text-right text-foreground">
+                          {formatMoney(deadStockTotals.costValue, currency)}
+                        </TableCell>
+                      )}
+                      <TableCell className="text-right text-foreground">
+                        {formatMoney(deadStockTotals.retailValue, currency)}
+                      </TableCell>
                     </TableRow>
                   </TableFooter>
                 )}

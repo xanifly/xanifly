@@ -43,6 +43,7 @@ import {
 import { CustomerModel } from "@xanos/customers/db";
 import { ShipmentModel } from "@xanos/shipments/db";
 import { mapShipmentRow, type ShipmentRow } from "@xanos/shipments/utils";
+import { EntityTasksPanel } from "@xanos/tasks/ui";
 import { WarrantyModel, type WarrantyUnit } from "@xanos/warranty/db";
 import {
   formatShortDate,
@@ -150,6 +151,7 @@ export function OrderDetailDrawer({
   const hasWarrantyApp = Boolean(
     workspace?.org.installedApps.includes("warranty"),
   );
+  const hasTasksApp = Boolean(workspace?.org.installedApps.includes("tasks"));
 
   const [items, setItems] = useState<OrderItemRow[]>([]);
   const [itemWarranties, setItemWarranties] = useState<Map<number, any>>(
@@ -760,6 +762,22 @@ export function OrderDetailDrawer({
                   <p className="text-xs leading-relaxed text-muted-foreground">
                     {order.note}
                   </p>
+                </div>
+              )}
+
+              {/* Optional Order Tasks (when @xanos/tasks is installed) */}
+              {hasTasksApp && (
+                <div className="border-t pt-4">
+                  <EntityTasksPanel
+                    mode="summary"
+                    sourceApp="orders"
+                    entityType="order"
+                    entityId={order.id}
+                    taskTitle={`Follow-up: ${order.orderNumber}`}
+                    title="Tasks"
+                    canManage={canManage}
+                    canDelete={canDelete}
+                  />
                 </div>
               )}
 

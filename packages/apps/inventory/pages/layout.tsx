@@ -31,6 +31,7 @@ export default function InventoryLayout({
   const canTransfer = inventoryPermission.has("transfer");
   const canAudit = inventoryPermission.has("audit");
   const canPrintLabels = inventoryPermission.has("print_labels");
+  const canViewReports = inventoryPermission.has("view_reports");
   const canManageSettings = inventoryPermission.has("manage_settings");
 
   const navGroups: SectionSidebarGroup[] = [
@@ -102,14 +103,18 @@ export default function InventoryLayout({
               },
             ]
           : []),
-        {
-          label: "Reports",
-          title: "Inventory Reports",
-          description: "Movements, valuation, damage & low-stock reports",
-          href: `${baseHref}/reports`,
-          icon: BarChart3,
-          exact: true,
-        },
+        ...(canViewReports
+          ? [
+              {
+                label: "Reports",
+                title: "Inventory Reports",
+                description: "Movements, valuation, damage & low-stock reports",
+                href: `${baseHref}/reports`,
+                icon: BarChart3,
+                exact: true,
+              },
+            ]
+          : []),
         ...(canManageSettings
           ? [
               {
